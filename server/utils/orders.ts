@@ -39,6 +39,7 @@ import {
 
 const orderDetailInclude = {
   inventoryMovements: { where: { type: 'surtido' }, select: { id: true } },
+  inventoryReservations: { select: { productId: true }, take: 1 },
   status: true,
   customer: true,
   repartidor: {
@@ -433,6 +434,8 @@ function detail(order: OrderDetailRecord): SalesOrderDetail {
     warehouseId: order.warehouseId,
     inventoryManaged: order.inventoryManaged,
     inventoryDispatched: Boolean(order.inventoryMovements?.length),
+    inventoryLocked: Boolean(order.inventoryMovements?.length)
+      || (order.statusKey === 'en_camino' && Boolean(order.inventoryReservations?.length)),
     version: order.version,
     vendedor: {
       name: order.vendedorNombre,

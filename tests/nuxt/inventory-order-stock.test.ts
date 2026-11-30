@@ -8,11 +8,23 @@ import type { VueWrapper } from '@vue/test-utils'
 mockNuxtImport('useAuth', () => () => ({ user: { value: { role: 'admin' } }, canWrite: { value: true } }))
 let activationRequired = true
 let wrapper: VueWrapper | undefined
-registerEndpoint('/api/orders/activation-quote/inventory', () => ({ managed: true, activationRequired, warehouseId: null, dispatched: false, movements: [], stocks: [] }))
+registerEndpoint('/api/orders/in-delivery/inventory', () => ({ managed: true, activationRequired: false, warehouseId: null, dispatched: false, locked: true, movements: [], stocks: [] }))
+registerEndpoint('/api/orders/activation-quote/inventory', () => ({ managed: true, activationRequired, warehouseId: null, dispatched: false, locked: false, movements: [], stocks: [] }))
 afterEach(() => {
   wrapper?.unmount()
   clearNuxtData()
   activationRequired = true
+})
+
+describe('inventario de un pedido en reparto', () => {
+  it('muestra la reserva y no permite cambiar el almacén', async () => {
+    wrapper = await mountSuspended(InventoryOrderStock, {
+      props: { orderId: 'in-delivery', version: 1 },
+      global: { stubs: { InventoryWarehousePicker: true, InventoryStockTable: true } }
+    })
+    await vi.waitFor(() => expect(wrapper?.text()).toContain('Reservado en reparto'))
+    expect(wrapper.text()).not.toContain('Asignar almacén')
+  })
 })
 
 describe('inventario de una cotización con compuestos', () => {

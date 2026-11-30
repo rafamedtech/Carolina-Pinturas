@@ -41,7 +41,7 @@ function showKardex(row: InventoryStock) {
         <h2 class="font-semibold text-primary">
           Inventario interno
         </h2><UBadge :color="data?.managed ? 'primary' : 'neutral'">
-          {{ data?.managed ? data.dispatched ? 'Salida registrada' : 'Control de existencias' : 'Histórico sin control interno' }}
+          {{ data?.managed ? data.dispatched ? 'Salida registrada' : data.locked ? 'Reservado en reparto' : 'Control de existencias' : 'Histórico sin control interno' }}
         </UBadge>
       </div>
     </template><UAlert v-if="loadError || error" :title="error || 'No se pudo cargar inventario.'" color="error" /><div v-if="data?.managed" class="space-y-4">
@@ -51,7 +51,7 @@ function showKardex(row: InventoryStock) {
         description="Puedes crear, confirmar y surtir pedidos con productos compuestos. Las existencias solo se reservarán o descontarán al operar el pedido con el inventario interno activado."
         color="warning"
       />
-      <form v-if="mayAssign && !data.dispatched" class="flex flex-wrap items-end gap-3" @submit.prevent="assign">
+      <form v-if="mayAssign && !data.locked" class="flex flex-wrap items-end gap-3" @submit.prevent="assign">
         <InventoryWarehousePicker v-model="selected" :disabled="busy" class="min-w-60 flex-1" /><UButton
           type="submit"
           label="Asignar almacén"

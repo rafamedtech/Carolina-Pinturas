@@ -138,6 +138,43 @@ describe('OrderDetail · estado después de la entrega', () => {
   })
 })
 
+describe('OrderDetail · inventario en reparto y devoluciones', () => {
+  it.each([
+    ['confirmado', false, true],
+    ['en_camino', true, false],
+    ['en_camino', false, true],
+    ['entregado', true, false]
+  ] as const)('cantidad en %s con inventario bloqueado=%s: editable=%s', async (statusKey, inventoryLocked, editable) => {
+    authRole.value = 'admin'
+    currentOrder = { ...baseOrder, inventoryManaged: true, inventoryLocked, status: { ...baseOrder.status, key: statusKey } }
+    wrapper = await mountSuspended(OrderDetail, {
+      props: { orderId: 'order-invoice' },
+      global: { stubs: { OrdersSiigoOrderSiigoInvoiceCard: true } }
+    })
+    await vi.waitFor(() => expect(wrapper?.findComponent(OrderDetailItems).exists()).toBe(true))
+    expect(wrapper.findComponent(OrderDetailItems).props('quantityEditable')).toBe(editable)
+  })
+
+  it.each([
+    ['mostrador', 'entregado', true, true],
+    ['mostrador', 'cancelado', true, true],
+    ['mostrador', 'cancelado', false, false],
+    ['mostrador', 'en_camino', false, false],
+    ['vendedor', 'cancelado', true, false]
+  ] as const)('devolución para %s en %s con salida=%s: %s', async (role, statusKey, inventoryDispatched, returnable) => {
+    authRole.value = role
+    currentOrder = { ...baseOrder, inventoryManaged: true, inventoryDispatched, status: { ...baseOrder.status, key: statusKey } }
+    wrapper = await mountSuspended(OrderDetail, {
+      props: { orderId: 'order-invoice' },
+      global: { stubs: { OrdersSiigoOrderSiigoInvoiceCard: true } }
+    })
+    await vi.waitFor(() => expect(wrapper?.findComponent(OrderDetailItems).exists()).toBe(true))
+    const labels = wrapper.findAllComponents({ name: 'UDropdownMenu' }).flatMap(menu => (menu.props('items') ?? []).flat()).map((item: { label?: string }) => item.label)
+    expect(labels).toContain('Imprimir ticket')
+    expect(labels.includes('Registrar devolución')).toBe(returnable)
+  })
+})
+
 describe('OrderDetail · edición después de la entrega', () => {
   it.each([
     ['admin', 'entregado', false],

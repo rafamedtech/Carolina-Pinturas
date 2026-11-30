@@ -92,7 +92,7 @@ const mayEditOrder = computed(() =>
   Boolean(user.value && canCreateOrders(user.value.role) && !isQuote.value)
 )
 const orderIsDelivered = computed(() => order.value?.status.key === 'entregado')
-const mayReturnOrder = computed(() => orderIsDelivered.value && ['admin', 'mostrador'].includes(user.value?.role ?? ''))
+const mayReturnOrder = computed(() => (orderIsDelivered.value || Boolean(order.value?.status.key === 'cancelado' && order.value.inventoryDispatched)) && ['admin', 'mostrador'].includes(user.value?.role ?? ''))
 const mayChangeStatus = computed(() => canWrite.value && !isQuote.value && (!orderIsDelivered.value || user.value?.role === 'admin'))
 const mayChangeRepartidor = computed(() => mayManageLogistics.value && !orderIsDelivered.value)
 const mayEditItemAmounts = computed(() => user.value?.role === 'admin')
@@ -517,6 +517,7 @@ async function convertToPedido() {
               :order-id="order.id"
               :order-number="order.number"
               :version="order.version"
+              :inventory-dispatched="Boolean(order.inventoryDispatched)"
               @cancelled="onOrderCancelled"
               @failed="() => refresh()"
             />
@@ -718,7 +719,7 @@ async function convertToPedido() {
             :amounts-editable="mayEditItemAmounts"
             :deletable="mayDeleteOrderItems"
             :inventory-dispatched="Boolean(order.inventoryDispatched)"
-            :quantity-editable="!order.inventoryDispatched"
+            :quantity-editable="!order.inventoryLocked"
             @updated="order = $event"
             @deleted="refresh()"
           />

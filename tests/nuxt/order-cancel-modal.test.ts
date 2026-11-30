@@ -48,6 +48,17 @@ afterEach(() => {
 })
 
 describe('OrderCancelModal', () => {
+  it.each([
+    [true, 'La salida de inventario se conservará'],
+    [false, 'El cambio se registrará en el historial']
+  ])('con salida de inventario=%s avisa el efecto de cancelar', async (inventoryDispatched, text) => {
+    wrapper = await mountSuspended(OrderCancelModal, {
+      props: { open: false, orderId: 'order-1', orderNumber: 'PED-0001', version: 3, inventoryDispatched }
+    })
+    await wrapper.setProps({ open: true })
+    await vi.waitFor(() => expect(document.body.textContent).toContain(text))
+  })
+
   it('confirma la cancelación y devuelve el pedido actualizado', async () => {
     wrapper = await mountSuspended(OrderCancelModal, {
       props: {

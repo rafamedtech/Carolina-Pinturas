@@ -17,6 +17,7 @@ C = consulta · R = registra · A = autoriza o revierte · — = sin acceso
 | Compras: historial por partida con costos (`/compras/historial`) | R | — | — | — | — | C |
 | Facturas y abonos a proveedor, cuentas por pagar | R/A | — | — | — | — | C |
 | Inventario: movimientos, conteos, traspasos | R/A | R | C | — | — | C |
+| Devolución de un pedido entregado o cancelado | R | R | — | — | — | C |
 | Catálogo de productos y precios | R/A | — | — | — | — | C |
 | Corte de caja | Pendiente CVR-09 | | | | | |
 

@@ -6,6 +6,7 @@ const props = defineProps<{
   orderId: string
   orderNumber: string
   version: number
+  inventoryDispatched?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -77,7 +78,9 @@ async function cancelOrder() {
         color="warning"
         variant="subtle"
         title="El pedido quedará marcado como cancelado"
-        description="El cambio se registrará en el historial del pedido."
+        :description="inventoryDispatched
+          ? 'La salida de inventario se conservará. Cuando la mercancía regrese, registra la devolución desde el pedido.'
+          : 'El cambio se registrará en el historial del pedido.'"
         icon="i-lucide-triangle-alert"
       />
     </template>

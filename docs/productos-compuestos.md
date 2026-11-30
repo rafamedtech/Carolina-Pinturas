@@ -12,7 +12,7 @@ Decisiones confirmadas por el usuario el 18/10/2026:
 
 Al crear cada partida se guarda `sales_order_items.inventory_recipe`: identificador, código, nombre, unidad y cantidad por unidad del producto vendido. Esta copia se conserva al editar el pedido y su cantidad. Un producto agregado después recibe su propia copia vigente. Los pedidos anteriores a la migración mantienen su consumo directo; no se les infiere retrospectivamente una composición.
 
-En Confirmado y Surtido se reservan los componentes. Al pasar a En camino se libera la reserva y se registra la salida de los componentes una sola vez. Si el pedido pasa directo a Entregado, incluida una venta de mostrador, la salida se registra en ese momento. El compuesto permanece como partida comercial y de factura, con su precio propio.
+En Confirmado, Surtido y En camino se reservan los componentes. Al confirmar la entrega (Entregado), incluida una venta de mostrador, se libera la reserva y se registra la salida una sola vez. Una entrega que vuelve a En espera conserva su reserva; si se cancela antes de entregar, la libera. En ningún caso agrega salidas. El compuesto permanece como partida comercial y de factura, con su precio propio.
 
 Antes de activar globalmente el inventario se pueden guardar cotizaciones con compuestos. Sus confirmaciones y surtidos (incluyendo la entrega directa de mostrador) se rechazan sin registrar reservas, salidas ni pagos. Esas cotizaciones conservan su obligación de inventario y, después de activarlo, reservan y descuentan su composición original. La misma regla aplica al agregar un compuesto a una cotización anterior. Los pedidos históricos sin compuestos conservan el comportamiento anterior a la activación.
 

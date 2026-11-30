@@ -27,7 +27,7 @@ Expense (expenses) → provider, product?, purchasePayment?, createdByUser
 
 ## Inventario interno (independiente de Siigo)
 InventorySettings (activación) · InventoryWarehouse · InventoryProduct (control interno) · InventoryBalance (warehouse+product) · InventoryReservation · InventoryMovement (origin_key, reversión, devoluciones) → InventoryMovementLine · InventoryCount → InventoryCountLine · InventoryEvent
-Salida de stock al pasar pedido a `en_camino`/`entregado` (`inventory.syncOrderInventory`).
+Salida de stock al pasar pedido a `entregado`; `confirmado`, `surtido` y `en_camino` reservan (`inventory.syncOrderInventory`).
 
 ## Bitácora
 AuditEvent (audit_events) — solo inserción (trigger inmutable), RLS sin acceso público: entidad, acción, actor (id, email, rol), motivo, fecha efectiva, origen, foto previa y cambios. Ver `docs/permisos.md`.

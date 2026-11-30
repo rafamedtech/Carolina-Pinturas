@@ -183,6 +183,32 @@ se reconstruyen documentos históricos. Los pedidos creados antes de activar
 conservan su operación histórica. Las nuevas recepciones de compra requieren un
 almacén y agregan existencias incluso si la orden de compra es anterior al corte.
 
+### Entregas, devoluciones y traspasos
+
+- **Disponibilidad:** un pedido confirmado, surtido o en camino reserva sus unidades;
+  se rechaza si no hay disponibilidad. Cotizaciones y pedidos ingresados no reservan.
+- **Salida:** se registra una sola vez al marcar el pedido como entregado. Mientras
+  está en camino la mercancía sigue en la existencia del almacén, reservada, y no se
+  pueden cambiar productos, cantidades ni almacén.
+- **Entrega fallida:** pasar a En espera conserva la reserva y cancelar la libera.
+  Ninguna agrega salidas. Los pedidos que ya tenían salida antes de este criterio la
+  conservan y no vuelven a descontar.
+- **Cancelar después de entregar:** la salida se conserva. Lo que regrese físicamente
+  se registra con «Registrar devolución» desde el pedido entregado o cancelado
+  (admin y mostrador), limitado a lo pendiente de devolver.
+- **Traspasos:** un movimiento con una línea de origen y otra de destino; se aplica o
+  se rechaza completo.
+- **Conteos:** no se aplican si algún producto contado está en un pedido en camino
+  desde ese almacén. Confirma o detén la entrega, actualiza la base y vuelve a contar.
+- **Historial:** kardex, movimientos y reservas incluyen productos inactivos.
+
+### Consumo de los talleres de CVR
+
+Las refacciones e insumos que toma un taller se capturan aquí como pedido interno: un
+cliente marcado como interno y el folio de la orden de CVR en **Remisión** (por ejemplo,
+el número que muestra `/ordenes` en CVR). La salida sigue las reglas anteriores. CVR no
+escribe en esta base y la remisión es texto libre: no se valida contra las órdenes de CVR.
+
 Confirmar un pedido nuevo reserva existencias; surtirlo consume la reserva y
 registra una salida. Las ventas de mostrador guardadas como entregadas descuentan
 inmediatamente. No se permiten faltantes ni saldos negativos. Cancelar libera
