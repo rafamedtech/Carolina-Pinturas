@@ -164,6 +164,7 @@ export interface SalesOrderDetail extends SalesOrderListItem {
   warehouseId?: string | null
   inventoryManaged?: boolean
   inventoryDispatched?: boolean
+  inventoryLocked?: boolean
   version: number
   vendedor: {
     name: string

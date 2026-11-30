@@ -22,6 +22,10 @@ export function inventoryAssert(value: unknown, message: string): asserts value 
   if (!value) throw createError({ statusCode: 409, statusMessage: message })
 }
 export const INVENTORY_READ_ROLES = ['admin', 'mostrador', 'vendedor'] as const
+/** Un pedido cancelado después de la entrega conserva su salida hasta registrar lo que regresa. */
+export function assertOrderReturnable(statusKey: string | undefined) {
+  inventoryAssert(statusKey === 'entregado' || statusKey === 'cancelado', 'Solo puedes registrar una devolución desde un pedido entregado o cancelado.')
+}
 export const INVENTORY_WRITE_ROLES = ['admin', 'mostrador'] as const
 export async function inventorySettings(tx: Tx, exclusive = false) {
   if (exclusive) await tx.$queryRaw`SELECT id FROM inventory_settings WHERE id = 1 FOR UPDATE`
@@ -99,9 +103,10 @@ export async function syncOrderInventory(tx: Tx, orderId: string, user: AppUser,
     inventoryAssert(previousStatus !== 'cancelado' || order.statusKey === 'cancelado', 'Un pedido cancelado después de la salida de inventario no puede reabrirse.')
     return
   }
-  const outgoing = ['en_camino', 'entregado'].includes(order.statusKey)
+  // La salida se registra al confirmar la entrega. En reparto la mercancía sigue reservada.
+  const outgoing = order.statusKey === 'entregado'
   const prior = await tx.inventoryReservation.findMany({ where: { orderId } })
-  const reserve = ['confirmado', 'surtido'].includes(order.statusKey) || (order.statusKey === 'en_espera' && prior.length > 0)
+  const reserve = ['confirmado', 'surtido', 'en_camino'].includes(order.statusKey) || (order.statusKey === 'en_espera' && prior.length > 0)
   const wanted = new Map<string, Decimal>()
   if (outgoing || reserve) {
     const required = new Set<string>()
@@ -145,11 +150,16 @@ export async function assertOrderInventoryEditable(tx: Tx, orderId: string, line
   productId: string
   quantity: Decimal.Value }>, warehouseId?: string | null) {
   const order = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, include: { items: true } })
-  if (!order.inventoryManaged || !await tx.inventoryMovement.findUnique({ where: { originKey: `order:${orderId}:dispatch` } })) return
+  if (!order.inventoryManaged) return
+  const dispatched = Boolean(await tx.inventoryMovement.findUnique({ where: { originKey: `order:${orderId}:dispatch` } }))
+  const inDelivery = !dispatched && order.statusKey === 'en_camino' && await tx.inventoryReservation.count({ where: { orderId } }) > 0
+  if (!dispatched && !inDelivery) return
   const quantities = (items: typeof lines) => items.map(i => `${i.productId}:${d(i.quantity).toString()}`).sort()
   const before = quantities(order.items.map(i => ({ productId: i.productId, quantity: i.quantity.toString() })))
   const after = quantities(lines)
-  inventoryAssert((warehouseId === undefined || warehouseId === order.warehouseId) && before.length === after.length && before.every((value, index) => value === after[index]), 'Productos, cantidades y almacén no se pueden modificar después de la salida de inventario.')
+  inventoryAssert((warehouseId === undefined || warehouseId === order.warehouseId) && before.length === after.length && before.every((value, index) => value === after[index]), dispatched
+    ? 'Productos, cantidades y almacén no se pueden modificar después de la salida de inventario.'
+    : 'Productos, cantidades y almacén no se pueden modificar mientras el pedido está en camino.')
 }
 export async function receiveInventory(tx: Tx, receiptId: string, warehouseId: string | undefined, user: AppUser) {
   const settings = await inventorySettings(tx)
@@ -245,7 +255,7 @@ async function mutate(tx: Tx, input: InventoryCommand, user: AppUser) {
   if (c.action === 'return' && c.orderId) {
     await tx.$queryRaw`SELECT id FROM sales_orders WHERE id = ${c.orderId}::uuid FOR UPDATE`
     const order = await tx.salesOrder.findUnique({ where: { id: c.orderId }, select: { statusKey: true } })
-    inventoryAssert(order?.statusKey === 'entregado', 'Solo puedes registrar una devolución desde un pedido entregado.')
+    assertOrderReturnable(order?.statusKey)
   }
   const settings = await inventorySettings(tx, ['warehouse', 'tracking', 'trackingFiltered', 'activate'].includes(c.action))
   if (c.action === 'warehouse') {
@@ -384,6 +394,13 @@ async function mutate(tx: Tx, input: InventoryCommand, user: AppUser) {
   } else if (c.action === 'countApply') {
     inventoryAssert(count.status === 'pendiente', 'Envía el conteo antes de aprobarlo.')
     await lockInventoryBalances(tx, count.lines.map(l => ({ warehouseId: count.warehouseId, productId: l.productId })))
+    // Lo que está en reparto sigue en la existencia, pero no está en el almacén para contarse.
+    const inDelivery = await tx.inventoryReservation.findFirst({
+      where: { warehouseId: count.warehouseId, productId: { in: count.lines.map(l => l.productId) }, order: { statusKey: 'en_camino' } },
+      include: { order: { select: { folio: true } }, product: { select: { code: true } } },
+      orderBy: { orderId: 'asc' }
+    })
+    inventoryAssert(!inDelivery, `El pedido ${inDelivery?.order.folio} está en camino con ${inDelivery?.product.code}. Confirma o detén la entrega y vuelve a contar.`)
     const deltas: Delta[] = []
     for (const l of count.lines) {
       const b = await tx.inventoryBalance.findUniqueOrThrow({ where: { warehouseId_productId: { warehouseId: count.warehouseId, productId: l.productId } } })
@@ -442,7 +459,9 @@ function inventoryProductFilter(filters: { search: string, productId?: string, t
 export async function listInventory(resource: string, q: InventoryQuery) {
   const db = usePrisma()
   const skip = (q.page - 1) * q.page_size
-  const productFilter = { active: true, ...(q.productId ? { id: q.productId } : {}), ...(q.search ? { OR: [{ code: { contains: q.search, mode: 'insensitive' as const } }, { name: { contains: q.search, mode: 'insensitive' as const } }] } : {}) }
+  // Las reservas de productos inactivos siguen comprometiendo existencias y deben poder consultarse.
+  const searchFilter = { ...(q.productId ? { id: q.productId } : {}), ...(q.search ? { OR: [{ code: { contains: q.search, mode: 'insensitive' as const } }, { name: { contains: q.search, mode: 'insensitive' as const } }] } : {}) }
+  const productFilter = { active: true, ...searchFilter }
   if (resource === 'settings') return db.inventorySettings.findUniqueOrThrow({ where: { id: 1 } })
   if (resource === 'warehouses') {
     const where: Prisma.InventoryWarehouseWhereInput = { ...(q.warehouseId ? { id: q.warehouseId } : {}), ...(q.search ? { OR: [{ name: { contains: q.search, mode: 'insensitive' } }, { code: { contains: q.search, mode: 'insensitive' } }] } : {}) }
@@ -482,7 +501,7 @@ export async function listInventory(resource: string, q: InventoryQuery) {
     return { results: rows.map(r => ({ ...r, date: r.date.toISOString().slice(0, 10) })), pagination: pagination(q, total) }
   }
   if (resource === 'reservations') {
-    const where = { ...(q.warehouseId ? { warehouseId: q.warehouseId } : {}), ...(q.productId ? { productId: q.productId } : {}), product: productFilter }
+    const where = { ...(q.warehouseId ? { warehouseId: q.warehouseId } : {}), ...(q.productId ? { productId: q.productId } : {}), product: searchFilter }
     const [rows, total] = await Promise.all([db.inventoryReservation.findMany({ where, include: { order: { select: { folio: true } }, product: { select: { code: true, name: true } }, warehouse: { select: { name: true } } }, skip, take: q.page_size, orderBy: { orderId: 'asc' } }), db.inventoryReservation.count({ where })])
     return { results: rows, pagination: pagination(q, total) }
   }
@@ -495,5 +514,7 @@ export async function orderInventoryView(id: string): Promise<OrderInventoryView
   const productIds = order.items.flatMap(i => i.inventoryRecipe == null ? [i.productId] : inventoryRecipeSchema.parse(i.inventoryRecipe).map(c => c.productId))
   const stocks = order.warehouseId ? await db.inventoryBalance.findMany({ where: { warehouseId: order.warehouseId, productId: { in: productIds } }, include: { product: true, warehouse: true } }) : []
   const settings = await db.inventorySettings.findUniqueOrThrow({ where: { id: 1 } })
-  return { managed: order.inventoryManaged, activationRequired: order.inventoryManaged && !settings.enabledAt, warehouseId: order.warehouseId, dispatched: movements.some(m => m.type === 'surtido'), movements, stocks: stocks.map(stockView) }
+  const dispatched = movements.some(m => m.type === 'surtido')
+  const reservations = await db.inventoryReservation.count({ where: { orderId: id } })
+  return { managed: order.inventoryManaged, activationRequired: order.inventoryManaged && !settings.enabledAt, warehouseId: order.warehouseId, dispatched, locked: dispatched || (order.statusKey === 'en_camino' && reservations > 0), movements, stocks: stocks.map(stockView) }
 }
