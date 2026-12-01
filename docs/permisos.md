@@ -39,4 +39,4 @@ Cada cambio que afecta saldo o inventario debe poder seguirse hasta su documento
 
 `audit_events` es de solo inserción (trigger `private.audit_events_immutable`), con RLS activo y sin acceso para `anon`/`authenticated`. Se escribe en la misma transacción que el cambio con `recordAuditEvent` (`server/utils/audit.ts`).
 
-Los cobros y gastos se siguen eliminando físicamente porque CVRTRANSPORT lee `sales_order_payments` y `expenses` sin filtro de anulación (`tests/contracts/cvr-carolina.json`). Cambiar a anulaciones lógicas requiere un cambio coordinado del contrato (previsto con CVR-06).
+Los cobros y gastos se siguen eliminando físicamente porque CVRTRANSPORT lee `sales_order_payments` y `expenses` sin filtro de anulación (`tests/contracts/cvr-carolina.json`). CVR-06 conserva el borrado físico: CVR guardará la referencia del registro de origen y mostrará como diferencia el que cambie o desaparezca. Cambiar a anulaciones lógicas sigue requiriendo un cambio coordinado del contrato.
