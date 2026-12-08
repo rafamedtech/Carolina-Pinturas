@@ -19,6 +19,7 @@ const canEdit = computed(() => canWrite.value && !props.invoice.voidedAt && !pro
 const canPay = computed(() => canWrite.value && !props.invoice.voidedAt && props.invoice.balance > 0)
 const status = computed(() => invoiceStatus(props.invoice.status))
 const money = (value: number) => purchaseMoney(value, props.order.currencyCode)
+const dateError = computed(() => date.value > mexicoToday() ? 'La fecha del abono no puede ser posterior a hoy.' : date.value < props.invoice.date ? 'La fecha del abono es anterior a la factura.' : '')
 const paidPercent = computed(() => props.invoice.amount ? Math.round((props.invoice.amount - props.invoice.balance) / props.invoice.amount * 100) : 0)
 
 const menu = computed(() => [
@@ -187,8 +188,8 @@ async function confirmVoid(reason: string) {
             class="w-full"
           />
         </UFormField>
-        <p class="text-xs text-muted sm:col-span-2">
-          El abono también registra un gasto.
+        <p class="text-xs sm:col-span-2" :class="dateError ? 'text-error' : 'text-muted'">
+          {{ dateError || 'El abono también registra un gasto.' }}
         </p>
         <div class="flex justify-end gap-2 sm:col-span-2">
           <UButton
@@ -203,7 +204,7 @@ async function confirmVoid(reason: string) {
             label="Registrar abono y gasto"
             icon="i-lucide-banknote"
             :loading="busy"
-            :disabled="!(amount > 0)"
+            :disabled="!(amount > 0) || Boolean(dateError)"
           />
         </div>
       </form>

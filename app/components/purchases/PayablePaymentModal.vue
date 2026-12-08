@@ -40,6 +40,9 @@ const blocker = computed(() => {
   if (!providerId.value) return 'Selecciona un proveedor.'
   if (invalidLine.value) return `El abono a ${invalidLine.value.folio} supera su saldo.`
   if (!(applied.value > 0)) return 'Captura el importe del abono.'
+  if (date.value > mexicoToday()) return 'La fecha del abono no puede ser posterior a hoy.'
+  const early = invoices.value.find(row => (amounts.value[row.id] || 0) > 0 && row.date > date.value)
+  if (early) return `La fecha del abono es anterior a la factura ${early.folio}.`
   if (props.currency === 'USD' && !(exchangeRate.value > 0)) return 'Captura el tipo de cambio.'
   return ''
 })
