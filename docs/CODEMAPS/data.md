@@ -26,8 +26,8 @@ PurchaseItem (único orderId+position) · PurchaseReceipt (→ warehouse?, inven
 Expense (expenses) → provider, product?, purchasePayment?, createdByUser
 
 ## Inventario interno (independiente de Siigo)
-InventorySettings (activación) · InventoryWarehouse · InventoryProduct (control interno) · InventoryBalance (warehouse+product) · InventoryReservation · InventoryMovement (origin_key, reversión, devoluciones) → InventoryMovementLine · InventoryCount → InventoryCountLine · InventoryEvent
-Salida de stock al pasar pedido a `entregado`; `confirmado`, `surtido` y `en_camino` reservan (`inventory.syncOrderInventory`).
+InventorySettings (activación, `defaultOrderWarehouse?` = almacén por omisión de pedidos) · InventoryWarehouse · InventoryProduct (control interno) · InventoryBalance (warehouse+product) · InventoryReservation · InventoryMovement (origin_key, reversión, devoluciones) → InventoryMovementLine · InventoryCount → InventoryCountLine · InventoryEvent
+Salida de stock al pasar pedido a `entregado`; `confirmado`, `surtido` y `en_camino` reservan (`inventory.syncOrderInventory`). El almacén del pedido lo resuelve `order-warehouse.resolveOrderWarehouse`: por omisión el de `inventory_settings`; solo admin elige otro.
 
 ## Bitácora
 AuditEvent (audit_events) — solo inserción (trigger inmutable), RLS sin acceso público: entidad, acción, actor (id, email, rol), motivo, fecha efectiva, origen, foto previa y cambios. Ver `docs/permisos.md`.

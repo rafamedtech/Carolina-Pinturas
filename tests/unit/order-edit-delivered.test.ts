@@ -27,6 +27,7 @@ vi.mock('../../server/utils/siigo-persistence', () => ({
   upsertSiigoCustomer: mocks.snapshot,
   upsertSiigoProduct: mocks.snapshot
 }))
+vi.mock('../../server/utils/order-warehouse', () => ({ orderWarehouseForSave: vi.fn(async () => undefined) }))
 vi.mock('../../server/utils/inventory', () => ({ inventorySettings: vi.fn(), assertOrderInventoryEditable: mocks.inventory }))
 vi.mock('../../server/utils/product-compositions', () => ({ captureInventoryRecipes: mocks.recipes }))
 vi.stubGlobal('createError', createError)

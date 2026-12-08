@@ -89,6 +89,8 @@ suite('inventario: PostgreSQL aislado, sin conexión Siigo', () => {
       await setup.query(readFileSync('supabase/migrations/20261018190553_internal_product_compositions.sql', 'utf8'))
       await setup.query('ALTER TABLE expenses DROP COLUMN product_id; ALTER TABLE siigo_products DROP COLUMN available_for_purchase, DROP COLUMN available_for_sale, DROP COLUMN available_for_expense;')
       await setup.query(readFileSync('supabase/migrations/20261020160134_internal_product_availability.sql', 'utf8'))
+      await setup.query('ALTER TABLE inventory_settings DROP COLUMN default_order_warehouse_id;')
+      await setup.query(readFileSync('supabase/migrations/20261208173000_default_order_warehouse.sql', 'utf8'))
     } finally { await setup.end() }
     db = new PrismaClient({ adapter: new PrismaPg({ connectionString: target.toString(), max: 8 }) })
     mocks.db.mockReturnValue(db)
@@ -1129,6 +1131,70 @@ suite('inventario: PostgreSQL aislado, sin conexión Siigo', () => {
     const withStock = await product()
     await entry(withStock)
     await expect(db.$transaction(tx => validateComposition(tx, { ...input.composition, version: 1 }, withStock))).rejects.toThrow('existencias')
+  })
+  it('pedidos: salen del almacén por omisión y solo administración elige otro', async () => {
+    const id = await product()
+    await entry(id, '10', a)
+    await entry(id, '10', b)
+    const p = await db.siigoProduct.findUniqueOrThrow({ where: { id } })
+    const snapshots = new Map([[id, { id, name: p.name, code: p.code, type: 'Product', active: true, stock_control: false, prices: [{ currency_code: 'MXN', price_list: [{ position: 1, value: 10 }] }] } satisfies SiigoProduct]])
+    const mostrador: AppUser = { ...user, role: 'mostrador' }
+    const vendedor: AppUser = { ...user, role: 'vendedor' }
+    const create = (actor: AppUser, warehouseId: string | null, statusKey = 'confirmado') => createOrder(createOrderSchema.parse({ requestId: randomUUID(), customerId: customer.id, warehouseId, repartidorId: courier.id, statusKey, orderDate: today, lines: [{ productId: id, quantity: 1 }] }), actor, customer, snapshots, courier)
+    const edit = async (orderId: string, actor: AppUser, warehouseId: string | null) => {
+      const order = await db.salesOrder.findUniqueOrThrow({ where: { id: orderId } })
+      return updateOrder(orderId, updateOrderSchema.parse({ customerId: customer.id, repartidorId: courier.id, warehouseId, version: order.version, orderDate: today, paymentStatus: order.paymentStatus, lines: [{ productId: id, quantity: 1 }] }), actor, customer, snapshots, courier)
+    }
+    const reservedIn = async (orderId: string) => (await db.inventoryReservation.findMany({ where: { orderId } })).map(r => r.warehouseId)
+
+    // Solo administración cambia el almacén por omisión; un almacén inactivo no se acepta.
+    let settings = await db.inventorySettings.findUniqueOrThrow({ where: { id: 1 } })
+    await expect(command({ action: 'defaultOrderWarehouse', warehouseId: b, version: settings.version }, mostrador)).rejects.toThrow('administrador')
+    await command({ action: 'defaultOrderWarehouse', warehouseId: b, version: settings.version })
+    settings = await db.inventorySettings.findUniqueOrThrow({ where: { id: 1 } })
+    expect(settings.defaultOrderWarehouseId).toBe(b)
+    await expect(command({ action: 'defaultOrderWarehouse', warehouseId: a, version: settings.version - 1 })).rejects.toThrow('cambió')
+    const wb = await db.inventoryWarehouse.findUniqueOrThrow({ where: { id: b } })
+    await expect(command({ action: 'warehouse', id: b, version: wb.version, code: wb.code, name: wb.name, address: '', active: false })).rejects.toThrow('por omisión')
+
+    // Mostrador y vendedor: el almacén enviado se ignora y se usa el de omisión.
+    const byCounter = await create(mostrador, a)
+    expect(byCounter.warehouseId).toBe(b)
+    expect(await reservedIn(byCounter.id)).toEqual([b])
+    const bySeller = await create(vendedor, null)
+    expect(bySeller.warehouseId).toBe(b)
+
+    // Administración elige otro almacén al crear y al editar; sin elección usa el de omisión.
+    const byAdmin = await create(user, a)
+    expect(byAdmin.warehouseId).toBe(a)
+    expect(await reservedIn(byAdmin.id)).toEqual([a])
+    expect((await create(user, null)).warehouseId).toBe(b)
+    expect((await edit(byCounter.id, user, a)).warehouseId).toBe(a)
+    expect(await reservedIn(byCounter.id)).toEqual([a])
+
+    // Al editar, otro rol conserva el almacén actual aunque envíe uno distinto.
+    expect((await edit(byAdmin.id, mostrador, b)).warehouseId).toBe(a)
+    expect(await reservedIn(byAdmin.id)).toEqual([a])
+
+    // Un pedido antiguo sin almacén toma el de omisión al editarse o al confirmarse.
+    const legacyEdit = await create(user, null, 'ingresado')
+    await db.salesOrder.update({ where: { id: legacyEdit.id }, data: { warehouseId: null } })
+    expect((await edit(legacyEdit.id, vendedor, a)).warehouseId).toBe(b)
+    const legacyConfirm = await create(user, null, 'ingresado')
+    await db.salesOrder.update({ where: { id: legacyConfirm.id }, data: { warehouseId: null } })
+    await transition(legacyConfirm.id, 'confirmado')
+    expect((await db.salesOrder.findUniqueOrThrow({ where: { id: legacyConfirm.id } })).warehouseId).toBe(b)
+    expect(await reservedIn(legacyConfirm.id)).toEqual([b])
+
+    // La migración inicializa el ajuste con el almacén activo «Mostrador».
+    const counterWarehouse = await command({ action: 'warehouse', code: 'MOSTR', name: ' Mostrador ', address: '', active: true }) as { id: string }
+    await db.inventorySettings.update({ where: { id: 1 }, data: { defaultOrderWarehouseId: null } })
+    const migration = readFileSync('supabase/migrations/20261208173000_default_order_warehouse.sql', 'utf8')
+    await db.$executeRawUnsafe(migration.slice(migration.indexOf('UPDATE "inventory_settings"')))
+    expect((await db.inventorySettings.findUniqueOrThrow({ where: { id: 1 } })).defaultOrderWarehouseId).toBe(counterWarehouse.id)
+
+    for (const order of [byCounter, bySeller, byAdmin, legacyEdit, legacyConfirm]) await transition(order.id, 'cancelado')
+    await db.inventorySettings.update({ where: { id: 1 }, data: { defaultOrderWarehouseId: null } })
   })
   it('el kardex reconstruye existencias y las reservas coinciden; SQL protege historial y acceso directo', async () => {
     const balances = await db.inventoryBalance.findMany()

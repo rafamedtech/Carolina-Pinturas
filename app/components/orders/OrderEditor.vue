@@ -5,7 +5,7 @@ import * as z from 'zod'
 import type { FormSubmitEvent } from '@nuxt/ui'
 import type { OrderSaleType, OrderStatus, SalesOrderDetail } from '~/types/orders'
 import type { SiigoCustomer, SiigoProduct } from '~/types/siigo'
-import type { InventoryWarehouse } from '#shared/types/inventory'
+import type { InventorySettings } from '#shared/types/inventory'
 import { submittedOrderStatusKey, canManageOrderLogistics } from '~/utils/roleAccess'
 import { DEFAULT_PAYMENT_STATUS, paymentMethodLabel } from '~/utils/orderPayment'
 import { discountAmountOf } from '~/utils/orderDiscount'
@@ -156,17 +156,19 @@ const state = reactive<Schema>({
   discountValue: 0,
   observations: ''
 })
-const { data: inventoryContext } = useFetch<{ warehouses: InventoryWarehouse[] }>('/api/orders/inventory-context', {
+const { data: inventoryContext } = useFetch<{ settings: InventorySettings }>('/api/orders/inventory-context', {
   lazy: true,
   server: false,
   immediate: !isEditing.value
 })
 
-watch(() => inventoryContext.value?.warehouses, (warehouses) => {
-  if (isEditing.value || state.warehouseId) return
-  const warehouse = warehouses?.find(w => w.name.trim().toLowerCase() === 'mostrador')
-  if (warehouse) state.warehouseId = warehouse.id
+// Un pedido nuevo sale del almacén por omisión. Solo administración elige otro;
+// el servidor ignora el almacén que envíe otro rol.
+watch(() => inventoryContext.value?.settings.defaultOrderWarehouseId, (warehouseId) => {
+  if (isEditing.value || state.warehouseId || !warehouseId) return
+  state.warehouseId = warehouseId
 }, { immediate: true })
+const mayChooseWarehouse = computed(() => user.value?.role === 'admin')
 
 const saving = shallowRef(false)
 const submissionIntent = shallowRef<'draft' | 'save' | 'save-and-pay' | null>(null)
@@ -700,8 +702,9 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
         @submit="reviewOrder"
       >
         <InventoryWarehousePicker
-          v-if="isEditing"
           v-model="state.warehouseId"
+          :readonly="!mayChooseWarehouse"
+          :description="mayChooseWarehouse ? undefined : 'Solo administración puede cambiar el almacén del pedido.'"
           :disabled="formDisabled"
         />
         <div class="grid gap-4 lg:grid-cols-2">

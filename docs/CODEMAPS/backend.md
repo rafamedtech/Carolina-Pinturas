@@ -30,12 +30,12 @@ GET  /api/orders/[id] → user → getOrder · PUT → ENT → updateOrder
 PATCH /api/orders/[id]/status → user → updateOrderStatus (+ syncOrderInventory)
 PATCH /api/orders/[id]/remision · /pago → user
 PATCH /api/orders/[id]/repartidor · /tags · /invoice-requirement → LOG
-PATCH /api/orders/[id]/warehouse → admin,mostrador,vendedor → inventory_warehouses
+PATCH /api/orders/[id]/warehouse → admin → inventory_warehouses
 PATCH /api/orders/[id]/items/[itemId]/{cantidad,precio,observaciones} · DELETE /items/[itemId] → user
 GET  /api/orders/[id]/inventory → user → orderInventoryView
 GET  /api/orders/[id]/return-context → INVW → orderReturnContext
 POST /api/orders/[id]/ticket-print → user → ticket-printer (impresora de red)
-GET  /api/orders/statuses → user · /tags → ENT · /counter-customer → ENT · /inventory-context → ENT
+GET  /api/orders/statuses → user · /tags → ENT · /counter-customer → ENT · /inventory-context → ENT (ajustes con `defaultOrderWarehouseId` + almacenes activos)
 GET  /api/orders/customers/[id]/balance → ENT → customer-balance
 
 ### Cobros y documentos Siigo
@@ -65,7 +65,7 @@ GET /api/purchases/items → admin (consulta lee) → purchase_items de órdenes
 
 ### Inventario — `inventory.ts` (500 l)
 GET  /api/inventory/[resource] → INVR (counts/movements: INVW) → listInventory (`inventoryForRole`: sin costos salvo admin/consulta)
-POST /api/inventory/actions → INVW → executeInventory (movimientos, conteos, traspasos, almacenes)
+POST /api/inventory/actions → INVW → executeInventory (movimientos, conteos, traspasos, almacenes; `defaultOrderWarehouse` solo admin)
 GET  /api/inventory/summary → admin,consulta
 GET  /api/inventory/valuation → admin → inventoryValuation
 

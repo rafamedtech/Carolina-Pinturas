@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { inventoryRequest, inventorySettings, syncOrderInventory, assertOrderInventoryEditable } from './inventory'
+import { orderWarehouseForSave } from './order-warehouse'
 import { orderPaymentTotals, paymentStatus } from './order-payments'
 import { captureInventoryRecipes } from './product-compositions'
 import { fillOrderRecipeUnits } from './order-recipe-units'
@@ -577,10 +578,11 @@ export async function createOrder(
       select: { requiresInvoice: true }
     })
     const settings = await inventorySettings(tx)
+    const warehouseId = await orderWarehouseForSave(tx, user.role, input.warehouseId)
     const recipes = await captureInventoryRecipes(tx, input.lines.map(l => l.productId))
     const order = await tx.salesOrder.create({
       data: {
-        warehouseId: input.warehouseId ?? null,
+        warehouseId: warehouseId ?? null,
         inventoryManaged: Boolean(settings.enabledAt),
         statusKey: status.key,
         customerId: customer.id,
@@ -681,6 +683,7 @@ export async function updateOrder(
     },
     select: {
       statusKey: true,
+      warehouseId: true,
       customerId: true,
       orderDate: true,
       paymentStatus: true,
@@ -755,7 +758,9 @@ export async function updateOrder(
       select: { requiresInvoice: true }
     })
     await inventorySettings(tx)
-    await assertOrderInventoryEditable(tx, id, input.lines, input.warehouseId)
+    // `existing` se leyó antes de la transacción; el control de versión de abajo rechaza un cambio concurrente.
+    const warehouseId = await orderWarehouseForSave(tx, user.role, input.warehouseId, existing.warehouseId ?? null)
+    await assertOrderInventoryEditable(tx, id, input.lines, warehouseId)
     const previousItems = await tx.salesOrderItem.findMany({ where: { orderId: id }, select: { productId: true, inventoryRecipe: true } })
     const recipes = await captureInventoryRecipes(tx, input.lines.map(l => l.productId), previousItems)
     const result = await tx.salesOrder.updateMany({
@@ -765,7 +770,7 @@ export async function updateOrder(
         ...(user.role !== 'admin' ? { statusKey: { not: 'entregado' } } : {})
       },
       data: {
-        ...(input.warehouseId !== undefined ? { warehouseId: input.warehouseId } : {}),
+        ...(warehouseId !== undefined ? { warehouseId } : {}),
         customerId: customer.id,
         customerNameSnapshot: displayName,
         customerRfcSnapshot: customer.rfc_id || customer.identification || null,

@@ -22,6 +22,7 @@ export const inventoryCommand = z.object({
   requestId: z.uuid(),
   command: z.discriminatedUnion('action', [
     z.object({ action: z.literal('warehouse'), id: z.uuid().optional(), version: z.number().int().positive().optional(), code: z.string().trim().min(1).max(64), name: z.string().trim().min(1).max(200), address: z.string().trim().max(1000).default(''), active: z.boolean().default(true) }),
+    z.object({ action: z.literal('defaultOrderWarehouse'), warehouseId: z.uuid(), version: z.number().int().positive() }),
     z.object({ action: z.literal('trackingFiltered'), enabled: z.boolean(), filters: trackingFilters }),
     z.object({ action: z.literal('tracking'), productId: z.uuid(), enabled: z.boolean(), version: z.number().int().positive() }),
     z.object({ action: z.literal('minimum'), warehouseId: z.uuid(), productId: z.uuid(), minimum: inventoryQuantity, version: z.number().int().positive() }),
