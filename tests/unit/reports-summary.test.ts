@@ -205,10 +205,10 @@ describe('report summary cards', () => {
 
   it('totals invoices by currency and invoice month, excluding voided invoices in the query', async () => {
     mocks.invoices.mockResolvedValue([
-      { date: new Date('2026-10-01'), amount: 100, order: { currencyCode: 'MXN' } },
-      { date: new Date('2026-10-02'), amount: 200, order: { currencyCode: 'MXN' } },
-      { date: new Date('2026-09-01'), amount: 150, order: { currencyCode: 'MXN' } },
-      { date: new Date('2026-10-01'), amount: 50, order: { currencyCode: 'USD' } }
+      { date: new Date('2026-10-01'), amount: 100, currencyCode: 'MXN' },
+      { date: new Date('2026-10-02'), amount: 200, currencyCode: 'MXN' },
+      { date: new Date('2026-09-01'), amount: 150, currencyCode: 'MXN' },
+      { date: new Date('2026-10-01'), amount: 50, currencyCode: 'USD' }
     ])
     const result = await summary(event)
     expect(mocks.invoices).toHaveBeenCalledWith(expect.objectContaining({ where: {

@@ -22,7 +22,7 @@ SalesOrderSiigoInvoice — vínculo a factura Siigo
 
 ## Compras
 PurchaseOrder → provider (SiigoCustomer), items, receipts, invoices, events
-PurchaseItem (único orderId+position) · PurchaseReceipt (→ warehouse?, inventoryMovements) · PurchaseReceiptItem · PurchaseInvoice → payments · PurchasePayment → expense? · PurchaseEvent (`request_id` idempotencia)
+PurchaseItem (único orderId+position) · PurchaseReceipt (→ warehouse?, inventoryMovements) · PurchaseReceiptItem · PurchaseInvoice (order? — sin orden = apertura `opening`; provider, currency_code) → applications · PurchasePayment (provider, currency_code, `request_id` idempotencia; invoice_id solo legado/abono a una factura) → applications, expense? · PurchasePaymentApplication (payment+invoice, importe aplicado) · SupplierStatement → checks (match|difference por factura/abono), extras (partidas solo del PDF) · PurchaseEvent (`request_id` idempotencia)
 Expense (expenses) → provider, product?, purchasePayment?, createdByUser
 
 ## Inventario interno (independiente de Siigo)

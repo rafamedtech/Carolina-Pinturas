@@ -61,6 +61,8 @@ PATCH /api/siigo/customers/[id]/roles → LOG → siigo-customer-repository
 POST /api/purchases → admin
 GET /api/purchases · GET /api/purchases/[id] → admin, mostrador (`purchaseViewForRole`: mostrador sin costos, facturas ni abonos)
 POST /api/purchases/[id]/actions → admin; mostrador solo `receive` → (recepciones → inventory.receiveInventory; pagos → expenses)
+GET /api/purchases/payables · POST /api/purchases/payments(/[id]/void) · POST /api/purchases/opening-invoices(/[id]/void) → admin (consulta lee) → payables.ts: abono multi-factura = 1 gasto, facturas de apertura (CVR-07)
+GET|POST /api/purchases/statements · GET /api/purchases/statements/[id] · POST …/[id]/actions → admin → supplier-statements.ts (conciliación manual contra PDF)
 GET /api/purchases/items → admin (consulta lee) → purchase_items de órdenes confirmadas: filtros producto/proveedor/periodo, recibido/pendiente, `isLatest`, `latest` (CVR-04)
 
 ### Inventario — `inventory.ts` (500 l)
@@ -79,7 +81,7 @@ GET  /api/reports/summary → admin → reports (sales_orders, payments, expense
 Siigo API: siigo.ts (OAuth en memoria, `siigoRequest`), siigo-errors, siigo-catalog (caché), siigo-products, siigo-product-sat, siigo-product-sync, siigo-persistence (upsert local), siigo-customers*, siigo-order-customer, siigo-invoices, siigo-invoice-reconciliation, siigo-vouchers
 Pedidos: orders, order-validation (Zod), order-payments, order-recipe-units, customer-balance, customer-validation
 Productos: managed-products, stored-products, product-catalog-persistence, product-compositions (recetas), product-costs, product-images (Supabase Storage), product-activity, product-unit
-Compras/inventario: purchases, purchase-domain, purchase-history, inventory, inventoryValuation
+Compras/inventario: purchases, payables, supplier-statements, purchase-domain, purchase-history, inventory, inventoryValuation
 Bitácora: audit (`recordAuditEvent` → `audit_events`, misma transacción; borrado de cobros, edición/borrado de gastos). Matriz: `docs/permisos.md`
 Otros: expenses, repartidores, repartidor-validation, reports, dashboard-period, ticket-printer, prisma, supabase, auth
 

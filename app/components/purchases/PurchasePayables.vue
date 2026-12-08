@@ -3,17 +3,26 @@ import { purchasePayablesTabs } from '~/utils/purchaseFormat'
 import type { ListLayoutConfig } from '~/types/list'
 import type { TableColumn } from '@nuxt/ui'
 import { tableQueryField, tableQueryText, tableQueryBoolean, tableQueryPage } from '~/utils/tableQuery'
-import type { PurchaseView } from '~/types/purchases'
+import type { PayableInvoiceView } from '~/types/purchases'
 import { formatDate, mexicoToday } from '~/utils/datetime'
 import type { PayablePeriod, PayableRow } from '~/utils/purchasePayables'
-import { payableRows, inPayablePeriod, payableBalance, payableMoney, payableTiming } from '~/utils/purchasePayables'
+import { payableRows, inPayablePeriod, payableBalance, payableMoney, payableReference, payableTiming } from '~/utils/purchasePayables'
 
-const { data, error, status: requestStatus, refresh } = useFetch<{ results: PurchaseView[] }>('/api/purchases', { lazy: true, server: false })
+const { canWrite } = useAuth()
+const { data, error, status: requestStatus, refresh } = useFetch<{ results: PayableInvoiceView[] }>('/api/purchases/payables', { lazy: true, server: false })
+const paying = shallowRef(false)
+const payingProvider = shallowRef<string>()
+const creatingOpening = shallowRef(false)
+const openingDetailId = shallowRef<string>()
+const openingDetail = computed(() => allRows.value.find(row => row.id === openingDetailId.value))
+const openingOpen = computed({ get: () => Boolean(openingDetailId.value), set: (value) => {
+  if (!value) openingDetailId.value = undefined
+} })
 const page = shallowRef(1)
 const status = shallowRef('pendiente')
 const search = shallowRef('')
 const grouped = shallowRef(false)
-const currency = shallowRef('MXN')
+const currency = shallowRef<'MXN' | 'USD'>('MXN')
 const period = shallowRef<PayablePeriod>('all')
 const today = shallowRef(mexicoToday())
 // Actualizar el corte si la pestaña permanece abierta durante el cambio de día.
@@ -36,22 +45,34 @@ const rows = computed(() => {
   return currencyRows.value.filter(row =>
     (status.value === 'all' || (status.value === 'pendiente' ? row.balance > 0 : row.status === status.value))
     && inPayablePeriod(row, period.value, today.value)
-    && `${row.providerName} ${row.folio} OC-${row.orderFolio}`.toLocaleLowerCase('es-MX').includes(query))
+    && `${row.providerName} ${payableReference(row)}`.toLocaleLowerCase('es-MX').includes(query))
 })
 const balance = computed(() => payableBalance(rows.value))
 const NuxtLink = resolveComponent('NuxtLink')
 function payablePath(row: PayableRow) {
-  return { path: `/compras/${row.orderId}`, query: { returnTo: returnTo.value } }
+  return row.orderId ? { path: `/compras/${row.orderId}`, query: { returnTo: returnTo.value } } : undefined
+}
+function payableLink(row: PayableRow, label: string, className: string, ariaLabel?: string) {
+  const to = payablePath(row)
+  if (to) return h(NuxtLink, { to, 'class': className, 'aria-label': ariaLabel }, () => label)
+  return h('button', { 'type': 'button', 'class': `${className} text-left`, 'aria-label': ariaLabel, 'onClick': () => openDetail(row.id) }, label)
+}
+function openDetail(id: string) {
+  openingDetailId.value = id
+}
+function payProvider(providerId?: string) {
+  payingProvider.value = providerId
+  paying.value = true
 }
 
 const columns: TableColumn<PayableRow>[] = [
-  { accessorKey: 'folio', header: 'Factura / orden', cell: ({ row }) => h(NuxtLink, { to: payablePath(row.original), class: 'font-medium text-highlighted underline decoration-muted underline-offset-4 hover:decoration-primary' }, () => `${row.original.folio} / OC-${row.original.orderFolio}`) },
+  { accessorKey: 'folio', header: 'Factura / orden', cell: ({ row }) => payableLink(row.original, payableReference(row.original), 'font-medium text-highlighted underline decoration-muted underline-offset-4 hover:decoration-primary') },
   { accessorKey: 'providerName', header: 'Proveedor' },
   { accessorKey: 'dueDate', header: 'Vencimiento', cell: ({ row }) => h('div', [h('p', { class: 'tabular-nums' }, formatDate(row.original.dueDate)), h('p', { class: `mt-1 text-xs ${row.original.balance > 0 && row.original.daysUntilDue <= 0 ? 'text-error' : 'text-muted'}` }, payableTiming(row.original))]) },
   { accessorKey: 'amount', header: 'Importe', cell: ({ row }) => h('span', { class: 'tabular-nums' }, payableMoney(row.original.amount)) },
   { id: 'paid', accessorFn: row => row.amount - row.balance, header: 'Abonado', cell: ({ getValue }) => h('span', { class: 'tabular-nums text-muted' }, payableMoney(getValue<number>())) },
   { accessorKey: 'balance', header: 'Saldo pendiente', cell: ({ row }) => h('span', { class: 'font-semibold tabular-nums' }, `${payableMoney(row.original.balance)} ${row.original.currencyCode}`) },
-  { id: 'actions', header: 'Gestión', cell: ({ row }) => h(NuxtLink, { 'to': payablePath(row.original), 'class': 'text-sm font-medium text-primary hover:underline', 'aria-label': `Ver compra OC-${row.original.orderFolio}, factura ${row.original.folio}` }, () => 'Ver compra →') }
+  { id: 'actions', header: 'Gestión', cell: ({ row }) => payableLink(row.original, row.original.orderId ? 'Ver compra →' : 'Ver factura →', 'text-sm font-medium text-primary hover:underline', row.original.orderId ? `Ver compra OC-${row.original.orderFolio}, factura ${row.original.folio}` : `Ver factura de apertura ${row.original.folio}`) }
 ]
 const filterValues = useListFilterBindings({ grouped })
 const listConfig = computed<ListLayoutConfig>(() => ({
@@ -98,6 +119,27 @@ watch(status, (value) => {
     @clear="clear"
   >
     <template #actions>
+      <UButton
+        v-if="canWrite"
+        label="Registrar abono"
+        icon="i-lucide-banknote"
+        @click="payProvider()"
+      />
+      <UButton
+        v-if="canWrite"
+        label="Factura de apertura"
+        icon="i-lucide-file-plus"
+        color="neutral"
+        variant="outline"
+        @click="creatingOpening = true"
+      />
+      <UButton
+        to="/compras/estados-de-cuenta"
+        label="Estados de cuenta"
+        icon="i-lucide-file-check"
+        color="neutral"
+        variant="ghost"
+      />
       <UButton
         to="/compras"
         label="Ver compras"
@@ -146,13 +188,20 @@ watch(status, (value) => {
       </div>
     </template>
     <template v-if="grouped" #content>
-      <PurchasesPayablesProviders :rows="rows" :return-to="returnTo" />
+      <PurchasesPayablesProviders
+        :rows="rows"
+        :return-to="returnTo"
+        :can-pay="canWrite"
+        @pay="payProvider"
+        @opening="openingDetailId = $event"
+      />
     </template>
     <template #record="{ row }">
       <ListRecordCard
-        :title="`${row.folio} / OC-${row.orderFolio}`"
+        :title="payableReference(row)"
         :to="payablePath(row)"
-        :aria-label="`Ver compra OC-${row.orderFolio}, factura ${row.folio}`"
+        :actionable="!row.orderId"
+        :aria-label="row.orderId ? `Ver compra OC-${row.orderFolio}, factura ${row.folio}` : `Ver factura de apertura ${row.folio}`"
         :fields="[
           { label: 'Proveedor', value: row.providerName, fullWidth: true },
           { label: 'Vencimiento', value: formatDate(row.dueDate) },
@@ -162,7 +211,19 @@ watch(status, (value) => {
         ]"
         summary-label="Saldo pendiente"
         :summary-value="`${payableMoney(row.balance)} ${row.currencyCode}`"
+        @select="openingDetailId = row.id"
       />
+    </template>
+    <template #overlays>
+      <PurchasesPayablePaymentModal
+        v-model:open="paying"
+        :rows="currencyRows"
+        :currency="currency"
+        :initial-provider-id="payingProvider"
+        @saved="refresh()"
+      />
+      <PurchasesOpeningInvoiceModal v-model:open="creatingOpening" :currency="currency" @saved="currency = $event; refresh()" />
+      <PurchasesOpeningInvoiceDetail v-model:open="openingOpen" :invoice="openingDetail" @saved="refresh()" />
     </template>
   </ListLayout>
 </template>
