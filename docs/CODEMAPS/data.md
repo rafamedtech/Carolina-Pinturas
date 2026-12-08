@@ -17,7 +17,9 @@ OrderStatus (order_statuses) — catálogo en BD: borrador, ingresado, confirmad
 SalesOrder (sales_orders) — 40 campos; snapshots de cliente; totales; estado; repartidor?; warehouse? → items, statusHistory, itemPriceHistory, payments, siigoInvoices, inventoryReservations, inventoryMovements
 SalesOrderItem (único orderId+position) — snapshot de producto (código, nombre, unidad, precio, impuestos, payload)
 SalesOrderItemPriceHistory · SalesOrderStatusHistory (fecha, usuario, rol, nota)
-SalesOrderPayment (sales_order_payments) — método, importe, moneda, `request_id`, `siigo_voucher_id`
+SalesOrderPayment (sales_order_payments) — método, importe, moneda, `request_id`, `siigo_voucher_id`, `receipt_id?` (aplicación de un cobro), anulación (`voided_at`, `voided_by_email`, `void_reason`)
+SalesOrderCredit (sales_order_credits) — uno por pedido: autorizador y responsable (`app_users`), emisión, vencimiento (CVR-08.1)
+SalesOrderReceipt (sales_order_receipts) — cobro real del cliente: `request_id`/`request_hash`, cliente, moneda, importe, anulación → applications (SalesOrderPayment)
 SalesOrderSiigoInvoice — vínculo a factura Siigo
 
 ## Compras
@@ -33,4 +35,4 @@ Salida de stock al pasar pedido a `entregado`; `confirmado`, `surtido` y `en_cam
 AuditEvent (audit_events) — solo inserción (trigger inmutable), RLS sin acceso público: entidad, acción, actor (id, email, rol), motivo, fecha efectiva, origen, foto previa y cambios. Ver `docs/permisos.md`.
 
 ## Tablas leídas por CVR (contrato)
-sales_orders, sales_order_items, sales_order_payments, siigo_customers, siigo_products, expenses, inventory_balances, inventory_warehouses — columnas en `integraciones.md`. Cualquier migración que las renombre/elimine requiere cambio coordinado en CVRTRANSPORT. Contrato exacto en `tests/contracts/cvr-carolina.json` (copia del canónico de CVRTRANSPORT); `tests/unit/cvr-carolina-contract.test.ts` lo valida contra `prisma/schema.prisma` y corre en CI.
+sales_orders, sales_order_items, sales_order_payments, sales_order_receipts, siigo_customers, siigo_products, expenses, inventory_balances, inventory_warehouses — columnas en `integraciones.md`. Cualquier migración que las renombre/elimine requiere cambio coordinado en CVRTRANSPORT. Contrato exacto en `tests/contracts/cvr-carolina.json` (copia del canónico de CVRTRANSPORT); `tests/unit/cvr-carolina-contract.test.ts` lo valida contra `prisma/schema.prisma` y corre en CI.

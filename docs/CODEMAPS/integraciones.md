@@ -25,11 +25,12 @@ Red: `server/utils/ticket-printer.ts` (direcciones permitidas) · Bluetooth/nave
 ## CVRTRANSPORT lee esta base (solo SELECT, clave secreta)
 - sales_orders: id, order_date, total, tax_total, customer_id, customer_name_snapshot, status_key
 - sales_order_items: id, order_id, product_name_snapshot, total, tax_amount, quantity, product_id
-- sales_order_payments: id, order_id, payment_date, payment_method, amount
+- sales_order_payments: id, order_id, payment_date, payment_method, amount, currency_code, reference, receipt_id, voided_at
+- sales_order_receipts: id, date, payment_method, amount, currency_code, reference, customer_name_snapshot, voided_at (cobro multi-pedido = un movimiento de tesorería, CVR-08.1)
 - siigo_customers: is_internal_order_customer · siigo_products: account_group_name, unit_cost, cost_currency
 - expenses: id, expense_date, category, amount, exchange_rate, provider_name_snapshot, purchase_payment_id
 - inventory_warehouses: id, code, name · inventory_balances: warehouse_id, product_id, quantity
-Fuente: `CVRTRANSPORT/server/utils/carolina-{reports,inventory}.ts`. Contrato verificado en CI: `tests/contracts/cvr-carolina.json` + `tests/unit/cvr-carolina-contract.test.ts`.
+Fuente: `CVRTRANSPORT/server/utils/carolina-{reports,inventory,treasury}.ts`. Contrato verificado en CI: `tests/contracts/cvr-carolina.json` + `tests/unit/cvr-carolina-contract.test.ts`.
 
 ## Capa `@rafamedtech/nuxt-shared`
 Componentes Detail*/List*/Reports*/Auth*/App*, catálogo Siigo México (`2/4` en selector, `02/004` en payload). Ver `nuxt-shared/docs/CODEMAPS/`.
