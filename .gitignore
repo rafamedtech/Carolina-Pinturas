@@ -28,3 +28,6 @@ logs
 # VSC
 .history
 .vercel
+
+# Simulador local de Siigo (altas guardadas)
+.local

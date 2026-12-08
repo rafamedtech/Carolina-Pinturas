@@ -1,6 +1,13 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { nuxtSharedLayer } from './scripts/nuxt-shared-layer.mjs'
+
+// NUXT_SHARED_LOCAL=1 usa ../nuxt-shared en vez del paquete publicado (solo local).
+const sharedLayer = nuxtSharedLayer(dirname(fileURLToPath(import.meta.url)))
+
 export default defineNuxtConfig({
-  extends: ['@rafamedtech/nuxt-shared'],
+  extends: [sharedLayer.layer],
   modules: ['@nuxt/eslint', '@nuxt/ui', '@vueuse/nuxt'],
 
   $development: {
@@ -44,6 +51,7 @@ export default defineNuxtConfig({
       supabasePublishableKey: ''
     }
   },
+  alias: sharedLayer.alias,
 
   routeRules: {
     '/api/**': {
