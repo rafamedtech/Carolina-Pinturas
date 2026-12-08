@@ -1,0 +1,34 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__carolina-local__list_tables",
+      "mcp__carolina-local__list_migrations"
+    ],
+    "deny": [
+      "mcp__carolina-local__execute_sql",
+      "mcp__carolina-local__apply_migration",
+      "mcp__carolina-local__list_extensions",
+      "mcp__carolina-local__get_advisors",
+      "mcp__carolina-local__get_logs",
+      "mcp__carolina-local__generate_typescript_types",
+      "mcp__carolina-local__get_project_url",
+      "mcp__carolina-local__get_publishable_keys",
+      "mcp__carolina-local__search_docs"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^mcp__.*[Cc][Aa][Rr][Oo][Ll][Ii][Nn][Aa][-_][Ll][Oo][Cc][Aa][Ll].*__",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/scripts/mcp-carolina-guard.mjs\" || exit 2",
+            "timeout": 10,
+            "statusMessage": "Comprobando herramientas de Supabase MCP local"
+          }
+        ]
+      }
+    ]
+  }
+}

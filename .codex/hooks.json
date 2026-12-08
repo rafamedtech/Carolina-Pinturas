@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^mcp__.*[Cc][Aa][Rr][Oo][Ll][Ii][Nn][Aa][-_][Ll][Oo][Cc][Aa][Ll].*__",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel) && node \"$root/.claude/scripts/mcp-carolina-guard.mjs\" || exit 2",
+            "timeout": 10,
+            "statusMessage": "Comprobando herramientas de Supabase MCP local"
+          }
+        ]
+      }
+    ]
+  }
+}
