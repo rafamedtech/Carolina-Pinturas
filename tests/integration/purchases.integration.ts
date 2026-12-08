@@ -181,6 +181,9 @@ suite('compras: transacciones PostgreSQL con Siigo simulado', () => {
     await expect(createPayablePayment({ ...input, requestId: randomUUID(), applications: [{ invoiceId: b!.id, amount: 70.01 }] }, user)).rejects.toThrow()
     const usd = await db.purchaseInvoice.findFirstOrThrow({ where: { providerId, currencyCode: 'USD', voidedAt: null } })
     await expect(createPayablePayment({ ...input, requestId: randomUUID(), applications: [{ invoiceId: b!.id, amount: 1 }, { invoiceId: usd.id, amount: 1 }] }, user)).rejects.toThrow()
+    // Fecha posterior a hoy o anterior a una factura: rechazada.
+    await expect(createPayablePayment({ ...input, requestId: randomUUID(), date: '2999-01-01', applications: [{ invoiceId: b!.id, amount: 1 }] }, user)).rejects.toThrow('posterior a hoy')
+    await expect(createPayablePayment({ ...input, requestId: randomUUID(), date: '2026-09-15', applications: [{ invoiceId: b!.id, amount: 1 }] }, user)).rejects.toThrow('anterior a la factura AB-2')
     await voidPayablePayment(results[0].id, 'Corrección')
     expect(await db.expense.count({ where: { providerId } })).toBe(before)
     order = purchaseView(await getPurchase(order.id))
@@ -188,11 +191,11 @@ suite('compras: transacciones PostgreSQL con Siigo simulado', () => {
     await expect(voidPayablePayment(results[0].id, 'Otra vez')).rejects.toThrow()
   })
   it('facturas de apertura sin orden: folio único, abono conjunto y anulación protegida', async () => {
-    const opening = await createOpeningInvoice({ providerId, currencyCode: 'MXN', folio: 'INI-1', date: '2026-12-31', dueDate: '2027-01-31', amount: 80 }, user)
+    const opening = await createOpeningInvoice({ providerId, currencyCode: 'MXN', folio: 'INI-1', date: '2026-11-30', dueDate: '2027-01-31', amount: 80 }, user)
     await expect(createOpeningInvoice({ providerId, currencyCode: 'MXN', folio: 'ini-1', date: '2026-12-30', dueDate: '2027-01-31', amount: 10 }, user)).rejects.toThrow()
     const payable = (await listPayableInvoices()).find(i => i.id === opening.id)
     expect(payable).toMatchObject({ opening: true, orderId: null, orderFolio: null, balance: 80, providerName: 'Proveedor prueba' })
-    const payment = await createPayablePayment({ requestId: randomUUID(), providerId, currencyCode: 'MXN', date: '2027-01-05', method: 'efectivo', exchangeRate: 1, applications: [{ invoiceId: opening.id, amount: 80 }] }, user)
+    const payment = await createPayablePayment({ requestId: randomUUID(), providerId, currencyCode: 'MXN', date: '2026-12-01', method: 'efectivo', exchangeRate: 1, applications: [{ invoiceId: opening.id, amount: 80 }] }, user)
     const expense = await db.expense.findFirstOrThrow({ where: { purchasePaymentId: payment.id } })
     expect(expense.description).toBe('Saldo inicial / factura INI-1')
     expect(expense.providerNameSnapshot).toBe('Proveedor prueba')

@@ -53,6 +53,8 @@ export function paymentDescription(invoices: Array<{ folio: string, opening: boo
  */
 export async function applyPurchasePayment(tx: Tx, input: PaymentFields, user: AppUser, extra: { requestId?: string, requestHash?: string, lockedOrderIds?: string[] } = {}) {
   purchaseAssert(input.currencyCode !== 'MXN' || input.exchangeRate === 1, 'El tipo de cambio para MXN debe ser 1.')
+  // Un abono es dinero que ya salió: no se registra con fecha futura.
+  purchaseAssert(input.date <= mexicoToday(), 'La fecha del abono no puede ser posterior a hoy.')
   const ids = input.applications.map(a => a.invoiceId)
   const preview = await tx.purchaseInvoice.findMany({ where: { id: { in: ids } }, select: { orderId: true } })
   await lockOrders(tx, preview.flatMap(i => i.orderId ? [i.orderId] : []), extra.lockedOrderIds)
@@ -67,6 +69,7 @@ export async function applyPurchasePayment(tx: Tx, input: PaymentFields, user: A
     purchaseAssert(!invoice.voidedAt, `La factura ${invoice.folio} está anulada.`)
     purchaseAssert(invoice.providerId === input.providerId, `La factura ${invoice.folio} es de otro proveedor.`)
     purchaseAssert(invoice.currencyCode === input.currencyCode, `La factura ${invoice.folio} es de otra moneda.`)
+    purchaseAssert(day(invoice.date) <= input.date, `La fecha del abono es anterior a la factura ${invoice.folio}.`)
     purchaseAssert(!invoice.order || invoice.order.status === 'confirmada', `La orden de la factura ${invoice.folio} no está confirmada.`)
     purchaseAssert(purchaseBalance(invoice.amount.toString(), invoice.applications).gte(application.amount), `El abono supera el saldo de la factura ${invoice.folio}.`)
   }
