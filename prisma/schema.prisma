@@ -235,6 +235,9 @@ model SiigoCustomer {
   orders   SalesOrder[]
   expenses Expense[]
   purchases PurchaseOrder[]
+  purchaseInvoices PurchaseInvoice[]
+  purchasePayments PurchasePayment[]
+  supplierStatements SupplierStatement[]
 
   @@index([displayName])
   @@index([rfcId])
@@ -621,7 +624,11 @@ model PurchaseReceiptItem {
 
 model PurchaseInvoice {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  orderId String @map("order_id") @db.Uuid
+  /// Nula solo en facturas de apertura (saldo al 31/12/2026, CVR-07).
+  orderId String? @map("order_id") @db.Uuid
+  providerId String @map("provider_id") @db.Uuid
+  currencyCode String @map("currency_code") @db.VarChar(3)
+  opening Boolean @default(false)
   folio String @db.VarChar(100)
   date DateTime @db.Date
   dueDate DateTime @map("due_date") @db.Date
@@ -630,16 +637,25 @@ model PurchaseInvoice {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   voidedAt DateTime? @map("voided_at") @db.Timestamptz(6)
   voidReason String? @map("void_reason")
-  order PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  payments PurchasePayment[]
+  order PurchaseOrder? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  provider SiigoCustomer @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  applications PurchasePaymentApplication[]
+  legacyPayments PurchasePayment[] @relation("PurchasePaymentLegacyInvoice")
   @@index([orderId])
   @@index([dueDate])
+  @@index([providerId, currencyCode])
   @@map("purchase_invoices")
 }
 
+/// Pago real al proveedor: se aplica a una o varias facturas y genera un solo gasto.
 model PurchasePayment {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  invoiceId String @map("invoice_id") @db.Uuid
+  /// Compatibilidad: factura del abono cuando paga una sola. Las aplicaciones son la fuente.
+  invoiceId String? @map("invoice_id") @db.Uuid
+  providerId String @map("provider_id") @db.Uuid
+  currencyCode String @map("currency_code") @db.VarChar(3)
+  requestId String? @unique @map("request_id") @db.Uuid
+  requestHash String? @map("request_hash")
   date DateTime @db.Date
   amount Decimal @db.Decimal(20, 2)
   exchangeRate Decimal @map("exchange_rate") @db.Decimal(20, 6)
@@ -648,10 +664,77 @@ model PurchasePayment {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   voidedAt DateTime? @map("voided_at") @db.Timestamptz(6)
   voidReason String? @map("void_reason")
-  invoice PurchaseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  provider SiigoCustomer @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  legacyInvoice PurchaseInvoice? @relation("PurchasePaymentLegacyInvoice", fields: [invoiceId], references: [id], onDelete: Restrict)
+  applications PurchasePaymentApplication[]
   expense Expense?
   @@index([invoiceId])
+  @@index([providerId, currencyCode])
   @@map("purchase_payments")
+}
+
+model PurchasePaymentApplication {
+  paymentId String @map("payment_id") @db.Uuid
+  invoiceId String @map("invoice_id") @db.Uuid
+  amount Decimal @db.Decimal(20, 2)
+  /// Copia de la anulación del abono.
+  voidedAt DateTime? @map("voided_at") @db.Timestamptz(6)
+  payment PurchasePayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  invoice PurchaseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  @@id([paymentId, invoiceId])
+  @@index([invoiceId])
+  @@map("purchase_payment_applications")
+}
+
+/// Estado de cuenta del proveedor (PDF) para conciliar facturas y abonos.
+model SupplierStatement {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  providerId String @map("provider_id") @db.Uuid
+  currencyCode String @map("currency_code") @db.VarChar(3)
+  statementDate DateTime @map("statement_date") @db.Date
+  providerBalance Decimal @map("provider_balance") @db.Decimal(20, 2)
+  reference String? @db.VarChar(120)
+  notes String?
+  version Int @default(1)
+  createdBy String @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  voidedAt DateTime? @map("voided_at") @db.Timestamptz(6)
+  voidReason String? @map("void_reason")
+  provider SiigoCustomer @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  checks SupplierStatementCheck[]
+  extras SupplierStatementExtra[]
+  @@index([providerId, statementDate])
+  @@map("supplier_statements")
+}
+
+model SupplierStatementCheck {
+  statementId String @map("statement_id") @db.Uuid
+  entityType String @map("entity_type") @db.VarChar(16)
+  entityId String @map("entity_id") @db.Uuid
+  status String @db.VarChar(16)
+  statementAmount Decimal? @map("statement_amount") @db.Decimal(20, 2)
+  note String?
+  createdBy String @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  statement SupplierStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  @@id([statementId, entityType, entityId])
+  @@map("supplier_statement_checks")
+}
+
+model SupplierStatementExtra {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  statementId String @map("statement_id") @db.Uuid
+  date DateTime @db.Date
+  reference String? @db.VarChar(120)
+  description String @db.VarChar(250)
+  /// Positivo = cargo del proveedor; negativo = abono.
+  amount Decimal @db.Decimal(20, 2)
+  createdBy String @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  voidedAt DateTime? @map("voided_at") @db.Timestamptz(6)
+  statement SupplierStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  @@index([statementId])
+  @@map("supplier_statement_extras")
 }
 
 model PurchaseEvent {

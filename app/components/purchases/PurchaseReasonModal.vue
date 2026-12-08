@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const open = defineModel<boolean>('open', { required: true })
-const props = defineProps<{ title: string, description?: string, confirmLabel: string, busy: boolean }>()
+const props = defineProps<{ title: string, description?: string, confirmLabel: string, busy: boolean, error?: string }>()
 const emit = defineEmits<{ confirm: [reason: string] }>()
 const reason = shallowRef('')
 watch(open, (value) => {
@@ -21,6 +21,14 @@ watch(open, (value) => {
           class="w-full"
         />
       </UFormField>
+      <UAlert
+        v-if="props.error"
+        :title="props.error"
+        color="error"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+        class="mt-3"
+      />
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">

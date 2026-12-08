@@ -61,7 +61,7 @@ export async function listProductActivity(productId: string, section: ProductAct
             id: true, folio: true, date: true, providerName: true, status: true, currencyCode: true,
             invoices: {
               where: { voidedAt: null },
-              select: { amount: true, dueDate: true, payments: { where: { voidedAt: null }, select: { amount: true, voidedAt: true } } }
+              select: { amount: true, dueDate: true, applications: { where: { voidedAt: null }, select: { amount: true, voidedAt: true } } }
             },
             items: { where: product, select: { quantity: true, total: true } }
           }
@@ -73,7 +73,7 @@ export async function listProductActivity(productId: string, section: ProductAct
         id: row.id, date: calendarDate(row.date), reference: `OC-${row.folio}`, href: `/compras/${row.id}`,
         context: row.providerName,
         status: purchaseStatus(purchaseOrderStatus(row.status, row.invoices.map(invoice => ({
-          balance: purchaseBalance(invoice.amount.toString(), invoice.payments).toNumber(),
+          balance: purchaseBalance(invoice.amount.toString(), invoice.applications).toNumber(),
           dueDate: calendarDate(invoice.dueDate),
           voidedAt: null
         })), today)).label,

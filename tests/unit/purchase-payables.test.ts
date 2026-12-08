@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { PurchaseView } from '../../app/types/purchases'
-import { inPayablePeriod, payableRows, payablePeriodEnd, payableBalance } from '../../app/utils/purchasePayables'
+import type { PayableInvoiceView } from '../../app/types/purchases'
+import { distributePayment, inPayablePeriod, payableReference, payableRows, payablePeriodEnd, payableBalance } from '../../app/utils/purchasePayables'
 
-function order(dueDate: string, balance = 100, overrides: Partial<PurchaseView> = {}): PurchaseView {
+function order(dueDate: string, balance = 100, overrides: Partial<PayableInvoiceView> = {}): PayableInvoiceView {
   return {
-    id: 'order', folio: 10, status: 'confirmada', providerId: 'provider', providerName: 'Proveedor', currencyCode: 'MXN',
-    invoices: [{ id: dueDate, folio: 'F-1', date: '2026-10-01', dueDate, amount: 100, balance, status: 'pendiente', voidedAt: null, voidReason: null, payments: [] }],
+    id: dueDate, folio: 'F-1', date: '2026-10-01', dueDate, amount: 100, balance, status: 'pendiente', voidedAt: null, voidReason: null, payments: [],
+    opening: false, orderId: 'order', orderFolio: 10, providerId: 'provider', providerName: 'Proveedor', currencyCode: 'MXN',
     ...overrides
-  } as PurchaseView
+  }
 }
 
 describe('planeación de cuentas por pagar', () => {
@@ -27,14 +27,23 @@ describe('planeación de cuentas por pagar', () => {
     expect(rows[0]?.daysUntilDue).toBe(-1)
     expect(rows[0]?.status).toBe('vencida')
   })
-  it('excluye canceladas y anuladas; recalcula estados al cambiar el día', () => {
+  it('excluye anuladas; recalcula estados al cambiar el día', () => {
     const active = order(today)
-    const voided = order(today)
-    voided.invoices[0]!.voidedAt = today
-    expect(payableRows([active, voided, order(today, 100, { status: 'cancelada' })], '2026-11-05')).toHaveLength(1)
+    const voided = order(today, 100, { voidedAt: today })
+    expect(payableRows([active, voided, order(today, 100, { status: 'anulada' })], '2026-11-05')).toHaveLength(1)
     expect(payableRows([active], '2026-11-05')[0]?.status).toBe('vencida')
   })
   it('suma saldos con precisión decimal', () => {
     expect(payableBalance([{ balance: 0.1 }, { balance: 0.2 }])).toBe(0.3)
+  })
+  it('identifica las facturas de apertura sin orden', () => {
+    expect(payableReference({ folio: 'A-1', orderFolio: null })).toBe('A-1 / Saldo inicial')
+    expect(payableReference({ folio: 'F-1', orderFolio: 10 })).toBe('F-1 / OC-10')
+  })
+  it('reparte un abono de la factura que vence primero a la última sin superar saldos', () => {
+    const rows = [{ id: 'b', balance: 120, dueDate: '2026-11-20' }, { id: 'a', balance: 100, dueDate: '2026-11-10' }, { id: 'c', balance: 0, dueDate: '2026-11-01' }]
+    expect(distributePayment(150, rows)).toEqual({ applications: [{ invoiceId: 'a', amount: 100 }, { invoiceId: 'b', amount: 50 }], remainder: 0 })
+    expect(distributePayment(300.1, rows)).toEqual({ applications: [{ invoiceId: 'a', amount: 100 }, { invoiceId: 'b', amount: 120 }], remainder: 80.1 })
+    expect(distributePayment(0, rows).applications).toEqual([])
   })
 })

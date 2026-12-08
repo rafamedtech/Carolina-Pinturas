@@ -117,7 +117,8 @@ export default eventHandler(async (event) => {
         order: { status: { notIn: ['borrador', 'cancelada'] } },
         date: { gte: previousStart, lt: cutoff }
       },
-      select: { date: true, amount: true, order: { select: { currencyCode: true } } }
+      // Las facturas de apertura no tienen orden: son saldo inicial, no compras del periodo.
+      select: { date: true, amount: true, currencyCode: true }
     })
   ] as const)
 
@@ -133,7 +134,7 @@ export default eventHandler(async (event) => {
   const previousOperatingExpenses = previousExpenses.filter(expense => !isMaterialPurchase(expense))
     .reduce((sum, expense) => sum + expenseAmount(expense), 0)
   const purchaseInvoiceTotals = ['MXN', 'USD'].map((currencyCode) => {
-    const invoices = purchaseInvoices.filter(invoice => invoice.order.currencyCode === currencyCode)
+    const invoices = purchaseInvoices.filter(invoice => invoice.currencyCode === currencyCode)
     const amount = invoices.filter(invoice => invoice.date >= start)
       .reduce((sum, invoice) => sum + reportNumeric(invoice.amount), 0)
     const previousAmount = invoices.filter(invoice => invoice.date < start)

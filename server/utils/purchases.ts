@@ -14,12 +14,13 @@ import { getSiigoCustomerDetail } from './siigo-customer-detail'
 import { getStoredProduct } from './stored-products'
 import { upsertSiigoProduct } from './siigo-persistence'
 import { assertNoPendingProductWrites, lockCompositions } from './product-compositions'
-import { purchaseAssert, purchaseBalance, purchaseLineTotal, purchaseOrderStatus, assertReceipt } from './purchase-domain'
+import { purchaseAssert, purchaseLineTotal, purchaseOrderStatus, assertReceipt } from './purchase-domain'
+import { applyPurchasePayment, assertUniqueInvoiceFolio, payableInvoiceView, voidPurchasePayment } from './payables'
 
 export const purchaseInclude = {
   items: { orderBy: { position: 'asc' as const } },
   receipts: { include: { items: true, warehouse: { select: { name: true } }, inventoryMovements: { select: { id: true, folio: true, type: true } } }, orderBy: { createdAt: 'asc' as const } },
-  invoices: { include: { payments: { orderBy: { createdAt: 'asc' as const } } }, orderBy: { createdAt: 'asc' as const } },
+  invoices: { include: { order: { select: { id: true, folio: true, status: true } }, provider: { select: { displayName: true } }, applications: { include: { payment: { select: { id: true, date: true, amount: true, method: true, exchangeRate: true, voidedAt: true, voidReason: true, _count: { select: { applications: true } } } } } } }, orderBy: { createdAt: 'asc' as const } },
   events: { orderBy: { createdAt: 'desc' as const } }
 } satisfies Prisma.PurchaseOrderInclude
 export type PurchaseRow = Prisma.PurchaseOrderGetPayload<{ include: typeof purchaseInclude }>
@@ -30,13 +31,8 @@ const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).dige
 export function purchaseView(row: PurchaseRow): PurchaseView {
   const today = mexicoToday()
   const invoices = row.invoices.map((i) => {
-    const balance = i.voidedAt ? 0 : purchaseBalance(i.amount.toString(), i.payments).toNumber()
-    return {
-      id: i.id, folio: i.folio, date: day(i.date), dueDate: day(i.dueDate), amount: Number(i.amount), balance,
-      status: i.voidedAt ? 'anulada' as const : balance === 0 ? 'liquidada' as const : day(i.dueDate) < today ? 'vencida' as const : 'pendiente' as const,
-      voidedAt: i.voidedAt?.toISOString() ?? null, voidReason: i.voidReason,
-      payments: i.payments.map(p => ({ id: p.id, date: day(p.date), amount: Number(p.amount), exchangeRate: Number(p.exchangeRate), method: p.method, voidedAt: p.voidedAt?.toISOString() ?? null, voidReason: p.voidReason }))
-    }
+    const { opening: _opening, orderId: _orderId, orderFolio: _orderFolio, providerId: _providerId, providerName: _providerName, currencyCode: _currencyCode, ...invoice } = payableInvoiceView(i, today)
+    return invoice
   })
   const items = row.items.map(i => ({
     id: i.id, productId: i.productId, code: i.code, name: i.name, quantity: Number(i.quantity), unitCost: Number(i.unitCost), total: Number(i.total),
@@ -154,34 +150,25 @@ export async function mutatePurchase(id: string, input: PurchaseCommand, user: A
         } else if (c.action === 'invoice' || c.action === 'editInvoice') {
           purchaseAssert(c.dueDate >= c.date, 'Vencimiento anterior a fecha de factura.')
           const invoiceId = c.action === 'editInvoice' ? c.id : undefined
-          if (invoiceId) purchaseAssert(row.invoices.some(i => i.id === invoiceId && !i.voidedAt && !i.payments.some(p => !p.voidedAt)), 'Factura no editable: anula primero sus pagos.')
+          if (invoiceId) purchaseAssert(row.invoices.some(i => i.id === invoiceId && !i.voidedAt && !i.applications.some(a => !a.voidedAt)), 'Factura no editable: anula primero sus pagos.')
           // Serialize invoice folio checks across different orders of the same supplier.
           await tx.$queryRaw`SELECT id FROM siigo_customers WHERE id = ${row.providerId}::uuid FOR UPDATE`
-          const duplicate = await tx.purchaseInvoice.findFirst({ where: { order: { providerId: row.providerId }, folio: { equals: c.folio, mode: 'insensitive' }, voidedAt: null, ...(invoiceId ? { id: { not: invoiceId } } : {}) } })
-          purchaseAssert(!duplicate, 'Ya existe una factura vigente con este folio para el proveedor.')
+          await assertUniqueInvoiceFolio(tx, row.providerId, c.folio, invoiceId)
           const data = { folio: c.folio, date: date(c.date), dueDate: date(c.dueDate), amount: c.amount }
           if (invoiceId) await tx.purchaseInvoice.update({ where: { id: invoiceId }, data })
-          else await tx.purchaseInvoice.create({ data: { ...data, orderId: id, createdBy: user.email } })
+          else await tx.purchaseInvoice.create({ data: { ...data, orderId: id, providerId: row.providerId, currencyCode: row.currencyCode, createdBy: user.email } })
         } else if (c.action === 'voidInvoice') {
-          purchaseAssert(row.invoices.some(i => i.id === c.id && !i.voidedAt && !i.payments.some(p => !p.voidedAt)), 'Anula primero los pagos de esta factura.')
+          purchaseAssert(row.invoices.some(i => i.id === c.id && !i.voidedAt && !i.applications.some(a => !a.voidedAt)), 'Anula primero los pagos de esta factura.')
           await tx.purchaseInvoice.update({ where: { id: c.id }, data: { voidedAt: new Date(), voidReason: c.reason } })
         } else if (c.action === 'pay') {
-          const invoice = row.invoices.find(i => i.id === c.invoiceId && !i.voidedAt)
-          purchaseAssert(invoice, 'Factura no vigente.')
-          purchaseAssert(purchaseBalance(invoice.amount.toString(), invoice.payments).gte(c.amount), 'El abono supera el saldo pendiente.')
-          purchaseAssert(row.currencyCode !== 'MXN' || c.exchangeRate === 1, 'El tipo de cambio para MXN debe ser 1.')
-          const payment = await tx.purchasePayment.create({ data: { invoiceId: invoice.id, date: date(c.date), amount: c.amount, exchangeRate: c.exchangeRate, method: c.method, createdBy: user.email } })
-          await tx.expense.create({ data: {
-            purchasePaymentId: payment.id, expenseDate: date(c.date), category: 'Compra de materiales', description: `Compra OC-${row.folio} / factura ${invoice.folio}`,
-            providerId: row.providerId, providerNameSnapshot: row.providerName, providerRfcSnapshot: row.providerRfc, providerPayload: json(row.providerPayload),
-            currencyCode: row.currencyCode, exchangeRate: c.exchangeRate, amount: c.amount, paymentMethod: c.method,
-            createdByUserId: user.id, createdByName: user.name, createdByEmail: user.email, createdByRole: user.role
-          } })
+          purchaseAssert(row.invoices.some(i => i.id === c.invoiceId && !i.voidedAt), 'Factura no vigente.')
+          await applyPurchasePayment(tx, {
+            providerId: row.providerId, currencyCode: row.currencyCode as 'MXN' | 'USD', date: c.date, method: c.method, exchangeRate: c.exchangeRate,
+            applications: [{ invoiceId: c.invoiceId, amount: c.amount }]
+          }, user, { lockedOrderIds: [id] })
         } else if (c.action === 'voidPayment') {
-          purchaseAssert(row.invoices.flatMap(i => i.payments).some(p => p.id === c.id && !p.voidedAt), 'Pago no vigente.')
-          const removed = await tx.expense.deleteMany({ where: { purchasePaymentId: c.id } })
-          purchaseAssert(removed.count === 1, 'El gasto vinculado requiere revisión antes de anular el pago.')
-          await tx.purchasePayment.update({ where: { id: c.id }, data: { voidedAt: new Date(), voidReason: c.reason } })
+          purchaseAssert(row.invoices.flatMap(i => i.applications).some(a => a.paymentId === c.id && !a.voidedAt), 'Pago no vigente.')
+          await voidPurchasePayment(tx, c.id, c.reason, [id])
         }
       }
       await tx.purchaseEvent.create({ data: { orderId: id, requestId: input.requestId, requestHash, action: c.action, detail: json(c), createdBy: user.email } })

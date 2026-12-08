@@ -3,12 +3,13 @@ import type { PayableRow } from '~/utils/purchasePayables'
 import { payableBalance, payableMoney } from '~/utils/purchasePayables'
 import { formatDate } from '~/utils/datetime'
 
-const props = defineProps<{ rows: PayableRow[], returnTo: string }>()
+const props = defineProps<{ rows: PayableRow[], returnTo: string, canPay?: boolean }>()
+const emit = defineEmits<{ pay: [providerId: string], opening: [invoiceId: string] }>()
 const groups = computed(() => {
-  const map = new Map<string, { key: string, name: string, currency: string, rows: PayableRow[] }>()
+  const map = new Map<string, { key: string, providerId: string, name: string, currency: string, rows: PayableRow[] }>()
   for (const row of props.rows) {
     const key = `${row.providerId}:${row.currencyCode}`
-    const group = map.get(key) ?? { key, name: row.providerName, currency: row.currencyCode, rows: [] }
+    const group = map.get(key) ?? { key, providerId: row.providerId, name: row.providerName, currency: row.currencyCode, rows: [] }
     group.rows.push(row)
     map.set(key, group)
   }
@@ -40,11 +41,21 @@ const groups = computed(() => {
         <UButton
           v-for="row in group.rows"
           :key="row.id"
-          :to="{ path: `/compras/${row.orderId}`, query: { returnTo } }"
+          :to="row.orderId ? { path: `/compras/${row.orderId}`, query: { returnTo } } : undefined"
           color="neutral"
           variant="subtle"
           size="xs"
-          :label="`${row.folio} · ${payableMoney(row.balance)}`"
+          :label="`${row.folio}${row.orderId ? '' : ' · Saldo inicial'} · ${payableMoney(row.balance)}`"
+          @click="!row.orderId && emit('opening', row.id)"
+        />
+        <UButton
+          v-if="canPay && group.balance > 0"
+          label="Registrar abono"
+          icon="i-lucide-banknote"
+          size="xs"
+          variant="soft"
+          class="ms-auto"
+          @click="emit('pay', group.providerId)"
         />
       </div>
     </article>

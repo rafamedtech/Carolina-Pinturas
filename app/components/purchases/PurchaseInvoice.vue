@@ -13,7 +13,7 @@ const date = shallowRef(mexicoToday())
 const exchangeRate = shallowRef(1)
 const method = shallowRef<'efectivo' | 'transferencia' | 'tarjeta' | 'cheque' | 'otro'>('transferencia')
 const mode = shallowRef<'edit' | 'pay'>()
-const voiding = shallowRef<{ kind: 'invoice' } | { kind: 'payment', id: string }>()
+const voiding = shallowRef<{ kind: 'invoice' } | { kind: 'payment', id: string, shared: boolean }>()
 const edit = reactive({ folio: props.invoice.folio, date: props.invoice.date, dueDate: props.invoice.dueDate, amount: props.invoice.amount })
 const canEdit = computed(() => canWrite.value && !props.invoice.voidedAt && !props.invoice.payments.some(p => !p.voidedAt))
 const canPay = computed(() => canWrite.value && !props.invoice.voidedAt && props.invoice.balance > 0)
@@ -234,6 +234,8 @@ async function confirmVoid(reason: string) {
           <p class="truncate text-muted">
             {{ purchaseDateLabel(payment.date) }} · {{ paymentMethodLabel(payment.method) }}<template v-if="order.currencyCode !== 'MXN'">
               · TC {{ payment.exchangeRate }}
+            </template><template v-if="payment.shared">
+              · Parte de un abono de {{ money(payment.paymentTotal) }}
             </template>
           </p>
           <p v-if="payment.voidedAt" class="text-muted italic">
@@ -248,7 +250,7 @@ async function confirmVoid(reason: string) {
           variant="ghost"
           size="sm"
           :disabled="busy"
-          @click="voiding = { kind: 'payment', id: payment.id }"
+          @click="voiding = { kind: 'payment', id: payment.id, shared: payment.shared }"
         />
       </li>
     </ul>
@@ -256,7 +258,7 @@ async function confirmVoid(reason: string) {
     <PurchasesPurchaseReasonModal
       :open="Boolean(voiding)"
       :title="voiding?.kind === 'payment' ? 'Anular abono' : 'Anular factura'"
-      :description="voiding?.kind === 'payment' ? 'Se anulará el abono y el gasto asociado.' : `La factura ${invoice.folio} quedará anulada.`"
+      :description="voiding?.kind === 'payment' ? (voiding.shared ? 'El abono pagó varias facturas: se anula completo en todas, junto con su gasto.' : 'Se anulará el abono y el gasto asociado.') : `La factura ${invoice.folio} quedará anulada.`"
       :confirm-label="voiding?.kind === 'payment' ? 'Anular abono y gasto' : 'Anular factura'"
       :busy="busy"
       @update:open="!$event && (voiding = undefined)"

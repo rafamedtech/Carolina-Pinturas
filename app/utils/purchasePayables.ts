@@ -1,31 +1,40 @@
 import Decimal from 'decimal.js'
-import type { PurchaseView, PurchaseInvoiceView } from '~/types/purchases'
+import type { PayableInvoiceView } from '~/types/purchases'
 
 export type PayablePeriod = 'all' | 'week' | 'month' | 'overdue'
-export type PayableRow = PurchaseInvoiceView & {
-  orderId: string
-  orderFolio: number
-  providerId: string
-  providerName: string
-  currencyCode: 'MXN' | 'USD'
-  daysUntilDue: number
-}
+export type PayableRow = PayableInvoiceView & { daysUntilDue: number }
 
-export function payableRows(orders: PurchaseView[], today: string): PayableRow[] {
+/** Facturas de cuentas por pagar con estado y días al vencimiento del día consultado. */
+export function payableRows(invoices: PayableInvoiceView[], today: string): PayableRow[] {
   const todayMs = Date.parse(`${today}T00:00:00Z`)
-  return orders.filter(order => order.status !== 'cancelada').flatMap(order => order.invoices
-    .filter(invoice => !invoice.voidedAt && invoice.status !== 'anulada')
+  return invoices.filter(invoice => !invoice.voidedAt && invoice.status !== 'anulada')
     .map(invoice => ({
       ...invoice,
       status: invoice.balance <= 0 ? 'liquidada' as const : invoice.dueDate < today ? 'vencida' as const : 'pendiente' as const,
-      orderId: order.id,
-      orderFolio: order.folio,
-      providerId: order.providerId,
-      providerName: order.providerName,
-      currencyCode: order.currencyCode,
       daysUntilDue: Math.round((Date.parse(`${invoice.dueDate}T00:00:00Z`) - todayMs) / 86400000)
-    })))
+    }))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || b.balance - a.balance)
+}
+
+/** Referencia visible de la factura: con su orden o como saldo inicial. */
+export function payableReference(row: Pick<PayableRow, 'folio' | 'orderFolio'>) {
+  return row.orderFolio === null ? `${row.folio} / Saldo inicial` : `${row.folio} / OC-${row.orderFolio}`
+}
+
+/**
+ * Reparte un abono entre facturas abiertas, de la que vence primero a la última, sin superar
+ * el saldo de ninguna. Lo que no alcanza a aplicarse queda en `remainder`.
+ */
+export function distributePayment(total: number, rows: Array<Pick<PayableRow, 'id' | 'balance' | 'dueDate'>>) {
+  let left = new Decimal(total > 0 ? total : 0)
+  const applications: Array<{ invoiceId: string, amount: number }> = []
+  for (const row of [...rows].filter(r => r.balance > 0).sort((a, b) => a.dueDate.localeCompare(b.dueDate))) {
+    if (left.lte(0)) break
+    const amount = Decimal.min(left, row.balance)
+    applications.push({ invoiceId: row.id, amount: amount.toNumber() })
+    left = left.minus(amount)
+  }
+  return { applications, remainder: left.toNumber() }
 }
 
 export function payablePeriodEnd(today: string, period: 'week' | 'month') {
