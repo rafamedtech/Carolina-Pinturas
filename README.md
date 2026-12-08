@@ -154,6 +154,15 @@ globales ni el MCP alojado de Supabase.
 - Solo funciona con el stack encendido (`pnpm db:start`). Para pausarlo,
   ejecuta `pnpm db:stop`: el alias queda sin conexión. Para desactivarlo en
   Codex, usa `codex mcp` o quita la sección; en Claude Code, usa `/mcp`.
+- Abre el cliente **en esta carpeta** (`CVR/siigo-pinturas`), no en la raíz
+  del workspace `CVR`: desde la raíz no se cargan `.mcp.json` ni `.codex/`.
+  Codex además solo carga `.codex/` si el proyecto es confiable
+  (`[projects."<ruta>/CVR/siigo-pinturas"] trust_level = "trusted"` en
+  `~/.codex/config.toml`).
+- Verificación (07/12/2026, Codex y Claude Code): solo aparecen
+  `list_tables` (39 tablas) y `list_migrations` (38 migraciones);
+  `list_extensions` no está disponible porque cada cliente la filtra antes
+  de llamar al servidor. En otro proyecto, `carolina-local` no aparece.
 - Para comprobar que no aparece en otros repos, abre `/mcp` (Claude Code) o
   `codex mcp list` en otra carpeta: no debe listar `carolina-local`.
 
