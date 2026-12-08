@@ -122,7 +122,12 @@ export async function syncOrderInventory(tx: Tx, orderId: string, user: AppUser,
     const ids = new Set(configs.map(p => p.productId))
     inventoryAssert([...required].every(id => ids.has(id)), 'Todos los componentes del pedido deben conservar su control de inventario interno.')
     for (const item of demand) if (ids.has(item.productId)) wanted.set(item.productId, (wanted.get(item.productId) ?? d(0)).plus(item.quantity))
-    if (wanted.size) inventoryAssert(order.warehouseId, 'Selecciona el almacén del pedido para reservar unidades o registrar su salida.')
+    if (wanted.size && !order.warehouseId && settings.defaultOrderWarehouseId) {
+      // Pedidos capturados antes del almacén por omisión.
+      await tx.salesOrder.update({ where: { id: orderId }, data: { warehouseId: settings.defaultOrderWarehouseId } })
+      order.warehouseId = settings.defaultOrderWarehouseId
+    }
+    if (wanted.size) inventoryAssert(order.warehouseId, user.role === 'admin' ? 'Selecciona el almacén del pedido para reservar unidades o registrar su salida.' : 'Pide a administración configurar el almacén por omisión de los pedidos.')
   }
   const pairs = [...prior, ...[...wanted.keys()].map(productId => ({ productId, warehouseId: order.warehouseId! }))]
   await lockInventoryBalances(tx, pairs)
@@ -249,7 +254,7 @@ async function returnMovement(tx: Tx, c: Extract<InventoryCommand['command'], {
 }
 async function mutate(tx: Tx, input: InventoryCommand, user: AppUser) {
   const c = input.command
-  const admin = ['warehouse', 'tracking', 'trackingFiltered', 'minimum', 'activate', 'reverse', 'countApply'].includes(c.action) || (c.action === 'move' && c.type === 'inicial')
+  const admin = ['warehouse', 'defaultOrderWarehouse', 'tracking', 'trackingFiltered', 'minimum', 'activate', 'reverse', 'countApply'].includes(c.action) || (c.action === 'move' && c.type === 'inicial')
   if (admin && user.role !== 'admin') throw createError({ statusCode: 403, statusMessage: 'Esta operación requiere administrador.' })
   if (!INVENTORY_WRITE_ROLES.includes(user.role as 'admin' | 'mostrador')) throw createError({ statusCode: 403, statusMessage: 'No tienes permiso para operar inventario.' })
   if (c.action === 'return' && c.orderId) {
@@ -257,13 +262,19 @@ async function mutate(tx: Tx, input: InventoryCommand, user: AppUser) {
     const order = await tx.salesOrder.findUnique({ where: { id: c.orderId }, select: { statusKey: true } })
     assertOrderReturnable(order?.statusKey)
   }
-  const settings = await inventorySettings(tx, ['warehouse', 'tracking', 'trackingFiltered', 'activate'].includes(c.action))
+  const settings = await inventorySettings(tx, ['warehouse', 'defaultOrderWarehouse', 'tracking', 'trackingFiltered', 'activate'].includes(c.action))
+  if (c.action === 'defaultOrderWarehouse') {
+    inventoryAssert(settings.version === c.version, 'La configuración del inventario cambió. Recarga antes de continuar.')
+    inventoryAssert((await tx.inventoryWarehouse.findUnique({ where: { id: c.warehouseId } }))?.active, 'Selecciona un almacén activo.')
+    return tx.inventorySettings.update({ where: { id: 1 }, data: { defaultOrderWarehouseId: c.warehouseId, version: { increment: 1 } } })
+  }
   if (c.action === 'warehouse') {
     const data = { code: c.code.toUpperCase(), name: c.name, address: c.address || null, active: c.active }
     if (c.id) {
       const old = await tx.inventoryWarehouse.findUnique({ where: { id: c.id } })
       inventoryAssert(old && old.version === c.version, 'El almacén cambió. Recarga antes de continuar.')
       if (!c.active) {
+        inventoryAssert(settings.defaultOrderWarehouseId !== c.id, 'Es el almacén por omisión de los pedidos. Elige otro en Configuración antes de desactivarlo.')
         const used = await tx.inventoryBalance.count({ where: { warehouseId: c.id, OR: [{ quantity: { gt: 0 } }, { reserved: { gt: 0 } }] } })
         const counts = await tx.inventoryCount.count({ where: { warehouseId: c.id, status: { in: ['borrador', 'pendiente'] } } })
         inventoryAssert(!used && !counts, 'El almacén tiene existencias, reservas o conteos pendientes.')

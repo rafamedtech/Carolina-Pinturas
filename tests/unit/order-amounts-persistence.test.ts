@@ -15,6 +15,7 @@ vi.mock('../../server/utils/siigo-persistence', () => ({
   siigoCustomerDisplayName: () => 'Cliente', siigoJson: (value: unknown) => value,
   upsertSiigoCustomer: vi.fn(), upsertSiigoProduct: vi.fn()
 }))
+vi.mock('../../server/utils/order-warehouse', () => ({ orderWarehouseForSave: vi.fn(async () => undefined) }))
 vi.mock('../../server/utils/inventory', () => ({
   inventorySettings: async () => ({ enabledAt: null }), syncOrderInventory: vi.fn(),
   inventoryRequest: async (_input: unknown, _user: unknown, action: (tx: unknown) => Promise<unknown>) => {

@@ -5,7 +5,7 @@ import { inventoryRequest, inventorySettings, inventoryAssert, assertOrderInvent
 
 const schema = z.object({ requestId: z.uuid(), warehouseId: z.uuid(), version: z.number().int().positive() })
 export default eventHandler(async (event) => {
-  const user = await requireRole(event, ['admin', 'mostrador', 'vendedor'])
+  const user = await requireRole(event, ['admin'])
   const id = getRouterParam(event, 'id')!
   const parsed = schema.safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Selecciona un almacén válido.' })

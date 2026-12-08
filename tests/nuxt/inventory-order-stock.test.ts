@@ -5,7 +5,8 @@ import { clearNuxtData } from '#app'
 import InventoryOrderStock from '~/components/inventory/InventoryOrderStock.vue'
 import type { VueWrapper } from '@vue/test-utils'
 
-mockNuxtImport('useAuth', () => () => ({ user: { value: { role: 'admin' } }, canWrite: { value: true } }))
+const auth = vi.hoisted(() => ({ role: 'admin' }))
+mockNuxtImport('useAuth', () => () => ({ user: { value: { role: auth.role } }, canWrite: { value: true } }))
 let activationRequired = true
 let wrapper: VueWrapper | undefined
 registerEndpoint('/api/orders/in-delivery/inventory', () => ({ managed: true, activationRequired: false, warehouseId: null, dispatched: false, locked: true, movements: [], stocks: [] }))
@@ -14,6 +15,19 @@ afterEach(() => {
   wrapper?.unmount()
   clearNuxtData()
   activationRequired = true
+  auth.role = 'admin'
+})
+
+describe('asignación de almacén del pedido', () => {
+  it.each([['admin', true], ['mostrador', false], ['vendedor', false]])('%s ve «Asignar almacén»: %s', async (role, visible) => {
+    auth.role = role
+    wrapper = await mountSuspended(InventoryOrderStock, {
+      props: { orderId: 'activation-quote', version: 1 },
+      global: { stubs: { InventoryWarehousePicker: true, InventoryStockTable: true } }
+    })
+    await vi.waitFor(() => expect(wrapper?.text()).toContain('Inventario interno'))
+    expect(wrapper.text().includes('Asignar almacén')).toBe(visible)
+  })
 })
 
 describe('inventario de un pedido en reparto', () => {

@@ -669,9 +669,11 @@ model PurchaseEvent {
 }
 
 model InventorySettings {
-  id        Int       @id @default(1)
-  enabledAt DateTime? @map("enabled_at") @db.Timestamptz(6)
-  version   Int       @default(1)
+  id                      Int                 @id @default(1)
+  enabledAt               DateTime?           @map("enabled_at") @db.Timestamptz(6)
+  version                 Int                 @default(1)
+  defaultOrderWarehouseId String?             @map("default_order_warehouse_id") @db.Uuid
+  defaultOrderWarehouse   InventoryWarehouse? @relation(fields: [defaultOrderWarehouseId], references: [id], onDelete: SetNull)
 
   @@map("inventory_settings")
 }
@@ -690,6 +692,7 @@ model InventoryWarehouse {
   counts       InventoryCount[]
   orders       SalesOrder[]
   receipts     PurchaseReceipt[]
+  defaultFor   InventorySettings[]
 
   @@map("inventory_warehouses")
 }

@@ -4,7 +4,8 @@ import type { InventoryStock, OrderInventoryView } from '#shared/types/inventory
 const props = defineProps<{ orderId: string, version: number }>()
 const emit = defineEmits<{ saved: [] }>()
 const { user } = useAuth()
-const mayAssign = computed(() => ['admin', 'mostrador', 'vendedor'].includes(user.value?.role ?? ''))
+// Solo administración elige el almacén del pedido (`PATCH /api/orders/[id]/warehouse`).
+const mayAssign = computed(() => user.value?.role === 'admin')
 const { data, error: loadError, refresh } = useFetch<OrderInventoryView>(() => `/api/orders/${props.orderId}/inventory`, { lazy: true, server: false, watch: [() => props.version] })
 const selected = shallowRef('')
 watch(data, (value) => {

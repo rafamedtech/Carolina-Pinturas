@@ -1,5 +1,5 @@
 export interface InventoryWarehouse { id: string, code: string, name: string, address: string | null, active: boolean, version: number }
-export interface InventorySettings { enabledAt: string | null, version: number }
+export interface InventorySettings { enabledAt: string | null, version: number, defaultOrderWarehouseId: string | null }
 export interface InventoryProduct { unitCost?: string | null, costCurrency?: string | null, initialUnitCost?: string | null, initialCostCurrency?: string | null, id: string, code: string, name: string, reference?: string, additional_fields?: { barcode?: string }, unit: string | null, enabled: boolean, version: number }
 export interface InventoryStock { unitCost?: string | null, costCurrency?: string | null, productId: string, warehouseId: string, code: string, name: string, unit: string | null, warehouse: string, quantity: string, reserved: string, available: string, minimum: string, low: boolean, version: number }
 export interface InventoryLine { id: string, productId: string, warehouseId: string, productCode: string, productName: string, warehouseName: string, unitName: string | null, delta: string, balanceAfter: string }
