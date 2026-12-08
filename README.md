@@ -61,6 +61,63 @@ pnpm db:lint
 
 Supabase Studio queda disponible en `http://127.0.0.1:55323`.
 
+### Entorno local aislado
+
+Perfil opcional para trabajar sin ningún servicio real: Auth, base y Storage
+locales, datos ficticios y Siigo deshabilitado. No modifica tu `.env`.
+
+```bash
+pnpm db:start        # Supabase local en 55320–55329
+pnpm db:reset:local  # verifica la instancia local y aplica migraciones + seed ficticio
+pnpm dev:local       # genera .env.local-stack y arranca Nuxt con ese archivo
+```
+
+- `scripts/local-stack-env.mjs` toma URL y claves de `supabase status -o env`.
+  Falla si la instancia no está en `127.0.0.1`/`localhost` con puertos
+  `55320`–`55329`, o si el shell ya exporta credenciales de Siigo, URLs de
+  Supabase o `DATABASE_URL`/`DIRECT_URL`.
+- `.env.local-stack` se regenera en cada `pnpm dev:local` y está ignorado
+  por git (`.env.*`).
+- Siigo queda sin credenciales (`/api/siigo/status` → `configured: false`) y
+  con `NUXT_SIIGO_INVOICE_WRITES_ENABLED`/`NUXT_SIIGO_FISCAL_WRITES_ENABLED` en
+  `false`. Las búsquedas que consultan Siigo en vivo (p. ej. clientes)
+  responden «La conexión con Siigo no está configurada todavía».
+- `db:reset:local` borra los datos de la base local. Úsalo solo contra esta
+  instancia desechable. Para conservar datos antes:
+  `supabase db dump --local --data-only -f <archivo>`.
+
+`supabase/seed.sql` crea solo datos inventados: almacenes, clientes,
+productos, dos pedidos, un pago y un gasto. También crea un usuario por rol en
+el Auth local, todos con la contraseña `LocalDev-2026!`:
+
+| Correo | Rol |
+| --- | --- |
+| `admin@example.test` | admin |
+| `vendedor@example.test` | vendedor |
+| `mostrador@example.test` | mostrador |
+| `repartidor@example.test` | repartidor |
+| `igualaciones@example.test` | igualaciones |
+| `consulta@example.test` | consulta |
+
+Los pedidos, pagos, gastos e inventario del seed cubren las tablas que lee
+CVRTRANSPORT (`tests/contracts/cvr-carolina.json`), así que el reporte
+consolidado de CVR puede apuntar a esta instancia para pruebas cruzadas.
+
+Con `pnpm dev` y tu `.env` se usa el Auth configurado ahí. Los usuarios del
+seed solo existen en el Auth local.
+
+Precauciones:
+
+- El seed aborta si `auth.users` ya tiene usuarios que no son `@example.test`.
+  Aun así, nunca lo apliques a un proyecto alojado: no uses
+  `supabase db reset --linked` ni `supabase db push --include-seed`.
+- Supabase CLI publica los puertos en todas las interfaces (`0.0.0.0`), y la
+  base usa `postgres/postgres`. Con el stack encendido, cualquiera en tu red
+  podría entrar con los usuarios de prueba. Úsalo solo en redes de confianza y
+  ejecuta `pnpm db:stop` al terminar.
+- Los comandos de Prisma (`db:generate`, `db:validate`, `db:drift`) leen
+  `DATABASE_URL`/`DIRECT_URL` de `.env`, no de `.env.local-stack`.
+
 ### Usuarios de la aplicación
 
 La autenticación usa Supabase Auth con correo y contraseña. El registro público
