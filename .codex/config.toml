@@ -1,0 +1,9 @@
+# Configuración de Codex para este repositorio (MCP-03).
+# Supabase MCP solo contra el stack local (`pnpm db:start`, puertos 55320–55329)
+# y solo con herramientas de metadatos. El endpoint local no tiene autenticación
+# ni respeta `read_only`, así que la lista de herramientas es la barrera.
+# Detalle: README.md § «Supabase MCP local».
+
+[mcp_servers.carolina-local]
+url = "http://127.0.0.1:55321/mcp?features=database"
+enabled_tools = ["list_tables", "list_migrations"]

@@ -118,6 +118,45 @@ Precauciones:
 - Los comandos de Prisma (`db:generate`, `db:validate`, `db:drift`) leen
   `DATABASE_URL`/`DIRECT_URL` de `.env`, no de `.env.local-stack`.
 
+### Supabase MCP local
+
+Codex y Claude Code pueden consultar los metadatos de la base local mediante el
+alias `carolina-local`. Está registrado solo en este repo, en `.mcp.json` y
+`.codex/config.toml`, con la URL `http://127.0.0.1:55321/mcp?features=database`.
+Esa URL es la que reporta `supabase status` como `MCP_URL`. No uses entradas
+globales ni el MCP alojado de Supabase.
+
+- Herramientas permitidas: `list_tables` y `list_migrations` (historial de
+  `supabase/migrations`). Muestran esquema y número de filas, no su contenido.
+- El endpoint local no pide autenticación y **ignora `read_only=true`**: sigue
+  ofreciendo `execute_sql` y `apply_migration`. Por eso hay tres barreras en
+  los clientes:
+  - `enabled_tools` en Codex.
+  - `permissions.allow/deny` en `.claude/settings.json`.
+  - El hook `.claude/scripts/mcp-carolina-guard.mjs` en ambos clientes
+    (`.claude/settings.json` y `.codex/hooks.json`), que rechaza cualquier
+    otra herramienta.
+  `tests/unit/mcp-carolina-guard.test.ts` comprueba las tres sin ejecutar
+  escrituras.
+- Para SQL o migraciones usa los scripts del repo, nunca el MCP.
+- Codex pide confiar en el hook de `.codex/hooks.json` la primera vez, y
+  Claude Code pide aprobar los servidores de `.mcp.json`. Ambos son por repo.
+- Las barreras solo cubren el alias `carolina-local`. Otro alias hacia la misma
+  URL, un `curl` o el CLI de Supabase no pasan por ellas. No los uses para
+  consultar el MCP.
+- Supabase CLI publica los puertos en `0.0.0.0`. Con el stack encendido,
+  cualquier equipo de tu red puede llamar al MCP sin autenticación, incluido
+  `execute_sql`. Ya podía conectarse a la base en `55322` con
+  `postgres/postgres`, así que el MCP no añade acceso nuevo. Usa el stack solo
+  en redes de confianza y apágalo al terminar. Para limitar todos los
+  contenedores a localhost, puedes poner `"ip": "127.0.0.1"` en Docker Desktop
+  → Settings → Docker Engine. Afecta a todos tus proyectos.
+- Solo funciona con el stack encendido (`pnpm db:start`). Para pausarlo,
+  ejecuta `pnpm db:stop`: el alias queda sin conexión. Para desactivarlo en
+  Codex, usa `codex mcp` o quita la sección; en Claude Code, usa `/mcp`.
+- Para comprobar que no aparece en otros repos, abre `/mcp` (Claude Code) o
+  `codex mcp list` en otra carpeta: no debe listar `carolina-local`.
+
 ### Usuarios de la aplicación
 
 La autenticación usa Supabase Auth con correo y contraseña. El registro público
