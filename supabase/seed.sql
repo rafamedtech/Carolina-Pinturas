@@ -7,6 +7,20 @@
 -- alojado).
 --
 -- Contraseña de todos los usuarios locales: LocalDev-2026!
+--
+-- Los pedidos no tienen reservas ni movimientos de inventario: los saldos son
+-- fijos de demostración y no reflejan las entregas.
+
+-- Guard: este seed solo es para una base recién reseteada del Auth local.
+-- Si ya existen usuarios que no son de prueba (p. ej. `db reset --linked` o
+-- `db push --include-seed` contra el proyecto alojado), se aborta.
+do $$
+begin
+  if exists (select 1 from auth.users where email not like '%@example.test') then
+    raise exception 'supabase/seed.sql solo se aplica al Auth local de desarrollo; hay usuarios reales en auth.users.';
+  end if;
+end
+$$;
 
 -- ---------------------------------------------------------------------------
 -- Usuarios (Auth local) y perfiles de la app
@@ -100,7 +114,7 @@ where app_user.user_id = seed.user_id;
 insert into public.repartidores (id, nombre, user_id, activo, es_mostrador)
 values
   ('00000000-0000-4000-8100-000000000001', 'Repartidor Demo', '00000000-0000-4000-8000-000000000004', true, false)
-on conflict (id) do nothing;
+on conflict do nothing;
 
 -- ---------------------------------------------------------------------------
 -- Inventario, clientes y productos (antes que productos: el trigger
@@ -182,12 +196,12 @@ values
   (
     '00000000-0000-4000-8600-000000000001', '00000000-0000-4000-8500-000000000001', 1,
     '00000000-0000-4000-8400-000000000001', 'DEMO-001', 'Pintura vinílica blanca demo 19 L',
-    '{}', 2, 850, '[]', 1700, 272, 1972
+    '{}', 2, 850, '[{"name": "IVA", "type": "IVA", "percentage": 16, "value": 272}]', 1700, 272, 1972
   ),
   (
     '00000000-0000-4000-8600-000000000002', '00000000-0000-4000-8500-000000000002', 1,
     '00000000-0000-4000-8400-000000000002', 'DEMO-002', 'Esmalte rojo demo 4 L',
-    '{}', 1, 420, '[]', 420, 67.2, 487.2
+    '{}', 1, 420, '[{"name": "IVA", "type": "IVA", "percentage": 16, "value": 67.2}]', 420, 67.2, 487.2
   )
 on conflict (id) do nothing;
 

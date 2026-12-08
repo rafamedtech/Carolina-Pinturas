@@ -106,6 +106,18 @@ consolidado de CVR puede apuntar a esta instancia para pruebas cruzadas.
 Con `pnpm dev` y tu `.env` se usa el Auth configurado ahí. Los usuarios del
 seed solo existen en el Auth local.
 
+Precauciones:
+
+- El seed aborta si `auth.users` ya tiene usuarios que no son `@example.test`.
+  Aun así, nunca lo apliques a un proyecto alojado: no uses
+  `supabase db reset --linked` ni `supabase db push --include-seed`.
+- Supabase CLI publica los puertos en todas las interfaces (`0.0.0.0`), y la
+  base usa `postgres/postgres`. Con el stack encendido, cualquiera en tu red
+  podría entrar con los usuarios de prueba. Úsalo solo en redes de confianza y
+  ejecuta `pnpm db:stop` al terminar.
+- Los comandos de Prisma (`db:generate`, `db:validate`, `db:drift`) leen
+  `DATABASE_URL`/`DIRECT_URL` de `.env`, no de `.env.local-stack`.
+
 ### Usuarios de la aplicación
 
 La autenticación usa Supabase Auth con correo y contraseña. El registro público
