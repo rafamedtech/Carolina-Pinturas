@@ -19,6 +19,8 @@ model AppUser {
   repartidor    Repartidor?
   expenses      Expense[]
   productImages ProductImage[]
+  authorizedCredits SalesOrderCredit[] @relation("SalesOrderCreditAuthorizedBy")
+  collectedCredits  SalesOrderCredit[] @relation("SalesOrderCreditCollector")
 
   @@index([role, active])
   @@map("app_users")
@@ -238,6 +240,7 @@ model SiigoCustomer {
   purchaseInvoices PurchaseInvoice[]
   purchasePayments PurchasePayment[]
   supplierStatements SupplierStatement[]
+  salesOrderReceipts SalesOrderReceipt[]
 
   @@index([displayName])
   @@index([rfcId])
@@ -335,6 +338,7 @@ model SalesOrder {
   itemPriceHistory SalesOrderItemPriceHistory[]
   siigoInvoice     SalesOrderSiigoInvoice?
   payments         SalesOrderPayment[]
+  credit           SalesOrderCredit?
 
   @@index([warehouseId], map: "sales_orders_warehouse_id_idx")
   @@index([statusKey, orderDate])
@@ -381,6 +385,59 @@ model Expense {
   @@index([providerId, expenseDate])
   @@index([createdByUserId])
   @@map("expenses")
+}
+
+/// Términos del crédito de un pedido (CVR-08.1): quién autorizó, quién sigue el cobro y vencimiento.
+model SalesOrderCredit {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId        String   @unique @map("order_id") @db.Uuid
+  authorizedById String   @map("authorized_by_id") @db.Uuid
+  collectorId    String   @map("collector_id") @db.Uuid
+  issueDate      DateTime @map("issue_date") @db.Date
+  dueDate        DateTime @map("due_date") @db.Date
+  notes          String?
+  createdByEmail String   @map("created_by_email")
+  createdByRole  String   @map("created_by_role") @db.VarChar(32)
+  updatedByEmail String   @map("updated_by_email")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  order        SalesOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  authorizedBy AppUser    @relation("SalesOrderCreditAuthorizedBy", fields: [authorizedById], references: [userId], onDelete: Restrict)
+  collector    AppUser    @relation("SalesOrderCreditCollector", fields: [collectorId], references: [userId], onDelete: Restrict)
+
+  @@index([collectorId])
+  @@index([dueDate])
+  @@map("sales_order_credits")
+}
+
+/// Cobro real del cliente (CVR-08.1). Se aplica a uno o varios pedidos; cada aplicación es un SalesOrderPayment.
+model SalesOrderReceipt {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestId            String    @unique @map("request_id") @db.Uuid
+  requestHash          String    @map("request_hash")
+  customerId           String    @map("customer_id") @db.Uuid
+  /// Nombre del cliente al cobrar; CVR lo usa en la descripción del movimiento.
+  customerNameSnapshot String    @map("customer_name_snapshot")
+  currencyCode         String    @map("currency_code") @db.VarChar(3)
+  date                 DateTime  @db.Date
+  amount               Decimal   @db.Decimal(20, 2)
+  paymentMethod        String    @map("payment_method") @db.VarChar(32)
+  reference            String?
+  observations         String?
+  createdByName        String    @map("created_by_name")
+  createdByEmail       String    @map("created_by_email")
+  createdByRole        String    @map("created_by_role") @db.VarChar(32)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  voidedAt             DateTime? @map("voided_at") @db.Timestamptz(6)
+  voidedByEmail        String?   @map("voided_by_email")
+  voidReason           String?   @map("void_reason")
+
+  customer     SiigoCustomer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  applications SalesOrderPayment[]
+
+  @@index([customerId, date])
+  @@map("sales_order_receipts")
 }
 
 model SalesOrderSiigoInvoice {
@@ -444,9 +501,16 @@ model SalesOrderPayment {
   createdByEmail      String   @map("created_by_email")
   createdByRole       String   @map("created_by_role") @db.VarChar(32)
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Cobro multi-pedido al que pertenece esta aplicación (CVR-08.1).
+  receiptId           String?   @map("receipt_id") @db.Uuid
+  voidedAt            DateTime? @map("voided_at") @db.Timestamptz(6)
+  voidedByEmail       String?   @map("voided_by_email")
+  voidReason          String?   @map("void_reason")
 
-  order SalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order   SalesOrder         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  receipt SalesOrderReceipt? @relation(fields: [receiptId], references: [id], onDelete: Restrict)
 
+  @@index([receiptId])
   @@index([orderId, createdAt])
   @@index([siigoInvoiceId])
   @@index([provider, externalStatus])
