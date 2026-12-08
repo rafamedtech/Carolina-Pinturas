@@ -96,3 +96,15 @@ describe('supabase/seed.sql', () => {
     for (const email of emails) expect(email).toMatch(/@example\.test$/)
   })
 })
+
+describe('supabase/config.toml', () => {
+  const config = readFileSync(new URL('../../supabase/config.toml', import.meta.url), 'utf8')
+  const section = (name: string) => config.split(/^\[/m).find(block => block.startsWith(`${name}]`)) ?? ''
+
+  it('blocks public signups but keeps email login enabled', () => {
+    expect(section('auth')).toMatch(/^enable_signup = false$/m)
+    // En Supabase CLI, [auth.email] enable_signup = false apaga el proveedor de correo
+    // (GOTRUE_EXTERNAL_EMAIL_ENABLED=false) y nadie puede iniciar sesión.
+    expect(section('auth.email')).toMatch(/^enable_signup = true$/m)
+  })
+})
