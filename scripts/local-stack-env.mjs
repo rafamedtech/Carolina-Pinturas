@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Genera `.env.local-stack` a partir de la instancia local de Supabase
 // (`supabase status -o env`) para usar la app sin servicios reales:
-// Auth, base y Storage locales, y Siigo sin credenciales.
+// Auth, base y Storage locales, y Siigo apuntando al simulador local
+// (scripts/siigo-local.mjs) con credenciales ficticias.
 //
 // Se niega a continuar si la instancia no está en 127.0.0.1/localhost con
 // puertos 55320–55329 (los de supabase/config.toml de este repo) o si el
@@ -19,6 +20,12 @@ import { resolve } from 'node:path'
 export const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost'])
 export const PORT_RANGE = { min: 55320, max: 55329 }
 export const OUTPUT_FILE = '.env.local-stack'
+// Pinturas usa 3001 en local para convivir con CVR (3000).
+export const APP_URL = 'http://localhost:3001'
+// Simulador de Siigo (scripts/siigo-local.mjs); credenciales ficticias.
+export const SIIGO_LOCAL_URL = 'http://127.0.0.1:55328'
+export const SIIGO_LOCAL_USERNAME = 'simulador@example.test'
+export const SIIGO_LOCAL_ACCESS_KEY = 'simulador-local'
 
 // Variables del shell que, si existen, se impondrían al archivo generado y
 // romperían el aislamiento (Nuxt da prioridad a process.env).
@@ -98,18 +105,18 @@ export function buildEnv(status) {
 
   return [
     '# Generado por scripts/local-stack-env.mjs. No editar ni versionar.',
-    '# Auth, base y Storage locales; Siigo deshabilitado.',
-    'NUXT_PUBLIC_SITE_URL=http://localhost:3000',
+    '# Auth, base y Storage locales; Siigo simulado en local.',
+    `NUXT_PUBLIC_SITE_URL=${APP_URL}`,
     `NUXT_PUBLIC_SUPABASE_URL=${status.API_URL}`,
     `NUXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${status.PUBLISHABLE_KEY}`,
     `NUXT_PUBLIC_SUPABASE_KEY=${status.PUBLISHABLE_KEY}`,
     `NUXT_SUPABASE_SECRET_KEY=${status.SECRET_KEY}`,
     '',
-    '# Siigo: sin credenciales, la app responde «no está configurada» (server/utils/siigo.ts).',
-    'NUXT_SIIGO_API_URL=http://127.0.0.1:9/siigo-deshabilitado',
-    'NUXT_SIIGO_USERNAME=',
-    'NUXT_SIIGO_ACCESS_KEY=',
-    'NUXT_SIIGO_APPLICATION_ID=LocalDevDeshabilitado',
+    '# Siigo: simulador local (pnpm siigo:local). Sin documentos fiscales.',
+    `NUXT_SIIGO_API_URL=${SIIGO_LOCAL_URL}`,
+    `NUXT_SIIGO_USERNAME=${SIIGO_LOCAL_USERNAME}`,
+    `NUXT_SIIGO_ACCESS_KEY=${SIIGO_LOCAL_ACCESS_KEY}`,
+    'NUXT_SIIGO_APPLICATION_ID=SimuladorLocal',
     'NUXT_SIIGO_INVOICE_WRITES_ENABLED=false',
     'NUXT_SIIGO_FISCAL_WRITES_ENABLED=false',
     '',
@@ -139,7 +146,7 @@ function main() {
   }
 
   writeFileSync(OUTPUT_FILE, buildEnv(status), { mode: 0o600 })
-  console.log(`${OUTPUT_FILE} generado para ${status.API_URL} (Siigo deshabilitado).`)
+  console.log(`${OUTPUT_FILE} generado para ${status.API_URL} (Siigo simulado en ${SIIGO_LOCAL_URL}).`)
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

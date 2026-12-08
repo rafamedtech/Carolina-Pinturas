@@ -7,11 +7,13 @@ NUXT_SUPABASE_SECRET_KEY — servidor (Storage de imágenes, administración)
 NUXT_SIIGO_API_URL, NUXT_SIIGO_USERNAME, NUXT_SIIGO_ACCESS_KEY, NUXT_SIIGO_APPLICATION_ID — servidor
 NUXT_SIIGO_INVOICE_WRITES_ENABLED, NUXT_SIIGO_FISCAL_WRITES_ENABLED — interruptores de escrituras fiscales
 DATABASE_URL (pooler 6543), DIRECT_URL (5432)
+NUXT_SHARED_LOCAL — solo desarrollo: usa ../nuxt-shared como capa (`scripts/nuxt-shared-layer.mjs`); falla con CI/VERCEL
 
 ## Siigo México API
 `server/utils/siigo.ts`: OAuth (username + access_key) con token en memoria; encabezado `SiigoAPI-Application-Id`. `siigoConfigured()` condiciona cada ruta; sin configuración la UI muestra estado de conexión.
 - Lectura: productos (sincronizados a `siigo_products` al pulsar Actualizar/facturar/editar), terceros, facturas, comprobantes, catálogo SAT.
 - Escritura: productos y terceros (admin), facturas de pedido y recibos de pago (LOG) — solo con interruptores activos. Siigo no tiene recurso de pedidos: los pedidos viven solo en PostgreSQL.
+- Local: `scripts/siigo-local.mjs` simula la API en `127.0.0.1:55328` (clientes/productos desde la base local + `.local/siigo-local.json`, catálogos fijos, 403 en documentos fiscales). `pnpm dev:local` (puerto 3001) lo usa vía `.env.local-stack`.
 - Docs: `docs/siigo-products.md`, `docs/siigo-payments.md`; skill `.agents/skills/siigo-mexico-integration`.
 
 ## Supabase

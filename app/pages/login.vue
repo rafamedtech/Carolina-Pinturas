@@ -28,20 +28,34 @@ const callbackError = computed(() =>
       : ''
 )
 
-async function onSubmit(event: FormSubmitEvent<LoginInput>) {
-  loading.value = true
+const devLogin = isLocalSupabaseDev(useRuntimeConfig().public.supabaseUrl)
+const devUsers = ['admin', 'vendedor', 'mostrador', 'repartidor', 'igualaciones', 'consulta']
+  .map(role => ({ email: `${role}@example.test`, label: role.charAt(0).toUpperCase() + role.slice(1) }))
+const devLoading = shallowRef('')
+
+async function signIn(email: string, password: string) {
   errorMessage.value = ''
 
   try {
-    await login(event.data.email, event.data.password)
+    await login(email, password)
     await navigateTo('/')
   } catch (error: unknown) {
     errorMessage.value = error instanceof Error
       ? error.message
       : 'No fue posible iniciar sesión.'
-  } finally {
-    loading.value = false
   }
+}
+
+async function onSubmit(event: FormSubmitEvent<LoginInput>) {
+  loading.value = true
+  await signIn(event.data.email, event.data.password)
+  loading.value = false
+}
+
+async function devSignIn(email: string, password: string) {
+  devLoading.value = email
+  await signIn(email, password)
+  devLoading.value = ''
 }
 </script>
 
@@ -100,5 +114,13 @@ async function onSubmit(event: FormSubmitEvent<LoginInput>) {
         :loading="loading"
       />
     </UForm>
+
+    <LazyDevQuickLogin
+      v-if="devLogin"
+      class="mt-6"
+      :users="devUsers"
+      :loading="devLoading"
+      @select="devSignIn"
+    />
   </AuthCard>
 </template>

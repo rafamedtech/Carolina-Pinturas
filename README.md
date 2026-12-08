@@ -64,13 +64,19 @@ Supabase Studio queda disponible en `http://127.0.0.1:55323`.
 ### Entorno local aislado
 
 Perfil opcional para trabajar sin ningún servicio real: Auth, base y Storage
-locales, datos ficticios y Siigo deshabilitado. No modifica tu `.env`.
+locales, datos ficticios parecidos a producción y un simulador de Siigo. No
+modifica tu `.env`. La app corre en `http://localhost:3001` para convivir con
+CVR (3000).
 
 ```bash
 pnpm db:start        # Supabase local en 55320–55329
-pnpm db:reset:local  # verifica la instancia local y aplica migraciones + seed ficticio
-pnpm dev:local       # genera .env.local-stack y arranca Nuxt con ese archivo
+pnpm db:reset:local  # verifica la instancia local, aplica migraciones + seed y limpia el simulador
+pnpm siigo:local     # simulador de Siigo en 127.0.0.1:55328 (otra terminal)
+pnpm dev:local       # genera .env.local-stack y arranca Nuxt en :3001
 ```
+
+Desde la raíz del workspace, `node scripts/local.mjs up` arranca todo junto
+(Pinturas, CVR y simulador).
 
 - `scripts/local-stack-env.mjs` toma URL y claves de `supabase status -o env`.
   Falla si la instancia no está en `127.0.0.1`/`localhost` con puertos
@@ -78,17 +84,63 @@ pnpm dev:local       # genera .env.local-stack y arranca Nuxt con ese archivo
   Supabase o `DATABASE_URL`/`DIRECT_URL`.
 - `.env.local-stack` se regenera en cada `pnpm dev:local` y está ignorado
   por git (`.env.*`).
-- Siigo queda sin credenciales (`/api/siigo/status` → `configured: false`) y
-  con `NUXT_SIIGO_INVOICE_WRITES_ENABLED`/`NUXT_SIIGO_FISCAL_WRITES_ENABLED` en
-  `false`. Las búsquedas que consultan Siigo en vivo (p. ej. clientes)
-  responden «La conexión con Siigo no está configurada todavía».
 - `db:reset:local` borra los datos de la base local. Úsalo solo contra esta
   instancia desechable. Para conservar datos antes:
   `supabase db dump --local --data-only -f <archivo>`.
 
-`supabase/seed.sql` crea solo datos inventados: almacenes, clientes,
-productos, dos pedidos, un pago y un gasto. También crea un usuario por rol en
-el Auth local, todos con la contraseña `LocalDev-2026!`:
+#### Simulador de Siigo
+
+`scripts/siigo-local.mjs` (Node, sin dependencias nuevas) responde la parte de
+la API de Siigo México que usa la app, con credenciales ficticias
+(`simulador@example.test`) que `.env.local-stack` ya trae:
+
+- `POST /auth`, clientes y productos (`GET` lista y detalle, `POST`, `PUT`).
+  Lee clientes y productos de la base local (`raw_payload` del seed) y guarda
+  las altas y cambios en `.local/siigo-local.json` (ignorado por git), como si
+  vivieran en Siigo. `pnpm siigo:local:reset` los borra.
+- Catálogos fijos: grupos de inventario, impuestos (IVA 16 % y 0 %), listas
+  de precios (venta y mayoreo), tipos de documento, formas de pago, centros de
+  costo, usuarios y bodegas.
+- **Nunca crea documentos fiscales.** Cualquier escritura en facturas,
+  recibos, notas o comprobantes responde `403` («Simulador: sin documentos
+  fiscales»), y `NUXT_SIIGO_INVOICE_WRITES_ENABLED`/
+  `NUXT_SIIGO_FISCAL_WRITES_ENABLED` siguen en `false`.
+- Solo escucha en `127.0.0.1` y solo lee una base que pase las mismas
+  validaciones de `local-stack-env.mjs`.
+
+Sin el simulador encendido, las pantallas que consultan Siigo muestran el error
+de conexión; el resto de la app funciona.
+
+#### Capa compartida local (`NUXT_SHARED_LOCAL`)
+
+Para probar un cambio de `@rafamedtech/nuxt-shared` sin publicar ni empaquetar:
+
+```bash
+cd ../nuxt-shared && pnpm dev          # recompila utils/ en dist/ al guardar
+NUXT_SHARED_LOCAL=1 pnpm dev:local     # en esta app, otra terminal
+```
+
+`scripts/nuxt-shared-layer.mjs` cambia `extends` a `../nuxt-shared` (o a la ruta que indique la
+variable) y apunta `@rafamedtech/nuxt-shared/utils` y `/siigo-mexico-locations` a su `dist/`.
+Enlaza `@nuxt/ui` de la app dentro de `nuxt-shared/node_modules` (la capa solo importa sus tipos),
+como hace pnpm con el paquete publicado. Con `CI`, `VERCEL` o `NODE_ENV=production` la configuración falla: los
+builds siempre usan la versión exacta de `package.json`. Antes del PR, prueba el `.tgz` y publica
+como indica `nuxt-shared/README.md`.
+
+#### Datos del seed
+
+`supabase/seed.sql` crea solo datos inventados con la forma de producción:
+
+- Almacenes `1 Almacén principal`, `2 Mostrador`, `3 Igualaciones` y
+  `4 Carro ventas`, inventario activado y Mostrador como almacén de los
+  pedidos nuevos.
+- 30 productos (pinturas, solventes, automotriz y complementos) con precio de
+  venta, mayoreo, IVA 16 % y existencias.
+- 12 clientes y proveedores (incluye «Público en general» y consumo interno).
+- 120 pedidos de los últimos 60 días en varios estados, con pagos, y 14
+  gastos. Las fechas son relativas al día del reset.
+- Un usuario por rol en el Auth local, todos con la contraseña
+  `LocalDev-2026!`:
 
 | Correo | Rol |
 | --- | --- |
@@ -98,6 +150,9 @@ el Auth local, todos con la contraseña `LocalDev-2026!`:
 | `repartidor@example.test` | repartidor |
 | `igualaciones@example.test` | igualaciones |
 | `consulta@example.test` | consulta |
+
+Los pedidos históricos no tienen movimientos de inventario (los saldos son
+fijos); los pedidos que crees en local sí los generan.
 
 Los pedidos, pagos, gastos e inventario del seed cubren las tablas que lee
 CVRTRANSPORT (`tests/contracts/cvr-carolina.json`), así que el reporte

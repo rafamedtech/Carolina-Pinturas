@@ -72,12 +72,17 @@ describe('buildEnv', () => {
     expect(env.DIRECT_URL).toBe(env.DATABASE_URL)
   })
 
-  it('disables Siigo', () => {
-    expect(env.NUXT_SIIGO_USERNAME).toBe('')
-    expect(env.NUXT_SIIGO_ACCESS_KEY).toBe('')
+  it('points Siigo to the local simulator with fake credentials and no fiscal writes', () => {
+    expect(new URL(env.NUXT_SIIGO_API_URL!).hostname).toBe('127.0.0.1')
+    expect(env.NUXT_SIIGO_API_URL).not.toContain('siigo.mx')
+    expect(env.NUXT_SIIGO_USERNAME).toMatch(/@example\.test$/)
+    expect(env.NUXT_SIIGO_ACCESS_KEY).toBe('simulador-local')
     expect(env.NUXT_SIIGO_INVOICE_WRITES_ENABLED).toBe('false')
     expect(env.NUXT_SIIGO_FISCAL_WRITES_ENABLED).toBe('false')
-    expect(env.NUXT_SIIGO_API_URL).not.toContain('siigo.mx')
+  })
+
+  it('serves the app on port 3001 so it can run next to CVR', () => {
+    expect(env.NUXT_PUBLIC_SITE_URL).toBe('http://localhost:3001')
   })
 
   it('never exposes the secret key as a public variable', () => {
@@ -100,6 +105,10 @@ describe('supabase/seed.sql', () => {
 describe('supabase/config.toml', () => {
   const config = readFileSync(new URL('../../supabase/config.toml', import.meta.url), 'utf8')
   const section = (name: string) => config.split(/^\[/m).find(block => block.startsWith(`${name}]`)) ?? ''
+
+  it('allows Auth redirects to the local app on port 3001', () => {
+    expect(section('auth')).toMatch(/^site_url = "http:\/\/localhost:3001"$/m)
+  })
 
   it('blocks public signups but keeps email login enabled', () => {
     expect(section('auth')).toMatch(/^enable_signup = false$/m)
