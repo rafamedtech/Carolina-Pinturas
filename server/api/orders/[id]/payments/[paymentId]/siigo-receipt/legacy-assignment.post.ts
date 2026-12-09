@@ -1,7 +1,7 @@
 import type { OrderPayment } from '~/types/siigo-payments'
 import { requireRole } from '../../../../../../utils/auth'
 import { getOrder } from '../../../../../../utils/orders'
-import { orderPaymentView } from '../../../../../../utils/order-payments'
+import { ACTIVE_ORDER_PAYMENT, orderPaymentView } from '../../../../../../utils/order-payments'
 import { usePrisma } from '../../../../../../utils/prisma'
 import { siigoRequest } from '../../../../../../utils/siigo'
 import { siigoJson } from '../../../../../../utils/siigo-persistence'
@@ -33,7 +33,7 @@ export default eventHandler(async (event): Promise<OrderPayment> => {
 
   const [order, payment] = await Promise.all([
     getOrder(orderId, user),
-    usePrisma().salesOrderPayment.findFirst({ where: { id: paymentId, orderId } })
+    usePrisma().salesOrderPayment.findFirst({ where: { id: paymentId, orderId, ...ACTIVE_ORDER_PAYMENT } })
   ])
   if (!payment) throw createError({ statusCode: 404, statusMessage: 'No se encontró el pago.' })
   if (payment.siigoVoucherId || !(
@@ -75,6 +75,7 @@ export default eventHandler(async (event): Promise<OrderPayment> => {
       where: {
         id: payment.id,
         orderId,
+        ...ACTIVE_ORDER_PAYMENT,
         siigoVoucherId: null,
         OR: [
           { provider: 'local', externalStatus: 'not_applicable' },

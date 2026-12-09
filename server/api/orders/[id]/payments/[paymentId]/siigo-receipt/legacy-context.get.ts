@@ -11,6 +11,7 @@ import {
   normalizeInvoiceDetail,
   siigoReceiptReconciliationDate
 } from '../../../../../../utils/siigo-vouchers'
+import { ACTIVE_ORDER_PAYMENT } from '../../../../../../utils/order-payments'
 
 function paymentCanBeReconciled(payment: { provider: string, externalStatus: string, siigoVoucherId: string | null }) {
   return !payment.siigoVoucherId && (
@@ -29,7 +30,7 @@ export default eventHandler(async (event): Promise<HistoricalSiigoReceiptContext
 
   const [order, payment] = await Promise.all([
     getOrder(orderId, user),
-    usePrisma().salesOrderPayment.findFirst({ where: { id: paymentId, orderId } })
+    usePrisma().salesOrderPayment.findFirst({ where: { id: paymentId, orderId, ...ACTIVE_ORDER_PAYMENT } })
   ])
   if (!payment) throw createError({ statusCode: 404, statusMessage: 'No se encontró el pago.' })
   if (!paymentCanBeReconciled(payment)) {

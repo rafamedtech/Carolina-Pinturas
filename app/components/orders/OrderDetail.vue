@@ -533,7 +533,7 @@ async function convertToPedido() {
                 <OrdersPaymentsOrderPaymentsCard
                   :order-id="order.id"
                   @created="() => refresh()"
-                  @deleted="() => refresh()"
+                  @voided="() => refresh()"
                 />
               </template>
             </UModal>
@@ -706,6 +706,12 @@ async function convertToPedido() {
               :entries="order.statusHistory"
               :editable="canWrite && !isQuote"
               :disabled="!mayChangeStatus"
+            />
+            <OrdersOrderCreditCard
+              v-if="!isQuote && mayViewPayments"
+              :order-id="order.id"
+              :version="order.version"
+              @saved="() => refresh()"
             />
           </div>
 

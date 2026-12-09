@@ -68,7 +68,7 @@ export async function requireRole(event: H3Event, roles: readonly UserRole[]) {
 
   const canRead = user.role === 'consulta'
     && ['GET', 'HEAD'].includes(getMethod(event))
-    && /^\/api\/(orders|purchases|reports|inventory|siigo|payments|products|dashboard|repartidores|expenses)(?:\/|$)/.test(getRequestURL(event).pathname)
+    && /^\/api\/(orders|purchases|reports|inventory|siigo|payments|products|dashboard|repartidores|expenses|receivables)(?:\/|$)/.test(getRequestURL(event).pathname)
 
   if (user.role !== 'admin' && !canRead && !roles.includes(user.role)) {
     throw createError({ statusCode: 403, statusMessage: 'No tienes permiso para esta operación.' })

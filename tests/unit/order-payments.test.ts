@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  assertOrderPaymentDeletionRole,
+  assertOrderPaymentVoidRole,
   assertPaymentFitsBalance,
   createOrderPaymentSchema,
   orderPaymentTotals,
@@ -150,10 +150,10 @@ describe('pagos unificados de pedidos', () => {
     }).success).toBe(true)
   })
 
-  it('reserva la eliminación de pagos para administradores', () => {
-    expect(() => assertOrderPaymentDeletionRole('admin')).not.toThrow()
-    expect(() => assertOrderPaymentDeletionRole('vendedor')).toThrowError(
-      'Solo un administrador puede eliminar pagos.'
+  it.each(['mostrador', 'vendedor', 'repartidor', 'igualaciones', 'consulta'] as const)('reserva la anulación de pagos al administrador (%s)', (role) => {
+    expect(() => assertOrderPaymentVoidRole('admin')).not.toThrow()
+    expect(() => assertOrderPaymentVoidRole(role)).toThrowError(
+      'Solo un administrador puede anular pagos.'
     )
   })
 

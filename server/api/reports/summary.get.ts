@@ -21,6 +21,7 @@ import {
   reportPercentage,
   reportPercentageChange
 } from '../../utils/reports'
+import { ACTIVE_ORDER_PAYMENT } from '../../utils/order-payments'
 
 const EXCLUDED_SALES_STATUSES = ['borrador', 'cancelado']
 
@@ -69,7 +70,7 @@ export default eventHandler(async (event) => {
         customerNameSnapshot: true,
         vendedorEmail: true,
         vendedorNombre: true,
-        payments: { select: { amount: true } },
+        payments: { where: ACTIVE_ORDER_PAYMENT, select: { amount: true } },
         items: {
           select: {
             productId: true,
@@ -91,11 +92,11 @@ export default eventHandler(async (event) => {
       select: { total: true, taxTotal: true, customerNameSnapshot: true, customer: { select: { isInternalOrderCustomer: true } } }
     }),
     prisma.salesOrderPayment.findMany({
-      where: { paymentDate: { gte: start, lt: cutoff } },
+      where: { paymentDate: { gte: start, lt: cutoff }, ...ACTIVE_ORDER_PAYMENT },
       select: { paymentDate: true, paymentMethod: true, amount: true }
     }),
     prisma.salesOrderPayment.aggregate({
-      where: { paymentDate: { gte: previousStart, lt: start } },
+      where: { paymentDate: { gte: previousStart, lt: start }, ...ACTIVE_ORDER_PAYMENT },
       _sum: { amount: true }
     }),
     prisma.expense.findMany({

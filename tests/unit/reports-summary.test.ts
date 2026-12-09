@@ -56,8 +56,8 @@ describe('report summary cards', () => {
     const previousRange = { gte: new Date('2023-01-01'), lt: new Date('2024-01-01') }
     expect(mocks.orders).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: expect.objectContaining({ orderDate: currentRange }) }))
     expect(mocks.orders).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: expect.objectContaining({ orderDate: previousRange }) }))
-    expect(mocks.payments).toHaveBeenCalledWith(expect.objectContaining({ where: { paymentDate: currentRange } }))
-    expect(mocks.previousPayments).toHaveBeenCalledWith(expect.objectContaining({ where: { paymentDate: previousRange } }))
+    expect(mocks.payments).toHaveBeenCalledWith(expect.objectContaining({ where: { paymentDate: currentRange, voidedAt: null } }))
+    expect(mocks.previousPayments).toHaveBeenCalledWith(expect.objectContaining({ where: { paymentDate: previousRange, voidedAt: null } }))
     expect(mocks.expenses).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { expenseDate: currentRange } }))
     expect(mocks.expenses).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { expenseDate: previousRange } }))
     expect(mocks.invoices).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ date: { gte: new Date('2023-01-01'), lt: new Date('2025-01-01') } }) }))

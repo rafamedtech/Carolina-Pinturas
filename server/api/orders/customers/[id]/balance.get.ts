@@ -2,6 +2,7 @@ import { ORDER_ENTRY_ROLES } from '~/utils/roleAccess'
 import { requireRole } from '../../../../utils/auth'
 import { usePrisma } from '../../../../utils/prisma'
 import { customerBalanceSummary } from '../../../../utils/customer-balance'
+import { ACTIVE_ORDER_PAYMENT } from '../../../../utils/order-payments'
 
 export default eventHandler(async (event) => {
   await requireRole(event, ORDER_ENTRY_ROLES)
@@ -12,7 +13,7 @@ export default eventHandler(async (event) => {
 
   const orders = await usePrisma().salesOrder.findMany({
     where: { customerId, statusKey: { notIn: ['borrador', 'cancelado'] } },
-    select: { statusKey: true, orderDate: true, total: true, payments: { select: { amount: true } } }
+    select: { statusKey: true, orderDate: true, total: true, payments: { where: ACTIVE_ORDER_PAYMENT, select: { amount: true } } }
   })
   return customerBalanceSummary(customerId, orders.map(order => ({
     ...order,

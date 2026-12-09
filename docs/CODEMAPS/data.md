@@ -17,7 +17,7 @@ OrderStatus (order_statuses) — catálogo en BD: borrador, ingresado, confirmad
 SalesOrder (sales_orders) — 40 campos; snapshots de cliente; totales; estado; repartidor?; warehouse? → items, statusHistory, itemPriceHistory, payments, siigoInvoices, inventoryReservations, inventoryMovements
 SalesOrderItem (único orderId+position) — snapshot de producto (código, nombre, unidad, precio, impuestos, payload)
 SalesOrderItemPriceHistory · SalesOrderStatusHistory (fecha, usuario, rol, nota)
-SalesOrderPayment (sales_order_payments) — método, importe, moneda, `request_id`, `siigo_voucher_id`, `receipt_id?` (aplicación de un cobro), anulación (`voided_at`, `voided_by_email`, `void_reason`)
+SalesOrderPayment (sales_order_payments) — método, importe, moneda, `request_id`, `siigo_voucher_id`, `receipt_id?` (aplicación de un cobro), anulación (`voided_at`, `voided_by_email`, `void_reason`). Toda suma usa solo vigentes (`ACTIVE_ORDER_PAYMENT`); no se borran
 SalesOrderCredit (sales_order_credits) — uno por pedido: autorizador y responsable (`app_users`), emisión, vencimiento (CVR-08.1)
 SalesOrderReceipt (sales_order_receipts) — cobro real del cliente: `request_id`/`request_hash`, cliente, moneda, importe, anulación → applications (SalesOrderPayment)
 SalesOrderSiigoInvoice — vínculo a factura Siigo
