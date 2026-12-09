@@ -1,4 +1,5 @@
 import type { DateValue } from '@internationalized/date'
+import type { CvrWorkshopSlug } from './siigo'
 
 export interface OrderDateRange {
   start: DateValue | undefined
@@ -142,6 +143,15 @@ export interface SalesOrderDetail extends SalesOrderListItem {
   }
   observations: string | null
   remision: string | null
+  /** CVR-21: taller de CVR que representa hoy el cliente del pedido (muestra el selector). */
+  cvrWorkshop: CvrWorkshopSlug | null
+  /** CVR-21: orden de trabajo de CVR vinculada; se conserva aunque cambie el cliente. */
+  cvrServiceOrder: {
+    id: string
+    folio: string
+    linkedAt: string
+    linkedByEmail: string
+  } | null
   requiresInvoice: boolean
   isCounterSale: boolean
   invoiceCreated: boolean

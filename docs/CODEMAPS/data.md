@@ -10,11 +10,11 @@ Repartidor (repartidores) → appUser?, orders
 ## Catálogo Siigo (copia local)
 SiigoProduct (siigo_products) — columnas consultables + `raw_payload` → prices, taxes, warehouses, components (Siigo), internalComponents/usedInComponents (ProductComponent, recetas internas), inventoryProduct, inventoryBalances
 SiigoProductPrice (único productId+currencyCode+position) · SiigoProductTax · SiigoProductWarehouse · SiigoProductComponent · ProductComponent · ProductImage · ProductWrite (escrituras a Siigo pendientes/recuperables)
-SiigoCustomer (siigo_customers) — terceros (clientes y proveedores), `is_internal_order_customer`, requisito de factura → phones, contacts, orders, expenses, purchases
+SiigoCustomer (siigo_customers) — terceros (clientes y proveedores), `is_internal_order_customer`, `cvr_workshop_slug` (único; `carroceria` = cliente interno de Carrocería CVR, CVR-21), requisito de factura → phones, contacts, orders, expenses, purchases
 
 ## Ventas
 OrderStatus (order_statuses) — catálogo en BD: borrador, ingresado, confirmado, surtido, en_espera, en_camino, entregado, facturado, cancelado (semilla en migraciones). El estado fiscal se deriva de SalesOrderSiigoInvoice (README)
-SalesOrder (sales_orders) — 40 campos; snapshots de cliente; totales; estado; repartidor?; warehouse? → items, statusHistory, itemPriceHistory, payments, siigoInvoices, inventoryReservations, inventoryMovements
+SalesOrder (sales_orders) — 44 campos; snapshots de cliente; totales; estado; repartidor?; warehouse?; vínculo CVR-21 `cvr_service_order_id` + copia `cvr_service_order_folio`, `cvr_linked_at`, `cvr_linked_by_email` (todo o nada, CHECK) → items, statusHistory, itemPriceHistory, payments, siigoInvoices, inventoryReservations, inventoryMovements
 SalesOrderItem (único orderId+position) — snapshot de producto (código, nombre, unidad, precio, impuestos, payload)
 SalesOrderItemPriceHistory · SalesOrderStatusHistory (fecha, usuario, rol, nota)
 SalesOrderPayment (sales_order_payments) — método, importe, moneda, `request_id`, `siigo_voucher_id`, `receipt_id?` (aplicación de un cobro), anulación (`voided_at`, `voided_by_email`, `void_reason`). Toda suma usa solo vigentes (`ACTIVE_ORDER_PAYMENT`); no se borran

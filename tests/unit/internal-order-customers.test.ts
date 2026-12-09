@@ -51,4 +51,35 @@ describe('clientes de pedidos internos', () => {
       .rejects.toThrow('Uno o más clientes seleccionados no están disponibles.')
     expect(transaction).not.toHaveBeenCalled()
   })
+
+  it('marca un solo cliente interno como Carrocería de CVR (CVR-21)', async () => {
+    findMany.mockResolvedValue([{ id: firstId }, { id: secondId }])
+
+    await replaceInternalOrderCustomers([firstId, secondId], secondId)
+    expect(updateMany).toHaveBeenNthCalledWith(3, {
+      where: { cvrWorkshopSlug: { not: null } },
+      data: { cvrWorkshopSlug: null }
+    })
+    expect(updateMany).toHaveBeenNthCalledWith(4, {
+      where: { id: secondId },
+      data: { cvrWorkshopSlug: 'carroceria' }
+    })
+  })
+
+  it('sin indicar Carrocería conserva la marca solo si el cliente sigue en la lista', async () => {
+    findMany.mockResolvedValue([{ id: firstId }])
+
+    await replaceInternalOrderCustomers([firstId])
+    expect(updateMany).toHaveBeenCalledTimes(3)
+    expect(updateMany).toHaveBeenNthCalledWith(3, {
+      where: { cvrWorkshopSlug: { not: null }, id: { notIn: [firstId] } },
+      data: { cvrWorkshopSlug: null }
+    })
+  })
+
+  it('rechaza marcar Carrocería en un cliente fuera de la lista', async () => {
+    await expect(replaceInternalOrderCustomers([firstId], secondId))
+      .rejects.toThrow('El cliente de Carrocería debe estar en la lista de clientes de pedidos internos.')
+    expect(transaction).not.toHaveBeenCalled()
+  })
 })

@@ -45,6 +45,11 @@ export default defineNuxtConfig({
       invoiceWritesEnabled: false,
       fiscalWritesEnabled: false
     },
+    // CVR-21: consulta de solo lectura de órdenes de Carrocería en CVR (solo servidor).
+    cvrIntegration: {
+      url: '',
+      token: ''
+    },
     public: {
       siteUrl: 'http://localhost:3000',
       supabaseUrl: '',

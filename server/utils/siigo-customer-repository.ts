@@ -9,6 +9,7 @@ const customerInternalSelect = {
   isCustomer: true,
   isSupplier: true,
   isInternalOrderCustomer: true,
+  cvrWorkshopSlug: true,
   requiresInvoice: true,
   syncStatus: true,
   syncVersion: true,
@@ -23,6 +24,7 @@ type LocalCustomerInternalRow = {
   isCustomer: boolean
   isSupplier: boolean
   isInternalOrderCustomer: boolean
+  cvrWorkshopSlug?: string | null
   requiresInvoice: boolean
   syncStatus: string
   syncVersion: number
@@ -41,6 +43,7 @@ export function localCustomerInternal(
       supplier: row.isSupplier
     },
     internal_orders: row.isInternalOrderCustomer,
+    cvr_workshop: row.cvrWorkshopSlug === 'carroceria' ? 'carroceria' : null,
     requires_invoice: row.requiresInvoice,
     sync_status: row.syncStatus,
     sync_version: row.syncVersion,
@@ -110,9 +113,20 @@ export async function updateLocalCustomerInvoiceRequirement(
   return localCustomerInternal(row)
 }
 
-export async function replaceInternalOrderCustomers(customerIds: string[]) {
+/**
+ * Reemplaza la lista de clientes de pedidos internos.
+ * `bodyShopCustomerId` (CVR-21) marca cuál representa a Carrocería de CVR:
+ * `null` quita la marca y `undefined` la conserva si ese cliente sigue en la lista.
+ */
+export async function replaceInternalOrderCustomers(customerIds: string[], bodyShopCustomerId?: string | null) {
   const prisma = usePrisma()
   const uniqueIds = [...new Set(customerIds)]
+  if (bodyShopCustomerId && !uniqueIds.includes(bodyShopCustomerId)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'El cliente de Carrocería debe estar en la lista de clientes de pedidos internos.'
+    })
+  }
   const eligibleCustomers = await prisma.siigoCustomer.findMany({
     where: {
       id: { in: uniqueIds },
@@ -136,7 +150,20 @@ export async function replaceInternalOrderCustomers(customerIds: string[]) {
     prisma.siigoCustomer.updateMany({
       where: { id: { in: uniqueIds } },
       data: { isInternalOrderCustomer: true }
-    })
+    }),
+    // La marca de Carrocería solo vive en un cliente interno.
+    prisma.siigoCustomer.updateMany({
+      where: bodyShopCustomerId === undefined
+        ? { cvrWorkshopSlug: { not: null }, id: { notIn: uniqueIds } }
+        : { cvrWorkshopSlug: { not: null } },
+      data: { cvrWorkshopSlug: null }
+    }),
+    ...(bodyShopCustomerId
+      ? [prisma.siigoCustomer.updateMany({
+          where: { id: bodyShopCustomerId },
+          data: { cvrWorkshopSlug: 'carroceria' }
+        })]
+      : [])
   ])
 
   return uniqueIds

@@ -34,6 +34,7 @@ describe('preferencias locales de clientes', () => {
       tags: ['mayoreo'],
       roles: { customer: true, supplier: true },
       internal_orders: true,
+      cvr_workshop: null,
       requires_invoice: true,
       sync_status: 'synced',
       sync_version: 3,

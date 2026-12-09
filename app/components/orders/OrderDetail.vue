@@ -5,6 +5,7 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 import type { OrderStatus, SalesOrderDetail } from '~/types/orders'
 import {
   canCreateOrders,
+  canLinkCvrServiceOrder,
   canManageOrderLogistics,
   editableOrderStatusKeys
 } from '~/utils/roleAccess'
@@ -77,6 +78,7 @@ const checkingSiigoInvoice = shallowRef(false)
 const markingInvoiceRequired = shallowRef(false)
 const cancelOrderOpen = shallowRef(false)
 const returnOrderOpen = shallowRef(false)
+const mayLinkCvrServiceOrder = computed(() => Boolean(user.value && canWrite.value && canLinkCvrServiceOrder(user.value.role)))
 const mayManageLogistics = computed(() =>
   Boolean(user.value && canManageOrderLogistics(user.value.role))
 )
@@ -679,6 +681,15 @@ async function convertToPedido() {
                 {{ order.observations }}
               </p>
             </div>
+            <OrdersOrderCvrServiceOrderField
+              v-if="order.cvrWorkshop || order.cvrServiceOrder"
+              :order-id="order.id"
+              :version="order.version"
+              :cvr-workshop="order.cvrWorkshop"
+              :cvr-service-order="order.cvrServiceOrder"
+              :can-edit="mayLinkCvrServiceOrder"
+              @saved="() => refresh()"
+            />
             <div v-if="order.tags.length" class="mt-4 border-t border-default pt-4">
               <p class="text-sm text-muted">
                 Etiquetas
