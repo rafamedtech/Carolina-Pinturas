@@ -5,6 +5,7 @@ import { ORDER_LOGISTICS_ROLES } from '~/utils/roleAccess'
 import { requireRole } from '../../../../utils/auth'
 import { getOrder } from '../../../../utils/orders'
 import {
+  activeOrderPaidTotal,
   assertPaymentFitsBalance,
   createOrderPaymentSchema,
   orderPaymentView,
@@ -38,11 +39,7 @@ async function updateOrderSummary(
   paymentDate: Date,
   user: AppUser
 ) {
-  const totals = await tx.salesOrderPayment.aggregate({
-    where: { orderId },
-    _sum: { amount: true }
-  })
-  const totalPaid = Number(totals._sum.amount?.toString() || 0)
+  const totalPaid = await activeOrderPaidTotal(tx, orderId)
   await tx.salesOrder.update({
     where: { id: orderId },
     data: {
@@ -65,12 +62,10 @@ async function createLocalPayment(options: {
   return usePrisma().$transaction(async (tx) => {
     const duplicate = await tx.salesOrderPayment.findUnique({ where: { requestId: options.input.requestId } })
     if (duplicate) return duplicate
+    // Serializa con cobros de varios pedidos y anulaciones, que bloquean el pedido.
+    await tx.$queryRaw`SELECT id FROM sales_orders WHERE id = ${options.orderId}::uuid FOR UPDATE`
 
-    const totals = await tx.salesOrderPayment.aggregate({
-      where: { orderId: options.orderId },
-      _sum: { amount: true }
-    })
-    const paidTotal = Number(totals._sum.amount?.toString() || 0)
+    const paidTotal = await activeOrderPaidTotal(tx, options.orderId)
     assertPaymentFitsBalance(options.input.amount, paidTotal, options.orderTotal)
 
     const payment = await tx.salesOrderPayment.create({

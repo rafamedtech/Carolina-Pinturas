@@ -3,6 +3,7 @@ import type { PaymentListResponse } from '~/types/payments'
 import { ORDER_LOGISTICS_ROLES } from '~/utils/roleAccess'
 import { requireRole } from '../../utils/auth'
 import { usePrisma } from '../../utils/prisma'
+import { ACTIVE_ORDER_PAYMENT } from '../../utils/order-payments'
 
 function positiveInteger(value: unknown, fallback: number, maximum: number) {
   const parsed = Number(value)
@@ -65,6 +66,7 @@ export default eventHandler(async (event): Promise<PaymentListResponse> => {
     : {}
   const where: Prisma.SalesOrderPaymentWhereInput = {
     AND: [
+      ACTIVE_ORDER_PAYMENT,
       searchFilter,
       dateFilter,
       ...(paymentMethod ? [{ paymentMethod }] : [])

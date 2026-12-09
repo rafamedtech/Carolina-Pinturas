@@ -68,6 +68,11 @@ export interface OrderPayment {
     email: string
   }
   createdAt: string
+  /** Cobro de varios pedidos al que pertenece; se anula desde el cobro. */
+  receiptId: string | null
+  voidedAt: string | null
+  voidedByEmail: string | null
+  voidReason: string | null
 }
 
 export interface OrderPaymentContext {

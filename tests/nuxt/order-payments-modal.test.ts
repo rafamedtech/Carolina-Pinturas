@@ -51,7 +51,11 @@ const payment: OrderPayment = {
   observations: null,
   siigo: null,
   createdBy: { name: 'Administrador', email: 'admin@example.com' },
-  createdAt: '2026-08-18T12:00:00.000Z'
+  createdAt: '2026-08-18T12:00:00.000Z',
+  receiptId: null,
+  voidedAt: null,
+  voidedByEmail: null,
+  voidReason: null
 }
 
 let wrapper: VueWrapper | null = null

@@ -4,7 +4,7 @@ import { siigoReceiptPaymentDateError } from '#shared/utils/siigoReceiptDates'
 import { ORDER_LOGISTICS_ROLES } from '~/utils/roleAccess'
 import { requireRole } from '../../../../../utils/auth'
 import { getOrder } from '../../../../../utils/orders'
-import { orderPaymentView } from '../../../../../utils/order-payments'
+import { ACTIVE_ORDER_PAYMENT, orderPaymentView } from '../../../../../utils/order-payments'
 import { usePrisma } from '../../../../../utils/prisma'
 import { siigoRequest } from '../../../../../utils/siigo'
 import { siigoErrorDetails, siigoErrorMessages } from '../../../../../utils/siigo-errors'
@@ -62,7 +62,7 @@ export default eventHandler(async (event): Promise<OrderPayment> => {
 
   const [order, payment] = await Promise.all([
     getOrder(orderId, user),
-    usePrisma().salesOrderPayment.findFirst({ where: { id: paymentId, orderId } })
+    usePrisma().salesOrderPayment.findFirst({ where: { id: paymentId, orderId, ...ACTIVE_ORDER_PAYMENT } })
   ])
   if (!payment) {
     throw createError({ statusCode: 404, statusMessage: 'No se encontró el pago.' })
@@ -129,7 +129,8 @@ export default eventHandler(async (event): Promise<OrderPayment> => {
       orderId,
       id: { not: payment.id },
       siigoInvoiceId: order.siigoReference,
-      siigoVoucherId: { not: null }
+      siigoVoucherId: { not: null },
+      ...ACTIVE_ORDER_PAYMENT
     },
     _sum: { amount: true }
   })
@@ -239,6 +240,8 @@ export default eventHandler(async (event): Promise<OrderPayment> => {
     where: {
       id: payment.id,
       orderId,
+      // Un pago anulado entre la lectura y la reserva no llega a Siigo.
+      ...ACTIVE_ORDER_PAYMENT,
       provider: payment.provider,
       externalStatus: payment.externalStatus,
       siigoVoucherId: payment.siigoVoucherId

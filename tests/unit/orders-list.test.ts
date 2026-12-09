@@ -137,7 +137,7 @@ describe('listado de pedidos', () => {
     expect(result.results[0]?.balance).toBe(expectedBalance)
     expect(result.results[0]?.total).toBe(100.30)
     expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      include: expect.objectContaining({ payments: { select: { amount: true } } })
+      include: expect.objectContaining({ payments: { where: { voidedAt: null }, select: { amount: true } } })
     }))
   })
 

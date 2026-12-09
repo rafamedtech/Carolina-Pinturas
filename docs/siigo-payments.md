@@ -8,6 +8,12 @@ Se retiraron del modal las acciones de timbrado, registro o apertura de Siigo Nu
 
 La columna opcional `nube_invoice_code` y su migración publicada se conservan por compatibilidad con bases existentes; el flujo de pagos ya no la consulta ni requiere enlaces de Siigo.
 
+## Anulación y cobros a varios pedidos (CVR-08.1)
+
+Los pagos locales ya no se eliminan: un admin los anula con motivo y la anulación conserva el registro. Un pago vinculado o posiblemente vinculado con una recepción de Siigo (`canDeletePaymentRecord`) no se anula desde la aplicación, igual que antes no se podía eliminar. Las rutas de recepción y asignación histórica solo aceptan pagos vigentes.
+
+Un cobro a varios pedidos (`/cobranza`) crea pagos locales, uno por pedido, sin recepción de Siigo. Como la factura es 1:1 con el pedido, cobrar por pedido cubre su factura; el complemento de pago se sigue registrando en Siigo y se asigna como hasta ahora. Un cobro con un pago ya vinculado a Siigo no se puede anular. Detalle en [cobranza.md](cobranza.md).
+
 ## Formas de pago locales
 
 El selector **Método de pago** de **Agregar pago** utiliza las formas CFDI del selector de recepción de pagos de Siigo México, con código y nombre. El catálogo compartido está en `shared/utils/paymentMethods.ts`; conserva claves locales estables y su equivalencia al código CFDI. Crédito (`04`, `tarjeta_credito`) y débito (`28`, `tarjeta_debito`) se registran por separado. No se ofrece `99 - Por definir` para dinero ya recibido.

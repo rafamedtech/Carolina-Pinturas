@@ -76,6 +76,7 @@ export function canAccessAppPath(role: UserRole, path: string) {
   if (role === 'consulta') {
     return !(/^\/configuracion(?:\/|$)/.test(path) || /\/(nuevo(?:-pedido)?|nueva(?:-cotizacion)?|editar)(?:\/|$)/.test(path))
   }
+  if (path === '/cobranza' || path.startsWith('/cobranza/')) return canManageReceivables(role)
   if (path === '/compras' || path.startsWith('/compras/')) {
     const receiptPath = path === '/compras' || /^\/compras\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(path)
     return receiptPath ? canReceivePurchases(role) : canManagePurchases(role)
@@ -146,4 +147,9 @@ export function canReceivePurchases(role: UserRole | undefined) {
 /** Costos, facturas, saldos y abonos de compra. Mostrador recibe sin ver importes. */
 export function canViewPurchaseFinancials(role: UserRole | undefined) {
   return canReadAllData(role)
+}
+
+/** Crédito y cobranza (CVR-08.1): registrar créditos, cobros de varios pedidos y anulaciones. Consulta solo lee. */
+export function canManageReceivables(role: UserRole | undefined) {
+  return role === 'admin'
 }

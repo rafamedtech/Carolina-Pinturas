@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { inventoryRequest, inventorySettings, syncOrderInventory, assertOrderInventoryEditable } from './inventory'
 import { orderWarehouseForSave } from './order-warehouse'
-import { orderPaymentTotals, paymentStatus } from './order-payments'
+import { ACTIVE_ORDER_PAYMENT, activeOrderPaidTotal, orderPaymentTotals, paymentStatus } from './order-payments'
 import { captureInventoryRecipes } from './product-compositions'
 import { fillOrderRecipeUnits } from './order-recipe-units'
 import { inventoryRecipeSchema } from '#shared/schemas/product'
@@ -987,7 +987,7 @@ export async function listOrders(options: {
               }
             }
           : {}),
-        ...(options.view === 'pendiente_pago' ? { payments: { select: { amount: true } } } : {}),
+        ...(options.view === 'pendiente_pago' ? { payments: { where: ACTIVE_ORDER_PAYMENT, select: { amount: true } } } : {}),
         _count: { select: { items: true } },
         ...(isIgualacionesView
           ? {
@@ -1036,7 +1036,7 @@ export async function updateOrderStatus(
         id,
         AND: [orderVisibilityFilter(user)]
       },
-      select: { statusKey: true, version: true, repartidorId: true }
+      select: { statusKey: true, version: true, repartidorId: true, total: true, credit: { select: { id: true } } }
     })
     const status = await tx.orderStatus.findFirst({
       where: { key: input.statusKey, isActive: true }
@@ -1067,6 +1067,14 @@ export async function updateOrderStatus(
       })
     }
     if (order.statusKey === status.key) return
+    // Un pedido a crédito con saldo no se cancela: se cobra o se ajustan sus partidas (CVR-08.1).
+    if (status.key === 'cancelado' && order.credit
+      && orderMoney(order.total.toString()).minus(await activeOrderPaidTotal(tx, id)).gt(0)) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Este pedido tiene crédito y saldo pendiente. Regístralo como cobrado o ajusta sus partidas antes de cancelarlo.'
+      })
+    }
     if (order.statusKey === 'borrador' && !['borrador', 'cancelado'].includes(status.key)) {
       const historicalLines = await tx.salesOrderItem.findMany({ where: { orderId: id }, select: { product: { select: { type: true, availableForSale: true } } } })
       if (historicalLines.some(i => !i.product.availableForSale)) throw createError({ statusCode: 422, statusMessage: 'Reemplaza los productos no disponibles para venta directa antes de convertir la cotización en venta.' })
@@ -1374,7 +1382,7 @@ export async function deleteOrderItem(
       taxAmount: item.taxAmount.toString(),
       total: item.total.toString()
     })), order.discountType, order.discountValue.toString())
-    const payments = await tx.salesOrderPayment.aggregate({ where: { orderId }, _sum: { amount: true } })
+    const paidTotal = await activeOrderPaidTotal(tx, orderId)
     const result = await tx.salesOrder.updateMany({
       where: {
         id: orderId,
@@ -1388,7 +1396,7 @@ export async function deleteOrderItem(
         discountTotal: totals.discountTotal.toString(),
         taxTotal: totals.taxTotal.toString(),
         total: totals.total.toString(),
-        paymentStatus: paymentStatus(Number(payments._sum.amount?.toString() || 0), totals.total.toNumber()),
+        paymentStatus: paymentStatus(paidTotal, totals.total.toNumber()),
         updatedByEmail: user.email,
         version: { increment: 1 }
       }

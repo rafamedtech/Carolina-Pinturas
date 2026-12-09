@@ -2,7 +2,7 @@ import type { OrderPaymentContext } from '~/types/siigo-payments'
 import { ORDER_LOGISTICS_ROLES } from '~/utils/roleAccess'
 import { requireRole } from '../../../../utils/auth'
 import { getOrder } from '../../../../utils/orders'
-import { orderPaymentTotals, orderPaymentView } from '../../../../utils/order-payments'
+import { activeOrderPayments, orderPaymentTotals, orderPaymentView } from '../../../../utils/order-payments'
 import { usePrisma } from '../../../../utils/prisma'
 import { siigoRequest } from '../../../../utils/siigo'
 import { normalizeSiigoCustomer } from '../../../../utils/siigo-customers'
@@ -50,7 +50,7 @@ export default eventHandler(async (event): Promise<OrderPaymentContext> => {
     })
   ])
   const payments = persisted.map(orderPaymentView)
-  const totals = orderPaymentTotals(order.total, payments)
+  const totals = orderPaymentTotals(order.total, activeOrderPayments(payments))
   const baseSiigo: OrderPaymentContext['siigo'] = {
     available: false,
     writeEnabled: siigoFiscalWritesEnabled(),

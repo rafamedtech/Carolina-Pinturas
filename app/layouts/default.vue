@@ -72,6 +72,14 @@ const allLinks: AppNavigationItem[] = [{
     open.value = false
   }
 }, {
+  label: 'Cobranza',
+  icon: 'i-lucide-wallet',
+  to: '/cobranza',
+  roles: adminRoles,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
   label: 'Compras',
   icon: navigationIcons['/compras'],
   to: '/compras',

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatDate } from '~/utils/datetime'
+import { formatDate, formatDateTime } from '~/utils/datetime'
 import type {
   CreateOrderPaymentInput,
   OrderPayment,
@@ -13,13 +13,13 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   created: [payment: OrderPayment]
-  deleted: [paymentId: string]
+  voided: [payment: OrderPayment]
 }>()
 
 const open = shallowRef(false)
 const saving = shallowRef(false)
-const deleteOpen = shallowRef(false)
-const deletingPayment = shallowRef<OrderPayment | null>(null)
+const voidOpen = shallowRef(false)
+const voidingPayment = shallowRef<OrderPayment | null>(null)
 const historicalOpen = shallowRef(false)
 const historicalPayment = shallowRef<OrderPayment | null>(null)
 const toast = useToast()
@@ -66,26 +66,34 @@ function paymentTitle(payment: OrderPayment) {
   return payment.reference || paymentMethodLabel(payment.paymentMethod)
 }
 
-const mayDeletePayments = computed(() => user.value?.role === 'admin')
+const mayVoidPayments = computed(() => user.value?.role === 'admin')
 const mayAssignHistoricalReceipts = computed(() => user.value?.role === 'admin')
 
-function paymentCanBeDeleted(payment: OrderPayment) {
-  return canDeletePaymentRecord(
+function paymentCanBeVoided(payment: OrderPayment) {
+  return !payment.voidedAt && !payment.receiptId && canDeletePaymentRecord(
     payment.provider,
     payment.externalStatus,
     payment.siigo?.voucherId
   )
 }
 
-function openDeletePayment(payment: OrderPayment) {
-  if (!mayDeletePayments.value || !paymentCanBeDeleted(payment)) return
-  deletingPayment.value = payment
-  deleteOpen.value = true
+function voidTooltip(payment: OrderPayment) {
+  if (payment.receiptId) return 'Este pago pertenece a un cobro de varios pedidos: anúlalo desde el cobro.'
+  return paymentCanBeVoided(payment)
+    ? 'Anular pago'
+    : 'Los pagos vinculados con Siigo no se pueden anular desde la aplicación.'
+}
+
+function openVoidPayment(payment: OrderPayment) {
+  if (!mayVoidPayments.value || !paymentCanBeVoided(payment)) return
+  voidingPayment.value = payment
+  voidOpen.value = true
 }
 
 function paymentHasHistoricalSiigoAction(payment: OrderPayment) {
   return Boolean(
     mayAssignHistoricalReceipts.value
+    && !payment.voidedAt
     && context.value?.siigo.assignedInvoiceId
     && context.value.siigo.assignedInvoiceStamped
     && (!payment.siigo?.invoiceId || payment.siigo.invoiceId === context.value.siigo.assignedInvoiceId)
@@ -103,10 +111,10 @@ function openHistoricalSiigoPayment(payment: OrderPayment) {
   historicalOpen.value = true
 }
 
-async function onPaymentDeleted(paymentId: string) {
+async function onPaymentVoided(payment: OrderPayment) {
   await refresh()
-  deletingPayment.value = null
-  emit('deleted', paymentId)
+  voidingPayment.value = null
+  emit('voided', payment)
 }
 
 async function onHistoricalPaymentAssigned(payment: OrderPayment) {
@@ -212,9 +220,25 @@ async function createPayment(input: CreateOrderPaymentInput) {
         >
           <div>
             <div class="flex flex-wrap items-center gap-2">
-              <p class="text-sm font-medium text-primary">
+              <p class="text-sm font-medium" :class="payment.voidedAt ? 'text-muted line-through' : 'text-primary'">
                 {{ formatDate(payment.paymentDate) }}
               </p>
+              <UBadge
+                v-if="payment.voidedAt"
+                color="error"
+                variant="subtle"
+                label="Anulado"
+              />
+              <UButton
+                v-if="payment.receiptId"
+                :to="`/cobranza/cobros/${payment.receiptId}`"
+                label="Cobro"
+                icon="i-lucide-receipt"
+                color="neutral"
+                variant="link"
+                size="xs"
+                :aria-label="`Ver el cobro de varios pedidos de ${formatCurrency(payment.amount, payment.currencyCode)}`"
+              />
               <UTooltip
                 v-if="paymentHasHistoricalSiigoAction(payment)"
                 text="Asignar pago timbrado"
@@ -255,31 +279,33 @@ async function createPayment(input: CreateOrderPaymentInput) {
             <p class="mt-1 text-xs text-dimmed">
               Registró {{ payment.createdBy.name }}
             </p>
+            <p v-if="payment.voidedAt" class="mt-1 text-xs text-error">
+              Anuló {{ payment.voidedByEmail }} el {{ formatDateTime(payment.voidedAt) }} · {{ payment.voidReason }}
+            </p>
             <p v-if="payment.externalError" class="mt-1 text-xs text-warning">
               {{ payment.externalError }}
             </p>
           </div>
           <div class="flex items-center gap-1">
             <UBadge
-              color="success"
+              :color="payment.voidedAt ? 'neutral' : 'success'"
               variant="subtle"
+              :class="payment.voidedAt ? 'line-through' : undefined"
               :label="formatCurrency(payment.amount, payment.currencyCode)"
             />
             <UTooltip
-              v-if="mayDeletePayments"
-              :text="paymentCanBeDeleted(payment)
-                ? 'Eliminar pago'
-                : 'Los pagos vinculados con Siigo no se pueden eliminar desde la aplicación.'"
+              v-if="mayVoidPayments && !payment.voidedAt"
+              :text="voidTooltip(payment)"
             >
               <span class="inline-flex">
                 <UButton
-                  icon="i-lucide-trash-2"
+                  icon="i-lucide-ban"
                   color="error"
                   variant="ghost"
                   size="xs"
-                  :disabled="!paymentCanBeDeleted(payment)"
-                  :aria-label="`Eliminar pago de ${formatCurrency(payment.amount, payment.currencyCode)}`"
-                  @click="openDeletePayment(payment)"
+                  :disabled="!paymentCanBeVoided(payment)"
+                  :aria-label="`Anular pago de ${formatCurrency(payment.amount, payment.currencyCode)}`"
+                  @click="openVoidPayment(payment)"
                 />
               </span>
             </UTooltip>
@@ -297,12 +323,12 @@ async function createPayment(input: CreateOrderPaymentInput) {
         :saving="saving"
         @submit="createPayment"
       />
-      <OrdersPaymentsOrderPaymentDeleteModal
-        v-if="deletingPayment"
-        v-model:open="deleteOpen"
+      <OrdersPaymentsOrderPaymentVoidModal
+        v-if="voidingPayment"
+        v-model:open="voidOpen"
         :order-id="orderId"
-        :payment="deletingPayment"
-        @deleted="onPaymentDeleted"
+        :payment="voidingPayment"
+        @voided="onPaymentVoided"
       />
       <OrdersPaymentsOrderHistoricalReceiptModal
         v-if="historicalPayment"

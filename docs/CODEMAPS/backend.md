@@ -5,7 +5,7 @@ Nitro (`server/`). Sesión: `server/middleware/supabase-session.ts` renueva cook
 
 ## Autorización
 - `requireUser(event)` — usuario activo con rol válido.
-- `requireRole(event, roles)` — admin siempre pasa. `consulta` pasa en GET/HEAD bajo `/api/(orders|purchases|reports|inventory|siigo|payments|products|dashboard|repartidores|expenses)`.
+- `requireRole(event, roles)` — admin siempre pasa. `consulta` pasa en GET/HEAD bajo `/api/(orders|purchases|reports|inventory|siigo|payments|products|dashboard|repartidores|expenses|receivables)`.
 - Roles: admin, mostrador, vendedor, repartidor, igualaciones, consulta (`app/types/siigo.ts#UserRole`).
 - Conjuntos (`app/utils/roleAccess.ts`, fuente única de permisos de UI y estados por rol):
   ENT = ORDER_ENTRY_ROLES (admin, mostrador, vendedor, repartidor)
@@ -41,12 +41,18 @@ GET  /api/orders/customers/[id]/balance → ENT → customer-balance
 ### Cobros y documentos Siigo
 GET  /api/payments → LOG
 GET  /api/orders/[id]/payments/context · POST /api/orders/[id]/payments → LOG → order-payments
-DELETE /api/orders/[id]/payments/[paymentId] → user → order-payments.deleteOrderPayment (rol validado dentro)
+POST /api/orders/[id]/payments/[paymentId]/void → admin → order-payments.voidOrderPayment (anula con motivo; 409 si es de un cobro o tiene recepción Siigo)
 POST /api/orders/[id]/payments/[paymentId]/siigo-receipt → LOG → siigo-vouchers (recibo de pago Siigo)
 GET/POST …/siigo-receipt/legacy-{context,assignment} → admin → asignación histórica
 GET  /api/orders/[id]/siigo-invoice/context · POST /api/orders/[id]/siigo-invoice → LOG → siigo-invoices (factura Siigo; gated por `NUXT_SIIGO_INVOICE_WRITES_ENABLED`)
 GET/POST/DELETE …/siigo-invoice/legacy-{context,assignment} → admin
 GET  /api/siigo/invoices · /invoices/[id] · /vouchers · /summary → LOG
+
+### Crédito y cobranza (CVR-08.1) — `receivables.ts`, `docs/cobranza.md`
+GET  /api/orders/[id]/credit → LOG (consulta lee) → getOrderCreditContext · POST|PATCH → admin → saveOrderCredit
+GET  /api/receivables → admin (consulta lee) → listReceivables (`asOf`, `customerId`, `collectorId`, `status`) · /people → admin (consulta lee)
+POST /api/receivables/receipts → admin → createReceipt (multi-pedido, idempotente por `requestId`+`requestHash`; bloquea cliente y pedidos)
+GET  /api/receivables/receipts/[id] → admin (consulta lee) · POST …/[id]/void → admin → voidReceipt
 
 ### Catálogo Siigo (productos y terceros)
 GET  /api/siigo/products · /[id] → ENT → stored-products (PostgreSQL), siigo-catalog
@@ -79,14 +85,14 @@ GET  /api/reports/summary → admin → reports (sales_orders, payments, expense
 
 ## server/utils (agrupado)
 Siigo API: siigo.ts (OAuth en memoria, `siigoRequest`), siigo-errors, siigo-catalog (caché), siigo-products, siigo-product-sat, siigo-product-sync, siigo-persistence (upsert local), siigo-customers*, siigo-order-customer, siigo-invoices, siigo-invoice-reconciliation, siigo-vouchers
-Pedidos: orders, order-validation (Zod), order-payments, order-recipe-units, customer-balance, customer-validation
+Pedidos: orders, order-validation (Zod), order-payments (`ACTIVE_ORDER_PAYMENT`, `refreshOrderPaymentSummary`, anulación), receivables (crédito, cobros, saldo a una fecha), order-recipe-units, customer-balance, customer-validation
 Productos: managed-products, stored-products, product-catalog-persistence, product-compositions (recetas), product-costs, product-images (Supabase Storage), product-activity, product-unit
 Compras/inventario: purchases, payables, supplier-statements, purchase-domain, purchase-history, inventory, inventoryValuation
-Bitácora: audit (`recordAuditEvent` → `audit_events`, misma transacción; borrado de cobros, edición/borrado de gastos). Matriz: `docs/permisos.md`
+Bitácora: audit (`recordAuditEvent` → `audit_events`, misma transacción; anulación de pagos y cobros, créditos, edición/borrado de gastos). Matriz: `docs/permisos.md`
 Otros: expenses, repartidores, repartidor-validation, reports, dashboard-period, ticket-printer, prisma, supabase, auth
 
 ## shared/
-schemas/{inventory,product,purchase}.ts (Zod) · types/{inventory,ticket,customerBalance,product-activity} · utils/{datetime (MEXICO_TIME_ZONE), orderAmounts, paymentMethods (SAT), purchaseTotals, siigoReceiptDates, ticketEscpos, businessInfo}
+schemas/{inventory,product,purchase}.ts (Zod) · types/{inventory,ticket,customerBalance,product-activity,receivables} · utils/receivables (antigüedad, `paymentCountsAsOf`) · utils/{datetime (MEXICO_TIME_ZONE), orderAmounts, paymentMethods (SAT), purchaseTotals, siigoReceiptDates, ticketEscpos, businessInfo}
 
 ## Pruebas
-`vitest run`: tests/unit (≈70), tests/nuxt (≈60, componentes). BD real: `test:inventory-db`, `test:purchases-db` → tests/integration.
+`vitest run`: tests/unit (≈70), tests/nuxt (≈60, componentes). BD real: `test:inventory-db`, `test:purchases-db`, `test:receivables-db` → tests/integration.

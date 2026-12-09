@@ -9,7 +9,9 @@ C = consulta · R = registra · A = autoriza o revierte · — = sin acceso
 | Flujo | admin | mostrador | vendedor | repartidor | igualaciones | consulta |
 | --- | --- | --- | --- | --- | --- | --- |
 | Pedidos y cotizaciones | R/A | R | R | R (estados de reparto) | C (cola de igualaciones) | C |
-| Cobros de pedido | R/A | R | R | — | — | C |
+| Cobros de pedido (uno a la vez) | R/A | R | R | — | — | C |
+| Anular pagos y cobros (con motivo) | A | — | — | — | — | — |
+| Crédito del pedido y cobros a varios pedidos (`/cobranza`) | R/A | — | — | — | — | C |
 | Gastos (sin abono de compra) | R/A | R | R | — | — | C |
 | Compras: crear, editar, confirmar, cancelar | R/A | — | — | — | — | C |
 | Compras: consultar y **registrar recepciones** | R | R (sin costos ni facturas) | — | — | — | C |
@@ -37,9 +39,11 @@ Cada cambio que afecta saldo o inventario debe poder seguirse hasta su documento
 | Compras, recepciones, facturas y abonos | `purchase_events` (acción, detalle, usuario, `request_id` idempotente) y `void_reason` en anulaciones |
 | Movimientos de inventario | `inventory_events`, `inventory_movements` (`origin_key`, `reversal_of_id`); inmutables |
 | Estados de pedido | `sales_order_status_history` |
-| Cobros de pedido eliminados | `audit_events` (`entity_type = sales_order_payment`) con la foto previa |
+| Pagos de pedido anulados | `voided_at`, `voided_by_email`, `void_reason` en `sales_order_payments` y `audit_events` (`entity_type = sales_order_payment`, `action = void`) con la foto previa |
+| Cobros a varios pedidos | `sales_order_receipts` (quién, `request_id`) y, al anular, `audit_events` (`entity_type = sales_order_receipt`) |
+| Créditos de pedido | `sales_order_credits` (creó, editó) y `audit_events` (`entity_type = sales_order_credit`) |
 | Gastos editados o eliminados | `audit_events` (`entity_type = expense`) con la foto previa y, al editar, el resultado |
 
 `audit_events` es de solo inserción (trigger `private.audit_events_immutable`), con RLS activo y sin acceso para `anon`/`authenticated`. Se escribe en la misma transacción que el cambio con `recordAuditEvent` (`server/utils/audit.ts`).
 
-Los cobros y gastos se siguen eliminando físicamente porque CVRTRANSPORT lee `sales_order_payments` y `expenses` sin filtro de anulación (`tests/contracts/cvr-carolina.json`). CVR-06 conserva el borrado físico: CVR guardará la referencia del registro de origen y mostrará como diferencia el que cambie o desaparezca. Cambiar a anulaciones lógicas sigue requiriendo un cambio coordinado del contrato.
+Desde CVR-08.1 los pagos de pedido no se borran: se anulan con motivo y dejan de contar en saldos, `paymentStatus` y reportes de Pinturas, y en la tesorería y el consolidado de CVR (CVR#45). Ver [cobranza.md](cobranza.md). Los gastos se siguen eliminando físicamente; CVR-06 muestra como diferencia el gasto que cambie o desaparezca (`tests/contracts/cvr-carolina.json`).

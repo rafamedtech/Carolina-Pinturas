@@ -2,7 +2,7 @@
 # Frontend — siigo-pinturas
 
 Nuxt 4 `app/`. Módulos: `@nuxt/ui`, `@vueuse/nuxt`, `@nuxt/eslint`; Supabase vía `app/plugins/supabase.client.ts`; capa `@rafamedtech/nuxt-shared`.
-Guardas: `app/middleware/auth.global.ts` + `useAuth()` + `roleAccess.canAccessAppPath` (repartidor → solo /ventas; igualaciones → /igualaciones y detalle; /compras y su detalle: admin y mostrador (recepciones); /compras/nueva, /compras/cuentas-por-pagar, /compras/estados-de-cuenta y /compras/historial solo admin; consulta sin rutas de alta/edición ni /configuracion). Públicas: /lista-precios, /login, /recuperar-contrasena.
+Guardas: `app/middleware/auth.global.ts` + `useAuth()` + `roleAccess.canAccessAppPath` (repartidor → solo /ventas; igualaciones → /igualaciones y detalle; /compras y su detalle: admin y mostrador (recepciones); /compras/nueva, /compras/cuentas-por-pagar, /compras/estados-de-cuenta y /compras/historial solo admin; /cobranza solo admin (consulta lee); consulta sin rutas de alta/edición ni /configuracion). Públicas: /lista-precios, /login, /recuperar-contrasena.
 Patrón: páginas finas que montan un componente de módulo. Listados con `ListPage`/`ListLayout`/`ListViews` locales (`app/components/list`) + `useTableQuery` (estado en URL). Guía: `docs/listados.md`, `docs/ui-components.md`.
 
 ## Páginas → componente raíz → API
@@ -22,6 +22,7 @@ Patrón: páginas finas que montan un componente de módulo. Listados con `ListP
 /compras → PurchasesPurchaseList · /compras/nueva → PurchaseDraftForm · /compras/[id] → PurchaseDetail · /compras/cuentas-por-pagar → PurchasePayables (GET /api/purchases/payables; PayablePaymentModal, OpeningInvoiceModal, OpeningInvoiceDetail) · /compras/estados-de-cuenta → SupplierStatementList · /compras/estados-de-cuenta/[id] → SupplierStatementDetail · /compras/historial → PurchaseHistory (partidas, costo, última compra)
 /inventario → InventoryDashboard (useInventoryAction) → /api/inventory/*
 /pagos → PaymentsPaymentList (usePaymentListTable) → /api/payments
+/cobranza → ReceivablesReceivableList (ReceivableOverview, ReceiptModal) → /api/receivables · /cobranza/cobros/[id] → ReceivablesReceiptDetail (admin y consulta)
 /gastos → ExpensesExpenseList (useExpenseListTable) → /api/expenses
 /repartidores, /repartidores/[id] → RepartidoresRepartidorCatalog / ListLayout → /api/repartidores
 /reportes → ReportsPeriodControls, ReportsDashboard (useBusinessReports) → /api/reports/summary
@@ -32,7 +33,8 @@ Patrón: páginas finas que montan un componente de módulo. Listados con `ListP
 raíz: SiigoLoadingOverlay, TeamsMenu, UserMenu · auth: AuthCard · detail: DetailBreadcrumbs, DetailTabs (locales, no en la capa)
 list: ListFilterFields, ListFiltersModal, ListLayout, ListPage, ListViews
 orders/: OrderList(+Cards), OrderEditor, OrderDetail, OrderDetailItems, OrderLinesTable, OrderLineCards, OrderCustomerFields, OrderCustomerBalance, OrderCustomerCreateModal, OrderCancelModal, OrderHistoryList, OrderItemComposition, OrderItemDeleteModal, OrderFormActions, OrderDatePicker, OrderDateRangePicker, InternalOrderCustomersModal, …
-orders/payments/: OrderPaymentsCard, OrderPaymentsModal, OrderPaymentSiigoModal, OrderPaymentDeleteModal, OrderHistoricalReceiptModal
+orders/payments/: OrderPaymentsCard, OrderPaymentsModal, OrderPaymentSiigoModal, OrderPaymentVoidModal, OrderHistoricalReceiptModal · orders/: OrderCreditCard, OrderCreditModal (crédito del pedido)
+receivables/: ReceivableList, ReceivableOverview, ReceiptModal, ReceiptDetail
 orders/siigo/: OrderSiigoInvoiceCard, OrderSiigoInvoiceModal, OrderInvoiceCustomerModal, OrderHistoricalInvoiceModal
 customers/: CustomerCatalog, CustomerEditForm, CustomerInvoiceRequirement, CustomerOrdersTable, CustomerRolesCard, AddModal, DeleteModal
 products/: ProductCatalog, ProductEditor, ProductForm, Product{General,Price,Availability,Composition,Brand,Image}Fields, ProductDetailFields, ProductActivity(+Table), ProductPurchaseCost, ProductSearch, ProductStatusAction, ProductWriteRecovery, SatPicker
@@ -46,4 +48,4 @@ expenses/: ExpenseList(+Cards), ExpenseAddModal · payments/: PaymentList(+Cards
 useAuth · useTableQuery · useListFilterBindings · use{Order,Payment,Expense}ListTable · useOrderDraft · useCustomersCatalog · useProductsCatalog · useProductManagementCatalog · useProductMutation · useProductWriteRecovery · usePriceCatalog · usePurchaseAction · useInventoryAction · useRepartidoresCatalog · useSalesDashboard · useBusinessReports · useCsvExport · useSiigoLoading · usePrinterSettings · useTicketPrinter · useBluetoothPrinter
 
 ## app/utils
-roleAccess (permisos) · orderPayment, orderStatus, orderDiscount, orderCreation, orderNavigation · purchaseFormat, purchasePayables, purchaseSupplierPdf · siigoCustomer*, siigoProduct*, siigoMexico{States,Cities,Country}, satFiscalRegimes · customerCatalog, productCatalogTabs · expense · tableQuery, dateFilterPresets, reportPeriods · navigationIcons · authSchemas, supabaseCookies
+roleAccess (permisos; `canManageReceivables`) · receivables · orderPayment, orderStatus, orderDiscount, orderCreation, orderNavigation · purchaseFormat, purchasePayables, purchaseSupplierPdf · siigoCustomer*, siigoProduct*, siigoMexico{States,Cities,Country}, satFiscalRegimes · customerCatalog, productCatalogTabs · expense · tableQuery, dateFilterPresets, reportPeriods · navigationIcons · authSchemas, supabaseCookies
