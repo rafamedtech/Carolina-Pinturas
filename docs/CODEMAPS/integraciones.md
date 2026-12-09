@@ -7,6 +7,7 @@ NUXT_SUPABASE_SECRET_KEY — servidor (Storage de imágenes, administración)
 NUXT_SIIGO_API_URL, NUXT_SIIGO_USERNAME, NUXT_SIIGO_ACCESS_KEY, NUXT_SIIGO_APPLICATION_ID — servidor
 NUXT_SIIGO_INVOICE_WRITES_ENABLED, NUXT_SIIGO_FISCAL_WRITES_ENABLED — interruptores de escrituras fiscales
 DATABASE_URL (pooler 6543), DIRECT_URL (5432)
+NUXT_CVR_INTEGRATION_URL, NUXT_CVR_INTEGRATION_TOKEN — servidor; consulta de órdenes de Carrocería en CVR (CVR-21)
 NUXT_SHARED_LOCAL — solo desarrollo: usa ../nuxt-shared como capa (`scripts/nuxt-shared-layer.mjs`); falla con CI/VERCEL
 
 ## Siigo México API
@@ -31,6 +32,9 @@ Red: `server/utils/ticket-printer.ts` (direcciones permitidas) · Bluetooth/nave
 - expenses: id, expense_date, category, amount, exchange_rate, provider_name_snapshot, purchase_payment_id
 - inventory_warehouses: id, code, name · inventory_balances: warehouse_id, product_id, quantity
 Fuente: `CVRTRANSPORT/server/utils/carolina-{reports,inventory,treasury}.ts`. Contrato verificado en CI: `tests/contracts/cvr-carolina.json` + `tests/unit/cvr-carolina-contract.test.ts`.
+
+## CVR → órdenes de Carrocería (CVR-21, solo lectura)
+`server/utils/cvr-integration.ts` consulta `CVRTRANSPORT /api/integrations/carolina/service-orders` (búsqueda y `/[id]`) con `Authorization: Bearer NUXT_CVR_INTEGRATION_TOKEN`, URL fija `NUXT_CVR_INTEGRATION_URL`, timeout 10 s, sin reintentos; valida la respuesta con Zod. CVR solo devuelve órdenes de talleres BODY_SHOP y sin importes. El pedido guarda `cvr_service_order_id` y una copia del folio; el vínculo no se infiere ni cambia automáticamente. Local: `scripts/local-stack-env.mjs` apunta a `http://localhost:3000` con el token fijo de desarrollo.
 
 ## Capa `@rafamedtech/nuxt-shared`
 Componentes Detail*/List*/Reports*/Auth*/App*, catálogo Siigo México (`2/4` en selector, `02/004` en payload). Ver `nuxt-shared/docs/CODEMAPS/`.

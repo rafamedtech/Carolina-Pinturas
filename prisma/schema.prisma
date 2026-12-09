@@ -209,6 +209,8 @@ model SiigoCustomer {
   isCustomer            Boolean   @default(false) @map("is_customer")
   isSupplier            Boolean   @default(false) @map("is_supplier")
   isInternalOrderCustomer Boolean @default(false) @map("is_internal_order_customer")
+  /// CVR-21: taller de CVR que representa este cliente interno (hoy solo `carroceria`).
+  cvrWorkshopSlug         String?   @unique(map: "siigo_customers_cvr_workshop_slug_key") @map("cvr_workshop_slug") @db.VarChar(32)
   identification        String?
   rfcId                 String?   @map("rfc_id")
   fiscalRegime          String?   @map("fiscal_regime")
@@ -323,6 +325,11 @@ model SalesOrder {
   updatedByEmail             String    @map("updated_by_email")
   warehouseId                String? @map("warehouse_id") @db.Uuid
   inventoryManaged           Boolean @default(false) @map("inventory_managed")
+  /// CVR-21: orden de trabajo de CVR vinculada (id estable) y copia de su folio.
+  cvrServiceOrderId          String?   @map("cvr_service_order_id") @db.Uuid
+  cvrServiceOrderFolio       String?   @map("cvr_service_order_folio") @db.VarChar(64)
+  cvrLinkedAt                DateTime? @map("cvr_linked_at") @db.Timestamptz(6)
+  cvrLinkedByEmail           String?   @map("cvr_linked_by_email")
   warehouse                  InventoryWarehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   inventoryReservations      InventoryReservation[]
   inventoryMovements         InventoryMovement[]
@@ -341,6 +348,7 @@ model SalesOrder {
   credit           SalesOrderCredit?
 
   @@index([warehouseId], map: "sales_orders_warehouse_id_idx")
+  @@index([cvrServiceOrderId], map: "sales_orders_cvr_service_order_id_idx")
   @@index([statusKey, orderDate])
   @@index([customerId, orderDate])
   @@index([vendedorEmail])

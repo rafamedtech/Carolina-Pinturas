@@ -85,6 +85,12 @@ describe('buildEnv', () => {
     expect(env.NUXT_PUBLIC_SITE_URL).toBe('http://localhost:3001')
   })
 
+  it('reads Carrocería orders from local CVR with the shared development token (CVR-21)', () => {
+    expect(env.NUXT_CVR_INTEGRATION_URL).toBe('http://localhost:3000')
+    expect(env.NUXT_CVR_INTEGRATION_TOKEN).toBe('cvr-local-integration-token-solo-desarrollo')
+    expect(() => assertCleanShell({ NUXT_CVR_INTEGRATION_TOKEN: 'real' })).toThrow(/NUXT_CVR_INTEGRATION_TOKEN/)
+  })
+
   it('never exposes the secret key as a public variable', () => {
     for (const [key, value] of Object.entries(env)) {
       if (key.startsWith('NUXT_PUBLIC_')) expect(value).not.toMatch(/sb_secret_|postgres(ql)?:\/\//)

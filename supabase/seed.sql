@@ -158,7 +158,8 @@ with seed_customers (n, person_type, name, commercial_name, rfc, regime, street,
     (9, 'Physical', '["Público", "en general"]', 'Público en general', 'XAXX010101000', '616', 'Sin dirección', 'Centro', '21000', '6865550109', 'mostrador@example.test', true, false, false),
     (10, 'Moral', '["Distribuidora de Solventes Baja SA de CV"]', 'Solventes Baja', 'DSB050505PL7', '601', 'Av. Lázaro Cárdenas 2100', 'Industrial', '21010', '6865550110', 'ventas.solventes@example.test', false, true, false),
     (11, 'Physical', '["Miguel Ángel", "Torres Vega"]', 'Pinturas y Acabados Torres', 'TOVM880808HJ6', '612', 'Calle Río Nilo 45', 'Gonzalez Ortega', '21397', '6865550111', 'miguel.torres@example.test', true, false, false),
-    (12, 'Moral', '["Escuela Preparatoria Horizonte AC"]', 'Prepa Horizonte', 'EPH000101AB2', '603', 'Av. Universidad 800', 'Universitaria', '21280', '6865550112', 'administracion@example.test', true, false, false)
+    (12, 'Moral', '["Escuela Preparatoria Horizonte AC"]', 'Prepa Horizonte', 'EPH000101AB2', '603', 'Av. Universidad 800', 'Universitaria', '21280', '6865550112', 'administracion@example.test', true, false, false),
+    (13, 'Moral', '["Taller de Carrocería CVR"]', 'Taller de Carrocería', 'XAXX010101000', '616', 'Calle Interna 2', 'Centro', '21000', '6865550113', 'carroceria@example.test', true, false, true)
 ),
 rows as (
   select
@@ -213,6 +214,11 @@ select
   now()
 from rows
 on conflict (id) do nothing;
+
+-- CVR-21: el cliente interno «Taller de Carrocería» representa a Carrocería de CVR.
+update public.siigo_customers
+set cvr_workshop_slug = 'carroceria'
+where id = '00000000-0000-4000-8300-000000000013';
 
 -- ---------------------------------------------------------------------------
 -- Productos con precios e IVA (raw_payload con forma de Siigo México)

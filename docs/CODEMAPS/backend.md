@@ -21,7 +21,7 @@ GET  /api/auth/session → sesión → auth.getAppSession
 GET  /api/users · PATCH /api/users/[id] → admin → app_users
 GET  /api/siigo/status → admin → siigo.siigoConfigured
 GET  /api/catalog/prices → pública (lista de precios) → stored-products
-PUT  /api/internal-order-customers → admin → siigo-customer-repository.replaceInternalOrderCustomers
+PUT  /api/internal-order-customers → admin → siigo-customer-repository.replaceInternalOrderCustomers (`bodyShopCustomerId` marca Carrocería CVR)
 
 ### Pedidos (ventas y cotizaciones) — `orders.ts` (1711 l)
 GET  /api/orders → user → listOrders
@@ -29,6 +29,8 @@ POST /api/orders → ENT → createOrder (revalida cliente en Siigo y productos 
 GET  /api/orders/[id] → user → getOrder · PUT → ENT → updateOrder
 PATCH /api/orders/[id]/status → user → updateOrderStatus (+ syncOrderInventory)
 PATCH /api/orders/[id]/remision · /pago → user
+PATCH /api/orders/[id]/cvr-order → LOG → order-cvr-link.updateOrderCvrServiceOrder (CVR-21: solo cliente Carrocería; CVR valida la orden; `null` quita)
+GET  /api/cvr/service-orders?search= → LOG → cvr-integration.searchCvrServiceOrders (proxy de solo lectura a CVR; 503 sin configurar, 502 si CVR falla)
 PATCH /api/orders/[id]/repartidor · /tags · /invoice-requirement → LOG
 PATCH /api/orders/[id]/warehouse → admin → inventory_warehouses
 PATCH /api/orders/[id]/items/[itemId]/{cantidad,precio,observaciones} · DELETE /items/[itemId] → user

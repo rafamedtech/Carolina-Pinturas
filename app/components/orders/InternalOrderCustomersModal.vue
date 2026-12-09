@@ -8,6 +8,8 @@ const emit = defineEmits<{
 const open = defineModel<boolean>('open', { required: true })
 const search = shallowRef('')
 const selectedIds = shallowRef<string[]>([])
+// CVR-21: cliente interno que representa a Carrocería de CVR (habilita el vínculo con órdenes).
+const bodyShopCustomerId = shallowRef<string | null>(null)
 const initialized = shallowRef(false)
 const saving = shallowRef(false)
 const submitError = shallowRef('')
@@ -49,6 +51,9 @@ watch([open, data], ([isOpen, catalog]) => {
   selectedIds.value = catalog.results
     .filter(customer => customer.active !== false && customer.internal?.internal_orders)
     .map(customer => customer.id)
+  bodyShopCustomerId.value = catalog.results
+    .find(customer => customer.active !== false && customer.internal?.internal_orders && customer.internal?.cvr_workshop === 'carroceria')
+    ?.id ?? null
   initialized.value = true
 }, { immediate: true })
 
@@ -56,6 +61,12 @@ function toggleCustomer(customerId: string, selected: boolean) {
   selectedIds.value = selected
     ? [...new Set([...selectedIds.value, customerId])]
     : selectedIds.value.filter(id => id !== customerId)
+  if (!selected && bodyShopCustomerId.value === customerId) bodyShopCustomerId.value = null
+}
+
+function toggleBodyShop(customerId: string) {
+  if (!selectedIds.value.includes(customerId)) return
+  bodyShopCustomerId.value = bodyShopCustomerId.value === customerId ? null : customerId
 }
 
 async function refreshFromSiigo() {
@@ -76,7 +87,7 @@ async function save() {
   try {
     await $fetch('/api/internal-order-customers', {
       method: 'PUT',
-      body: { customerIds: selectedIds.value }
+      body: { customerIds: selectedIds.value, bodyShopCustomerId: bodyShopCustomerId.value }
     })
 
     if (data.value) {
@@ -85,7 +96,11 @@ async function save() {
         results: data.value.results.map(customer => ({
           ...customer,
           internal: customer.internal
-            ? { ...customer.internal, internal_orders: selectedIds.value.includes(customer.id) }
+            ? {
+                ...customer.internal,
+                internal_orders: selectedIds.value.includes(customer.id),
+                cvr_workshop: customer.id === bodyShopCustomerId.value ? 'carroceria' as const : null
+              }
             : customer.internal
         }))
       }
@@ -111,7 +126,7 @@ async function save() {
   <UModal
     v-model:open="open"
     title="Gestionar clientes de pedidos internos"
-    description="Selecciona clientes existentes. Sus pedidos aparecerán en esta vista sin dejar de mostrarse en Ventas."
+    description="Selecciona clientes existentes. Sus pedidos aparecerán en esta vista sin dejar de mostrarse en Ventas. Marca el que representa a Carrocería para vincular sus pedidos con órdenes de CVR."
     :dismissible="!saving"
     :ui="{ content: 'max-w-2xl', footer: 'justify-between' }"
   >
@@ -156,26 +171,40 @@ async function save() {
           </div>
 
           <div v-else-if="filteredCustomers.length" class="divide-y divide-default">
-            <label
+            <div
               v-for="customer in filteredCustomers"
               :key="customer.id"
-              class="flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors hover:bg-elevated/60"
+              class="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-elevated/60"
             >
-              <UCheckbox
-                :model-value="selectedIds.includes(customer.id)"
+              <label class="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+                <UCheckbox
+                  :model-value="selectedIds.includes(customer.id)"
+                  :disabled="saving"
+                  class="mt-0.5"
+                  @update:model-value="toggleCustomer(customer.id, Boolean($event))"
+                />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-sm font-medium text-highlighted">
+                    {{ siigoCustomerName(customer) || 'Cliente sin nombre' }}
+                  </span>
+                  <span class="mt-0.5 block truncate text-xs text-muted">
+                    {{ customer.rfc_id || customer.identification || 'Sin RFC registrado' }}
+                  </span>
+                </span>
+              </label>
+              <UButton
+                v-if="selectedIds.includes(customer.id)"
+                :label="bodyShopCustomerId === customer.id ? 'Carrocería CVR' : 'Marcar Carrocería'"
+                :icon="bodyShopCustomerId === customer.id ? 'i-lucide-link' : 'i-lucide-wrench'"
+                :color="bodyShopCustomerId === customer.id ? 'primary' : 'neutral'"
+                :variant="bodyShopCustomerId === customer.id ? 'subtle' : 'ghost'"
+                size="sm"
                 :disabled="saving"
-                class="mt-0.5"
-                @update:model-value="toggleCustomer(customer.id, Boolean($event))"
+                :aria-label="`Carrocería de CVR: ${siigoCustomerName(customer) || 'cliente sin nombre'}`"
+                :aria-pressed="bodyShopCustomerId === customer.id"
+                @click="toggleBodyShop(customer.id)"
               />
-              <span class="min-w-0 flex-1">
-                <span class="block truncate text-sm font-medium text-highlighted">
-                  {{ siigoCustomerName(customer) || 'Cliente sin nombre' }}
-                </span>
-                <span class="mt-0.5 block truncate text-xs text-muted">
-                  {{ customer.rfc_id || customer.identification || 'Sin RFC registrado' }}
-                </span>
-              </span>
-            </label>
+            </div>
           </div>
 
           <UEmpty

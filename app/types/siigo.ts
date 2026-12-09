@@ -144,6 +144,8 @@ export interface SiigoCustomer {
       supplier: boolean
     }
     internal_orders: boolean
+    /** CVR-21: taller de CVR que representa este cliente interno. */
+    cvr_workshop?: CvrWorkshopSlug | null
     requires_invoice?: boolean
     sync_status: string
     sync_version: number
@@ -273,3 +275,5 @@ export interface SiigoListResponse<T> {
     page_size?: number
   }
 }
+
+export type CvrWorkshopSlug = 'carroceria'

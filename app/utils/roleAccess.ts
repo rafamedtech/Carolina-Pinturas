@@ -55,6 +55,13 @@ export function canManageOrderLogistics(role: UserRole) {
   return ORDER_LOGISTICS_ROLES.includes(role as typeof ORDER_LOGISTICS_ROLES[number])
 }
 
+/** CVR-21: quién busca y vincula órdenes de Carrocería de CVR en pedidos internos. */
+export const CVR_SERVICE_ORDER_LINK_ROLES = ORDER_LOGISTICS_ROLES
+
+export function canLinkCvrServiceOrder(role: UserRole) {
+  return CVR_SERVICE_ORDER_LINK_ROLES.includes(role as typeof CVR_SERVICE_ORDER_LINK_ROLES[number])
+}
+
 export function canEditOrderRemision(role: UserRole) {
   return role !== 'igualaciones' && role !== 'consulta'
 }

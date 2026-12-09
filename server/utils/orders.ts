@@ -415,6 +415,15 @@ function detail(order: OrderDetailRecord): SalesOrderDetail {
     customer: { ...base.customer, ...customerContact(order.customerPayload) },
     observations: order.observations,
     remision: order.remision,
+    cvrWorkshop: order.customer.cvrWorkshopSlug === 'carroceria' ? 'carroceria' : null,
+    cvrServiceOrder: order.cvrServiceOrderId && order.cvrServiceOrderFolio && order.cvrLinkedAt && order.cvrLinkedByEmail
+      ? {
+          id: order.cvrServiceOrderId,
+          folio: order.cvrServiceOrderFolio,
+          linkedAt: order.cvrLinkedAt.toISOString(),
+          linkedByEmail: order.cvrLinkedByEmail
+        }
+      : null,
     requiresInvoice: order.requiresInvoice,
     isCounterSale: order.repartidor?.esMostrador ?? false,
     invoiceCreated: order.siigoInvoice?.status === 'created',
@@ -832,6 +841,11 @@ export async function updateOrder(
   }, ORDER_WRITE_TRANSACTION_OPTIONS)
 
   return getOrder(id, user)
+}
+
+/** Filtro de visibilidad por rol; lo reutilizan módulos que actualizan pedidos. */
+export function orderVisibilityWhere(user: AppUser) {
+  return orderVisibilityFilter(user)
 }
 
 export async function getOrder(id: string, user: AppUser) {

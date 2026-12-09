@@ -1,0 +1,183 @@
+import { readFileSync } from 'node:fs'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createError } from 'h3'
+
+// CVR-21 · Vínculo de pedidos internos de Carrocería con órdenes de trabajo de CVR.
+
+const mocks = vi.hoisted(() => ({
+  fetch: vi.fn(),
+  config: { url: 'https://cvr.example.test', token: 't'.repeat(40) },
+  findFirst: vi.fn(),
+  updateMany: vi.fn(),
+  getOrder: vi.fn()
+}))
+
+vi.stubGlobal('createError', createError)
+vi.stubGlobal('$fetch', mocks.fetch)
+vi.mock('#app/nuxt', async importOriginal => ({ ...(await importOriginal<object>()), useRuntimeConfig: () => ({ cvrIntegration: mocks.config }) }))
+vi.mock('../../server/utils/prisma', () => ({
+  usePrisma: () => ({ salesOrder: { findFirst: mocks.findFirst, updateMany: mocks.updateMany } })
+}))
+vi.mock('../../server/utils/orders', () => ({
+  getOrder: mocks.getOrder,
+  orderVisibilityWhere: () => ({})
+}))
+
+const { getCvrServiceOrder, searchCvrServiceOrders } = await import('../../server/utils/cvr-integration')
+const { updateOrderCvrServiceOrder } = await import('../../server/utils/order-cvr-link')
+
+const serviceOrderId = '3f2b6c1e-8a4d-4f7e-9b2a-1c5d7e9f0a12'
+const serviceOrder = {
+  id: serviceOrderId,
+  orderNumber: 'CAR-0007',
+  status: 'IN_PROGRESS',
+  createdAt: '2026-12-01T10:00:00.000Z',
+  workshop: { slug: 'carroceria', name: 'Carrocería' },
+  customerName: 'Cliente Demo',
+  vehicle: { make: 'Nissan', model: 'Versa', year: 2020, licensePlate: 'ABC123' }
+}
+const mostrador = { role: 'mostrador', email: 'mostrador@example.test' } as never
+const fetchError = (status: number) => Object.assign(new Error('fetch'), { response: { status } })
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.config = { url: 'https://cvr.example.test/', token: 't'.repeat(40) }
+  mocks.getOrder.mockResolvedValue({ id: 'pedido' })
+  mocks.updateMany.mockResolvedValue({ count: 1 })
+})
+
+describe('cliente de CVR', () => {
+  it('consulta con URL fija, token Bearer y tiempo límite', async () => {
+    mocks.fetch.mockResolvedValue([serviceOrder])
+    await expect(searchCvrServiceOrders('CAR')).resolves.toEqual([serviceOrder])
+    expect(mocks.fetch).toHaveBeenCalledWith('/api/integrations/carolina/service-orders', expect.objectContaining({
+      baseURL: 'https://cvr.example.test',
+      query: { search: 'CAR' },
+      headers: { Authorization: `Bearer ${'t'.repeat(40)}` },
+      timeout: 10_000
+    }))
+  })
+
+  it('sin configuración responde 503 sin llamar a CVR', async () => {
+    mocks.config = { url: '', token: '' }
+    await expect(searchCvrServiceOrders('')).rejects.toMatchObject({ statusCode: 503 })
+    expect(mocks.fetch).not.toHaveBeenCalled()
+  })
+
+  it('exige HTTPS salvo CVR local', async () => {
+    mocks.config = { url: 'http://cvr.example.test', token: 't'.repeat(40) }
+    await expect(searchCvrServiceOrders('')).rejects.toMatchObject({ statusCode: 503 })
+    mocks.config = { url: 'http://localhost:3000', token: 't'.repeat(40) }
+    mocks.fetch.mockResolvedValueOnce([])
+    await expect(searchCvrServiceOrders('')).resolves.toEqual([])
+    expect(mocks.fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('credencial rechazada por CVR responde 503 con mensaje de configuración', async () => {
+    mocks.fetch.mockRejectedValueOnce(fetchError(401))
+    await expect(searchCvrServiceOrders('')).rejects.toMatchObject({ statusCode: 503 })
+  })
+
+  it('descarta una respuesta que no es la orden pedida o no es de Carrocería', async () => {
+    mocks.fetch.mockResolvedValueOnce({ ...serviceOrder, id: '11111111-1111-4111-8111-111111111111' })
+    await expect(getCvrServiceOrder(serviceOrderId)).resolves.toBeNull()
+    mocks.fetch.mockResolvedValueOnce({ ...serviceOrder, workshop: { slug: 'mecanica', name: 'Mecánica' } })
+    await expect(getCvrServiceOrder(serviceOrderId)).resolves.toBeNull()
+  })
+
+  it('CVR caído o respuesta inesperada responde 502', async () => {
+    mocks.fetch.mockRejectedValueOnce(new Error('ECONNREFUSED'))
+    await expect(searchCvrServiceOrders('')).rejects.toMatchObject({ statusCode: 502 })
+    mocks.fetch.mockResolvedValueOnce([{ id: 'x' }])
+    await expect(searchCvrServiceOrders('')).rejects.toMatchObject({ statusCode: 502 })
+  })
+
+  it('una orden que CVR no encuentra (otro negocio) es null; un id inválido no llega a CVR', async () => {
+    mocks.fetch.mockRejectedValueOnce(fetchError(404))
+    await expect(getCvrServiceOrder(serviceOrderId)).resolves.toBeNull()
+    await expect(getCvrServiceOrder('../../otra-ruta')).resolves.toBeNull()
+    expect(mocks.fetch).toHaveBeenCalledTimes(1)
+    expect(mocks.fetch.mock.calls[0]![0]).toBe(`/api/integrations/carolina/service-orders/${serviceOrderId}`)
+  })
+})
+
+describe('vínculo del pedido', () => {
+  const bodyShopOrder = { version: 3, statusKey: 'confirmado', cvrServiceOrderId: null, customer: { cvrWorkshopSlug: 'carroceria' } }
+
+  it('guarda id, folio, fecha y usuario solo en las columnas del vínculo', async () => {
+    mocks.findFirst.mockResolvedValue(bodyShopOrder)
+    mocks.fetch.mockResolvedValue(serviceOrder)
+    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: serviceOrderId, version: 3 }, mostrador)
+    const call = mocks.updateMany.mock.calls[0]![0]
+    expect(call.where).toEqual({ id: 'pedido', version: 3 })
+    expect(Object.keys(call.data).sort()).toEqual([
+      'cvrLinkedAt', 'cvrLinkedByEmail', 'cvrServiceOrderFolio', 'cvrServiceOrderId', 'updatedByEmail', 'version'
+    ])
+    expect(call.data).toMatchObject({ cvrServiceOrderId: serviceOrderId, cvrServiceOrderFolio: 'CAR-0007', cvrLinkedByEmail: 'mostrador@example.test' })
+  })
+
+  it('rechaza órdenes que CVR no reconoce como de Carrocería o canceladas', async () => {
+    mocks.findFirst.mockResolvedValue(bodyShopOrder)
+    mocks.fetch.mockRejectedValueOnce(fetchError(404))
+    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: serviceOrderId, version: 3 }, mostrador))
+      .rejects.toMatchObject({ statusCode: 422 })
+    mocks.fetch.mockResolvedValueOnce({ ...serviceOrder, status: 'CANCELLED' })
+    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: serviceOrderId, version: 3 }, mostrador))
+      .rejects.toMatchObject({ statusCode: 422 })
+    expect(mocks.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('rechaza pedidos cuyo cliente no representa a Carrocería', async () => {
+    mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, customer: { cvrWorkshopSlug: null } })
+    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: serviceOrderId, version: 3 }, mostrador))
+      .rejects.toMatchObject({ statusCode: 422 })
+    expect(mocks.fetch).not.toHaveBeenCalled()
+  })
+
+  it('si CVR no responde, el pedido no cambia', async () => {
+    mocks.findFirst.mockResolvedValue(bodyShopOrder)
+    mocks.fetch.mockRejectedValueOnce(new Error('timeout'))
+    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: serviceOrderId, version: 3 }, mostrador))
+      .rejects.toMatchObject({ statusCode: 502 })
+    expect(mocks.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('quitar el vínculo no consulta CVR; versión vieja responde 409', async () => {
+    mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, cvrServiceOrderId: serviceOrderId })
+    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, mostrador)
+    expect(mocks.fetch).not.toHaveBeenCalled()
+    expect(mocks.updateMany.mock.calls[0]![0].data).toMatchObject({ cvrServiceOrderId: null, cvrServiceOrderFolio: null })
+    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 2 }, mostrador))
+      .rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('pedido entregado: solo admin cambia el vínculo; cancelado: nadie', async () => {
+    mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'entregado' })
+    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, mostrador))
+      .rejects.toMatchObject({ statusCode: 403 })
+    mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'entregado', cvrServiceOrderId: serviceOrderId })
+    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role: 'admin', email: 'admin@example.test' } as never)
+    expect(mocks.updateMany).toHaveBeenCalledTimes(1)
+    mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'cancelado' })
+    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role: 'admin', email: 'admin@example.test' } as never))
+      .rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('repartidor, igualaciones y consulta no vinculan', async () => {
+    for (const role of ['repartidor', 'igualaciones', 'consulta']) {
+      await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role, email: 'x' } as never))
+        .rejects.toMatchObject({ statusCode: 403 })
+    }
+    expect(mocks.findFirst).not.toHaveBeenCalled()
+  })
+})
+
+describe('conservación del vínculo', () => {
+  const source = readFileSync(new URL('../../server/utils/orders.ts', import.meta.url), 'utf8')
+
+  it('crear, editar, convertir y cambiar estado no escriben las columnas del vínculo', () => {
+    // Solo order-cvr-link.ts escribe cvrServiceOrder*; orders.ts únicamente las lee en el detalle.
+    expect(source).not.toMatch(/cvrServiceOrderId\s*:/)
+    expect(source).not.toMatch(/cvrLinked(At|ByEmail)\s*:/)
+  })
+})

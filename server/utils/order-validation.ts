@@ -117,6 +117,12 @@ export const requireOrderInvoiceSchema = z.object({
   version: z.number().int().positive()
 })
 
+/** CVR-21: `null` quita el vínculo con la orden de CVR. */
+export const updateOrderCvrServiceOrderSchema = z.object({
+  cvrServiceOrderId: z.string().uuid('Selecciona una orden de CVR válida.').nullable(),
+  version: z.number().int().positive()
+})
+
 export const updateOrderTagsSchema = z.object({
   tags: z.array(z.string().trim().min(1).max(50)).max(20),
   version: z.number().int().positive()
@@ -156,6 +162,7 @@ export type UpdateOrderStatusInput = z.output<typeof updateOrderStatusSchema>
 export type UpdateOrderRemisionInput = z.output<typeof updateOrderRemisionSchema>
 export type UpdateOrderRepartidorInput = z.output<typeof updateOrderRepartidorSchema>
 export type RequireOrderInvoiceInput = z.output<typeof requireOrderInvoiceSchema>
+export type UpdateOrderCvrServiceOrderInput = z.output<typeof updateOrderCvrServiceOrderSchema>
 export type UpdateOrderTagsInput = z.output<typeof updateOrderTagsSchema>
 export type DeleteOrderItemInput = z.output<typeof deleteOrderItemSchema>
 export type UpdateOrderItemPriceInput = z.output<typeof updateOrderItemPriceSchema>

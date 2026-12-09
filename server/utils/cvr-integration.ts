@@ -1,0 +1,123 @@
+import * as z from 'zod'
+
+/**
+ * Cliente de solo lectura hacia CVR (CVR-21): órdenes de trabajo de Carrocería.
+ * URL y token viven solo en el servidor (`NUXT_CVR_INTEGRATION_URL`, `NUXT_CVR_INTEGRATION_TOKEN`).
+ * La URL base es fija; el usuario solo aporta el texto de búsqueda (query) y un UUID validado.
+ */
+
+const CVR_TIMEOUT_MS = 10_000
+const SEARCH_PATH = '/api/integrations/carolina/service-orders'
+
+export const cvrServiceOrderSchema = z.object({
+  id: z.string().uuid(),
+  orderNumber: z.string().min(1).max(64),
+  status: z.string().min(1).max(32),
+  createdAt: z.string(),
+  workshop: z.object({ slug: z.string(), name: z.string() }),
+  customerName: z.string(),
+  vehicle: z.object({
+    make: z.string(),
+    model: z.string(),
+    year: z.number().int(),
+    licensePlate: z.string().nullable()
+  })
+})
+
+export type CvrServiceOrder = z.output<typeof cvrServiceOrderSchema>
+
+export const cvrServiceOrderSearchSchema = z.object({
+  search: z.string().trim().max(60).optional().default('')
+})
+
+function cvrConfig() {
+  const { cvrIntegration } = useRuntimeConfig()
+  const url = String(cvrIntegration?.url ?? '').trim().replace(/\/+$/, '')
+  const token = String(cvrIntegration?.token ?? '').trim()
+  return { url, token }
+}
+
+export function cvrIntegrationConfigured() {
+  const { url, token } = cvrConfig()
+  return Boolean(url && token)
+}
+
+function isLocalHttp(url: URL) {
+  return url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)
+}
+
+function requireCvrConfig() {
+  const config = cvrConfig()
+  if (!config.url || !config.token) {
+    throw createError({ statusCode: 503, statusMessage: 'La integración con CVR no está configurada.' })
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(config.url)
+  } catch {
+    throw createError({ statusCode: 503, statusMessage: 'La URL de CVR no es válida.' })
+  }
+  // El token viaja en la cabecera: solo HTTPS, salvo CVR local.
+  if (parsed.protocol !== 'https:' && !isLocalHttp(parsed)) {
+    throw createError({ statusCode: 503, statusMessage: 'La URL de CVR debe usar HTTPS.' })
+  }
+  return config
+}
+
+function statusOf(error: unknown) {
+  const value = error as { statusCode?: number, status?: number, response?: { status?: number } }
+  return value?.response?.status ?? value?.statusCode ?? value?.status
+}
+
+function unavailable(): never {
+  throw createError({
+    statusCode: 502,
+    statusMessage: 'No fue posible consultar CVR. El pedido y sus vínculos no cambiaron; intenta de nuevo.'
+  })
+}
+
+async function cvrGet({ url, token }: { url: string, token: string }, path: string, query?: Record<string, string>) {
+  return $fetch<unknown>(path, {
+    baseURL: url,
+    query,
+    headers: { Authorization: `Bearer ${token}` },
+    timeout: CVR_TIMEOUT_MS,
+    retry: 0,
+    redirect: 'manual'
+  })
+}
+
+export async function searchCvrServiceOrders(search: string): Promise<CvrServiceOrder[]> {
+  const config = requireCvrConfig()
+  let response: unknown
+  try {
+    response = await cvrGet(config, SEARCH_PATH, search ? { search } : undefined)
+  } catch (error) {
+    if (statusOf(error) === 401) {
+      throw createError({ statusCode: 503, statusMessage: 'CVR rechazó la credencial de integración. Revisa la configuración en ambas apps.' })
+    }
+    return unavailable()
+  }
+  const parsed = z.array(cvrServiceOrderSchema).safeParse(response)
+  if (!parsed.success) return unavailable()
+  return parsed.data
+}
+
+/** Devuelve la orden de Carrocería o `null` si CVR no la encuentra (no existe o es de otro negocio). */
+export async function getCvrServiceOrder(id: string): Promise<CvrServiceOrder | null> {
+  const parsedId = z.string().uuid().safeParse(id)
+  if (!parsedId.success) return null
+  const config = requireCvrConfig()
+  let response: unknown
+  try {
+    response = await cvrGet(config, `${SEARCH_PATH}/${encodeURIComponent(parsedId.data)}`)
+  } catch (error) {
+    if (statusOf(error) === 404) return null
+    return unavailable()
+  }
+  const parsed = cvrServiceOrderSchema.safeParse(response)
+  if (!parsed.success) return unavailable()
+  // Defensa adicional: la respuesta debe ser la orden pedida y de Carrocería.
+  if (parsed.data.id !== parsedId.data || parsed.data.workshop.slug !== 'carroceria') return null
+  return parsed.data
+}
