@@ -84,13 +84,15 @@ const baseOrder = {
 let currentOrder: SalesOrderDetail = baseOrder
 let wrapper: VueWrapper | null = null
 registerEndpoint('/api/orders/order-invoice', () => currentOrder)
-registerEndpoint('/api/orders/statuses', () => [baseOrder.status])
+let currentStatuses: SalesOrderDetail['status'][] = [baseOrder.status]
+registerEndpoint('/api/orders/statuses', () => currentStatuses)
 registerEndpoint('/api/repartidores', () => [])
 
 afterEach(() => {
   wrapper?.unmount()
   wrapper = null
   currentOrder = baseOrder
+  currentStatuses = [baseOrder.status]
   authRole.value = 'admin'
   document.body.innerHTML = ''
   clearNuxtData()
@@ -214,5 +216,26 @@ describe('OrderDetail · solo consulta', () => {
     const actions = wrapper.findAllComponents({ name: 'UDropdownMenu' }).flatMap(menu => menu.props('items').flat())
     expect(actions.some(action => ['Editar pedido', 'Cancelar pedido', 'Registrar devolución', 'Imprimir ticket'].includes(action.label))).toBe(false)
     expect(actions.some(action => action.label === 'Ver documento')).toBe(true)
+  })
+})
+
+describe('OrderDetail · opciones del selector de estado', () => {
+  const ingresado = { key: 'ingresado', label: 'Ingresado', color: 'info', sortOrder: 10, isTerminal: false }
+  const surtido = { key: 'surtido', label: 'Surtido', color: 'warning', sortOrder: 40, isTerminal: false }
+
+  it.each([
+    ['ingresado', ['ingresado', 'surtido']],
+    ['surtido', ['surtido']]
+  ] as const)('pedido en %s ofrece %j', async (statusKey, keys) => {
+    currentStatuses = [ingresado, surtido]
+    currentOrder = { ...baseOrder, status: statusKey === 'ingresado' ? ingresado : surtido }
+    wrapper = await mountSuspended(OrderDetail, {
+      props: { orderId: 'order-invoice' },
+      global: { stubs: { OrdersSiigoOrderSiigoInvoiceCard: true } }
+    })
+    await vi.waitFor(() => expect(wrapper?.findComponent(OrderStatusPanel).props('statuses')).toHaveLength(keys.length))
+    const panel = wrapper.findComponent(OrderStatusPanel)
+    expect(panel.props('statuses').map((status: { key: string }) => status.key)).toEqual(keys)
+    expect(panel.find('[role="combobox"]').text()).toBe(statusKey === 'ingresado' ? 'Ingresado' : 'Surtido')
   })
 })
