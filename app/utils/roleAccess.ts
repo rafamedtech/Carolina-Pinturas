@@ -72,6 +72,11 @@ export const INTERNAL_ORDER_CREATE_ROLES = [
   'mostrador'
 ] as const satisfies readonly UserRole[]
 
+/** Quitar la orden de trabajo de un pedido de Carrocería: libre en cotización; en pedido, solo admin. */
+export function canUnlinkCvrServiceOrder(role: UserRole | undefined, statusKey: string) {
+  return statusKey === 'borrador' || role === 'admin'
+}
+
 export function canCreateInternalOrders(role: UserRole | undefined) {
   return INTERNAL_ORDER_CREATE_ROLES.includes(role as typeof INTERNAL_ORDER_CREATE_ROLES[number])
 }

@@ -1,7 +1,13 @@
-import { canCreateInternalOrders, canLinkCvrServiceOrder, canLinkCvrServiceOrderOnDelivered } from '~/utils/roleAccess'
+import { canCreateInternalOrders, canLinkCvrServiceOrder, canLinkCvrServiceOrderOnDelivered, canUnlinkCvrServiceOrder } from '~/utils/roleAccess'
 import type { AppUser } from '~/types/siigo'
 import { getCvrServiceOrder } from './cvr-integration'
 import { getOrder, orderVisibilityWhere } from './orders'
+import {
+  assertCanOrderForCustomer,
+  BODY_SHOP_ORDER_REQUIRES_SERVICE_ORDER,
+  INTERNAL_CUSTOMER_FLAGS_SELECT,
+  isBodyShopCustomer
+} from './order-internal-customer'
 import type { UpdateOrderCvrServiceOrderInput } from './order-validation'
 import { usePrisma } from './prisma'
 
@@ -13,30 +19,40 @@ export interface OrderCvrLink {
 }
 
 /**
- * Pedido interno de Carrocería creado desde su página: valida la orden de trabajo antes de crear
- * el pedido para que el pedido y su vínculo se guarden juntos. Si CVR no responde, no se crea nada.
+ * Alta de un pedido: aplica las reglas de cliente interno y, para Carrocería, valida la orden de
+ * trabajo antes de crear el pedido para que el pedido y su vínculo se guarden juntos.
+ * - Solo admin y mostrador registran pedidos de clientes internos (incluido Carrocería).
+ * - Un pedido de Carrocería (no cotización) exige orden de trabajo de CVR.
+ * - Si CVR rechaza la orden o no responde, no se crea nada.
  */
 export async function resolveNewOrderCvrLink(
-  customerId: string,
-  cvrServiceOrderId: string,
+  input: { customerId: string, cvrServiceOrderId?: string, statusKey: string },
   user: AppUser
-): Promise<OrderCvrLink> {
-  if (!canCreateInternalOrders(user.role)) {
+): Promise<OrderCvrLink | null> {
+  if (input.cvrServiceOrderId && !canCreateInternalOrders(user.role)) {
     throw createError({ statusCode: 403, statusMessage: 'No tienes permiso para crear pedidos internos de Carrocería.' })
   }
 
   const customer = await usePrisma().siigoCustomer.findUnique({
-    where: { id: customerId },
-    select: { cvrWorkshopSlug: true }
+    where: { id: input.customerId },
+    select: INTERNAL_CUSTOMER_FLAGS_SELECT
   })
-  if (customer?.cvrWorkshopSlug !== 'carroceria') {
+  assertCanOrderForCustomer(customer, user.role)
+
+  if (!input.cvrServiceOrderId) {
+    if (isBodyShopCustomer(customer) && input.statusKey !== 'borrador') {
+      throw createError({ statusCode: 422, statusMessage: BODY_SHOP_ORDER_REQUIRES_SERVICE_ORDER })
+    }
+    return null
+  }
+  if (!isBodyShopCustomer(customer)) {
     throw createError({
       statusCode: 422,
       statusMessage: 'Solo los pedidos internos de Carrocería se vinculan con órdenes de CVR.'
     })
   }
 
-  const serviceOrder = await getCvrServiceOrder(cvrServiceOrderId)
+  const serviceOrder = await getCvrServiceOrder(input.cvrServiceOrderId)
   if (!serviceOrder) {
     throw createError({ statusCode: 422, statusMessage: 'La orden no existe en CVR o no es de Carrocería.' })
   }
@@ -97,6 +113,14 @@ export async function updateOrderCvrServiceOrder(
 
   let link: { cvrServiceOrderId: string | null, cvrServiceOrderFolio: string | null, cvrLinkedAt: Date | null, cvrLinkedByEmail: string | null }
   if (input.cvrServiceOrderId === null) {
+    // Un pedido de Carrocería necesita su orden de trabajo: fuera de cotización solo admin la
+    // quita (para corregir); los demás la reemplazan por otra.
+    if (order.statusKey !== 'borrador' && !canUnlinkCvrServiceOrder(user.role, order.statusKey)) {
+      throw createError({
+        statusCode: 403,
+        statusMessage: 'Un pedido de Carrocería necesita orden de trabajo. Cámbiala por otra; solo administración puede quitarla.'
+      })
+    }
     link = { cvrServiceOrderId: null, cvrServiceOrderFolio: null, cvrLinkedAt: null, cvrLinkedByEmail: null }
   } else {
     // El servidor de CVR confirma que la orden existe y es de Carrocería.

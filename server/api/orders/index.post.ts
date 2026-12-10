@@ -30,6 +30,10 @@ export default eventHandler(async (event) => {
     })
   }
 
+  // Antes de consultar Siigo y de crear: reglas de cliente interno y orden de CVR. Si CVR
+  // rechaza la orden o no responde, no se crea el pedido.
+  const cvrLink = await resolveNewOrderCvrLink(parsed.data, user)
+
   const productIds = [...new Set(parsed.data.lines.map(line => line.productId))]
   const repartidorId = parsed.data.repartidorId
   const [customer, repartidor, products] = await Promise.all([
@@ -52,11 +56,6 @@ export default eventHandler(async (event) => {
       })
     }
   }
-
-  // Antes de crear: si CVR rechaza la orden o no responde, no se crea el pedido.
-  const cvrLink = parsed.data.cvrServiceOrderId
-    ? await resolveNewOrderCvrLink(parsed.data.customerId, parsed.data.cvrServiceOrderId, user)
-    : null
 
   return createOrder(parsed.data, user, customer, productsById, repartidor, cvrLink)
 })

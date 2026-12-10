@@ -25,11 +25,11 @@ PUT  /api/internal-order-customers → admin → siigo-customer-repository.repla
 
 ### Pedidos (ventas y cotizaciones) — `orders.ts` (1711 l)
 GET  /api/orders → user → listOrders (`view=internal_customers`: admin, mostrador, consulta)
-POST /api/orders → ENT → createOrder (revalida cliente en Siigo y productos en PostgreSQL; snapshots; `cvrServiceOrderId` opcional → order-cvr-link.resolveNewOrderCvrLink: admin o mostrador, cliente Carrocería, OT válida en CVR, no en cotización)
-GET  /api/orders/[id] → user → getOrder · PUT → ENT → updateOrder
-PATCH /api/orders/[id]/status → user → updateOrderStatus (+ syncOrderInventory)
+POST /api/orders → ENT → createOrder (revalida cliente en Siigo y productos en PostgreSQL; snapshots; order-cvr-link.resolveNewOrderCvrLink: clientes internos solo admin o mostrador (order-internal-customer); Carrocería exige `cvrServiceOrderId` salvo en cotización; OT válida en CVR)
+GET  /api/orders/[id] → user → getOrder · PUT → ENT → updateOrder (cambiar a cliente interno: admin o mostrador)
+PATCH /api/orders/[id]/status → user → updateOrderStatus (+ syncOrderInventory; convertir cotización o reabrir cancelado de cliente interno: admin o mostrador; Carrocería exige OT ligada)
 PATCH /api/orders/[id]/remision · /pago → user
-PATCH /api/orders/[id]/cvr-order → LOG → order-cvr-link.updateOrderCvrServiceOrder (CVR-21: solo cliente Carrocería; entregado: admin o mostrador; cancelado: nadie; CVR valida la orden; `null` quita)
+PATCH /api/orders/[id]/cvr-order → LOG → order-cvr-link.updateOrderCvrServiceOrder (CVR-21: solo cliente Carrocería; entregado: admin o mostrador; cancelado: nadie; CVR valida la orden; `null` quita: en cotización cualquiera de LOG, en pedido solo admin)
 GET  /api/cvr/service-orders?search= → LOG → cvr-integration.searchCvrServiceOrders (proxy de solo lectura a CVR; 503 sin configurar, 502 si CVR falla)
 PATCH /api/orders/[id]/repartidor · /tags · /invoice-requirement → LOG
 PATCH /api/orders/[id]/warehouse → admin → inventory_warehouses

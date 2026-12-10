@@ -6,13 +6,17 @@ import type { SalesOrderDetail } from '~/types/orders'
  * El selector aparece solo si el cliente del pedido representa a Carrocería;
  * un vínculo ya guardado se muestra siempre, aunque el cliente haya cambiado.
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   orderId: string
   version: number
   cvrWorkshop: SalesOrderDetail['cvrWorkshop']
   cvrServiceOrder: SalesOrderDetail['cvrServiceOrder']
   canEdit: boolean
-}>()
+  /** Un pedido de Carrocería (no cotización) solo pierde su orden si lo hace admin. */
+  canUnlink?: boolean
+}>(), {
+  canUnlink: true
+})
 
 const emit = defineEmits<{
   saved: []
@@ -103,7 +107,7 @@ async function link(serviceOrderId: string | null) {
           </template>
         </USelectMenu>
         <UButton
-          v-if="cvrServiceOrder"
+          v-if="cvrServiceOrder && canUnlink"
           label="Quitar"
           :aria-label="`Quitar vínculo con ${cvrServiceOrder.folio}`"
           icon="i-lucide-unlink"

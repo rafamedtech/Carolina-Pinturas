@@ -6,7 +6,7 @@ import type { FormSubmitEvent } from '@nuxt/ui'
 import type { InternalOrderKind, OrderSaleType, OrderStatus, SalesOrderDetail } from '~/types/orders'
 import type { SiigoCustomer, SiigoProduct } from '~/types/siigo'
 import type { InventorySettings } from '#shared/types/inventory'
-import { submittedOrderStatusKey, canManageOrderLogistics } from '~/utils/roleAccess'
+import { submittedOrderStatusKey, canCreateInternalOrders, canManageOrderLogistics } from '~/utils/roleAccess'
 import { DEFAULT_PAYMENT_STATUS, paymentMethodLabel } from '~/utils/orderPayment'
 import { discountAmountOf } from '~/utils/orderDiscount'
 import { orderMoney } from '#shared/utils/orderAmounts'
@@ -298,7 +298,16 @@ const availableCustomers = computed(() => {
   if (isInternalCustomerOrder.value) {
     return results.filter(customer => customer.internal?.internal_orders && customer.internal.cvr_workshop !== 'carroceria')
   }
-  return results
+  // Flujo normal: los clientes internos son solo de admin y mostrador, y un pedido nuevo de
+  // Carrocería se captura desde Pedido interno › Carrocería (exige orden de trabajo). El servidor
+  // aplica las mismas reglas; el cliente ya elegido se conserva para no vaciar una edición.
+  const canUseInternal = canCreateInternalOrders(user.value?.role)
+  return results.filter((customer) => {
+    if (customer.id === state.customerId) return true
+    const isBodyShop = customer.internal?.cvr_workshop === 'carroceria'
+    if ((customer.internal?.internal_orders || isBodyShop) && !canUseInternal) return false
+    return !(isBodyShop && !isQuoteMode.value)
+  })
 })
 const bodyShopCustomer = computed(() => isBodyShopOrder.value ? availableCustomers.value[0] : undefined)
 
