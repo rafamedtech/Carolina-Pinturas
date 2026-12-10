@@ -196,7 +196,10 @@ const availableStatuses = computed(() => {
         status.key === order.value?.status.key || editableKeys.includes(status.key)
       )
 
-  return permittedStatuses.filter(status => !hiddenSeguimientoStatusKeys.has(status.key))
+  // El estado actual se conserva aunque esté oculto para que el select muestre su nombre y no la clave.
+  return permittedStatuses.filter(status =>
+    status.key === order.value?.status.key || !hiddenSeguimientoStatusKeys.has(status.key)
+  )
 })
 const defaultBackPath = computed(() =>
   user.value?.role === 'igualaciones' ? '/igualaciones' : '/ventas'
