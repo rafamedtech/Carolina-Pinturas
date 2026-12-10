@@ -4,6 +4,7 @@ import { cvrServiceOrderStatusLabel, type CvrServiceOrderOption } from '~/utils/
 /**
  * Orden de trabajo de Carrocería (CVR) para un pedido interno nuevo. El pedido se vincula al
  * guardarse; el servidor vuelve a validar la orden en CVR antes de crearlo.
+ * Sin tarjeta propia: va dentro de «Orden de trabajo e información general» (OrderCustomerFields).
  */
 const props = withDefaults(defineProps<{
   disabled?: boolean
@@ -22,21 +23,7 @@ function select(serviceOrderId: string) {
 </script>
 
 <template>
-  <UCard class="shrink-0">
-    <template #header>
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="font-semibold text-primary">
-          Orden de trabajo
-        </h2>
-        <UBadge
-          label="Carrocería CVR"
-          color="neutral"
-          variant="subtle"
-          icon="i-lucide-car"
-        />
-      </div>
-    </template>
-
+  <div>
     <UFormField
       name="cvrServiceOrderId"
       label="Orden de trabajo de CVR"
@@ -120,5 +107,5 @@ function select(serviceOrderId: string) {
         Sin orden seleccionada. Es obligatoria para guardar el pedido.
       </p>
     </div>
-  </UCard>
+  </div>
 </template>

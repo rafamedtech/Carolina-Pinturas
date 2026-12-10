@@ -54,6 +54,7 @@ async function mountFields(options: {
   lockOrderFields?: boolean
   showPaymentSelectors?: boolean
   tags?: string[]
+  bodyShop?: boolean
 } = {}) {
   wrapper = await mountSuspended(OrderCustomerFields, {
     props: {
@@ -76,8 +77,12 @@ async function mountFields(options: {
       tags: options.tags || [],
       observations: '',
       counterSale: options.counterSale || false,
-      showPaymentSelectors: options.showPaymentSelectors ?? true
-    }
+      showPaymentSelectors: options.showPaymentSelectors ?? true,
+      ...(options.bodyShop
+        ? { bodyShop: true, fixedCustomerName: 'Carrocería' }
+        : {})
+    },
+    ...(options.bodyShop ? { slots: { lead: '<p>Selector de OT</p>' } } : {})
   })
   return wrapper
 }
@@ -121,6 +126,34 @@ describe('OrderCustomerFields', () => {
     expect(mounted.text()).not.toContain('Requiere factura')
     expect(mounted.text()).not.toContain('Etiquetas')
     expect(mounted.findComponent(OrderCustomerCreateModal).exists()).toBe(false)
+  })
+
+  it('une la orden de trabajo e información general sin contacto ni método de pago en Carrocería', async () => {
+    const mounted = await mountFields({ bodyShop: true, customerId: existingCustomer.id })
+    const text = mounted.text()
+
+    expect(text).toContain('Orden de trabajo e información general')
+    expect(text).toContain('Carrocería CVR')
+    expect(text.indexOf('Selector de OT')).toBeLessThan(text.indexOf('Cliente'))
+    expect(text).toContain('Fecha del pedido')
+    expect(text).toContain('Etiquetas')
+    expect(text).toContain('Observaciones')
+    expect(text).not.toContain('Teléfono')
+    expect(text).not.toContain('Domicilio')
+    expect(text).not.toContain('Método de pago')
+    expect(text).not.toContain('Repartidor')
+    expect(text).not.toContain('Requiere factura')
+  })
+
+  it('conserva teléfono, domicilio y método de pago fuera de Carrocería', async () => {
+    const mounted = await mountFields({ customerId: existingCustomer.id })
+    const text = mounted.text()
+
+    expect(text).toContain('Información general')
+    expect(text).not.toContain('Orden de trabajo e información general')
+    expect(text).toContain('Teléfono')
+    expect(text).toContain('Domicilio')
+    expect(text).toContain('Método de pago')
   })
 
   it('oculta los selectores de pago sin ocultar la fecha de pago', async () => {
