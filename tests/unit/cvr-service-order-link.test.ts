@@ -31,6 +31,7 @@ const { getCvrServiceOrder, searchCvrServiceOrders } = await import('../../serve
 const { resolveNewOrderCvrLink, updateOrderCvrServiceOrder } = await import('../../server/utils/order-cvr-link')
 
 const serviceOrderId = '3f2b6c1e-8a4d-4f7e-9b2a-1c5d7e9f0a12'
+const otherServiceOrderId = '7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f'
 const serviceOrder = {
   id: serviceOrderId,
   orderNumber: 'CAR-0007',
@@ -147,7 +148,7 @@ describe('vínculo del pedido', () => {
   })
 
   it('quitar el vínculo no consulta CVR; versión vieja responde 409', async () => {
-    mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, cvrServiceOrderId: serviceOrderId })
+    mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'borrador', cvrServiceOrderId: serviceOrderId })
     await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, mostrador)
     expect(mocks.fetch).not.toHaveBeenCalled()
     expect(mocks.updateMany.mock.calls[0]![0].data).toMatchObject({ cvrServiceOrderId: null, cvrServiceOrderFolio: null })
@@ -160,12 +161,24 @@ describe('vínculo del pedido', () => {
     await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role: 'vendedor', email: 'vendedor@example.test' } as never))
       .rejects.toMatchObject({ statusCode: 403 })
     mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'entregado', cvrServiceOrderId: serviceOrderId })
-    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, mostrador)
+    mocks.fetch.mockResolvedValue({ ...serviceOrder, id: otherServiceOrderId })
+    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: otherServiceOrderId, version: 3 }, mostrador)
     await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role: 'admin', email: 'admin@example.test' } as never)
     expect(mocks.updateMany).toHaveBeenCalledTimes(2)
     mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'cancelado' })
     await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role: 'admin', email: 'admin@example.test' } as never))
       .rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('fuera de cotización solo admin quita la orden; los demás la reemplazan', async () => {
+    mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, cvrServiceOrderId: serviceOrderId })
+    for (const role of ['mostrador', 'vendedor']) {
+      await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role, email: 'x' } as never))
+        .rejects.toMatchObject({ statusCode: 403 })
+    }
+    expect(mocks.updateMany).not.toHaveBeenCalled()
+    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role: 'admin', email: 'admin@example.test' } as never)
+    expect(mocks.updateMany).toHaveBeenCalledTimes(1)
   })
 
   it('repartidor, igualaciones y consulta no vinculan', async () => {
@@ -179,45 +192,80 @@ describe('vínculo del pedido', () => {
 
 describe('pedido interno de Carrocería nuevo', () => {
   const customerId = '6a0f5f2c-1d3e-4b7a-9c8d-2e4f6a8b0c1d'
+  const bodyShop = { isInternalOrderCustomer: true, cvrWorkshopSlug: 'carroceria' }
+  const internal = { isInternalOrderCustomer: true, cvrWorkshopSlug: null }
+  const regular = { isInternalOrderCustomer: false, cvrWorkshopSlug: null }
+  const withOrder = { customerId, cvrServiceOrderId: serviceOrderId, statusKey: 'ingresado' }
+  const withoutOrder = { customerId, statusKey: 'ingresado' }
 
   it('valida la orden en CVR y devuelve las columnas del vínculo', async () => {
-    mocks.findCustomer.mockResolvedValue({ cvrWorkshopSlug: 'carroceria' })
+    mocks.findCustomer.mockResolvedValue(bodyShop)
     mocks.fetch.mockResolvedValue(serviceOrder)
-    const link = await resolveNewOrderCvrLink(customerId, serviceOrderId, mostrador)
+    const link = await resolveNewOrderCvrLink(withOrder, mostrador)
     expect(link).toMatchObject({
       cvrServiceOrderId: serviceOrderId,
       cvrServiceOrderFolio: 'CAR-0007',
       cvrLinkedByEmail: 'mostrador@example.test'
     })
-    expect(link.cvrLinkedAt).toBeInstanceOf(Date)
+    expect(link?.cvrLinkedAt).toBeInstanceOf(Date)
   })
 
   it('solo admin y mostrador crean pedidos de Carrocería con orden', async () => {
-    mocks.findCustomer.mockResolvedValue({ cvrWorkshopSlug: 'carroceria' })
+    mocks.findCustomer.mockResolvedValue(bodyShop)
     mocks.fetch.mockResolvedValue(serviceOrder)
-    await resolveNewOrderCvrLink(customerId, serviceOrderId, { role: 'admin', email: 'admin@example.test' } as never)
+    await resolveNewOrderCvrLink(withOrder, { role: 'admin', email: 'admin@example.test' } as never)
     for (const role of ['vendedor', 'repartidor', 'igualaciones', 'consulta']) {
-      await expect(resolveNewOrderCvrLink(customerId, serviceOrderId, { role, email: 'x' } as never))
+      await expect(resolveNewOrderCvrLink(withOrder, { role, email: 'x' } as never))
         .rejects.toMatchObject({ statusCode: 403 })
     }
   })
 
-  it('rechaza un cliente que no representa a Carrocería sin consultar CVR', async () => {
-    mocks.findCustomer.mockResolvedValue({ cvrWorkshopSlug: null })
-    await expect(resolveNewOrderCvrLink(customerId, serviceOrderId, mostrador)).rejects.toMatchObject({ statusCode: 422 })
+  it('un pedido de Carrocería sin orden se rechaza; la cotización no la necesita', async () => {
+    mocks.findCustomer.mockResolvedValue(bodyShop)
+    await expect(resolveNewOrderCvrLink(withoutOrder, mostrador)).rejects.toMatchObject({ statusCode: 422 })
+    await expect(resolveNewOrderCvrLink({ customerId, statusKey: 'entregado' }, mostrador)).rejects.toMatchObject({ statusCode: 422 })
+    expect(await resolveNewOrderCvrLink({ customerId, statusKey: 'borrador' }, mostrador)).toBeNull()
+    expect(mocks.fetch).not.toHaveBeenCalled()
+  })
+
+  it('solo admin y mostrador registran pedidos o cotizaciones de clientes internos', async () => {
+    for (const flags of [bodyShop, internal]) {
+      mocks.findCustomer.mockResolvedValue(flags)
+      for (const role of ['vendedor', 'repartidor']) {
+        await expect(resolveNewOrderCvrLink({ customerId, statusKey: 'borrador' }, { role, email: 'x' } as never))
+          .rejects.toMatchObject({ statusCode: 403 })
+      }
+    }
+    mocks.findCustomer.mockResolvedValue(internal)
+    expect(await resolveNewOrderCvrLink(withoutOrder, mostrador)).toBeNull()
+    expect(await resolveNewOrderCvrLink(withoutOrder, { role: 'admin', email: 'a' } as never)).toBeNull()
+  })
+
+  it('un cliente normal no cambia: cualquier rol de captura y sin orden', async () => {
+    mocks.findCustomer.mockResolvedValue(regular)
+    expect(await resolveNewOrderCvrLink(withoutOrder, { role: 'vendedor', email: 'v' } as never)).toBeNull()
     mocks.findCustomer.mockResolvedValue(null)
-    await expect(resolveNewOrderCvrLink(customerId, serviceOrderId, mostrador)).rejects.toMatchObject({ statusCode: 422 })
+    expect(await resolveNewOrderCvrLink(withoutOrder, { role: 'repartidor', email: 'r' } as never)).toBeNull()
+  })
+
+  it('rechaza una orden para un cliente que no representa a Carrocería sin consultar CVR', async () => {
+    mocks.findCustomer.mockResolvedValue(regular)
+    await expect(resolveNewOrderCvrLink(withOrder, mostrador)).rejects.toMatchObject({ statusCode: 422 })
+    mocks.findCustomer.mockResolvedValue(internal)
+    await expect(resolveNewOrderCvrLink(withOrder, mostrador)).rejects.toMatchObject({ statusCode: 422 })
+    mocks.findCustomer.mockResolvedValue(null)
+    await expect(resolveNewOrderCvrLink(withOrder, mostrador)).rejects.toMatchObject({ statusCode: 422 })
     expect(mocks.fetch).not.toHaveBeenCalled()
   })
 
   it('orden inexistente, cancelada o CVR caído: error antes de crear el pedido', async () => {
-    mocks.findCustomer.mockResolvedValue({ cvrWorkshopSlug: 'carroceria' })
+    mocks.findCustomer.mockResolvedValue(bodyShop)
     mocks.fetch.mockRejectedValueOnce(fetchError(404))
-    await expect(resolveNewOrderCvrLink(customerId, serviceOrderId, mostrador)).rejects.toMatchObject({ statusCode: 422 })
+    await expect(resolveNewOrderCvrLink(withOrder, mostrador)).rejects.toMatchObject({ statusCode: 422 })
     mocks.fetch.mockResolvedValueOnce({ ...serviceOrder, status: 'CANCELLED' })
-    await expect(resolveNewOrderCvrLink(customerId, serviceOrderId, mostrador)).rejects.toMatchObject({ statusCode: 422 })
+    await expect(resolveNewOrderCvrLink(withOrder, mostrador)).rejects.toMatchObject({ statusCode: 422 })
     mocks.fetch.mockRejectedValueOnce(new Error('timeout'))
-    await expect(resolveNewOrderCvrLink(customerId, serviceOrderId, mostrador)).rejects.toMatchObject({ statusCode: 502 })
+    await expect(resolveNewOrderCvrLink(withOrder, mostrador)).rejects.toMatchObject({ statusCode: 502 })
   })
 })
 
@@ -226,8 +274,9 @@ describe('conservación del vínculo', () => {
 
   it('crear, editar, convertir y cambiar estado no escriben las columnas del vínculo', () => {
     // Solo order-cvr-link.ts arma cvrServiceOrder*; createOrder recibe el vínculo ya validado
-    // (resolveNewOrderCvrLink) y lo guarda tal cual. El resto de orders.ts solo lee las columnas.
-    expect(source).not.toMatch(/cvrServiceOrderId\s*:/)
+    // (resolveNewOrderCvrLink) y lo guarda tal cual. El resto de orders.ts solo lee las columnas
+    // (`select: { cvrServiceOrderId: true }`).
+    expect(source).not.toMatch(/cvrServiceOrderId\s*:(?!\s*true\b)/)
     expect(source).not.toMatch(/cvrLinked(At|ByEmail)\s*:/)
   })
 })

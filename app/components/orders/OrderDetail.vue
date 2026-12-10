@@ -8,6 +8,7 @@ import {
   canLinkCvrServiceOrder,
   canLinkCvrServiceOrderOnDelivered,
   canManageOrderLogistics,
+  canUnlinkCvrServiceOrder,
   editableOrderStatusKeys
 } from '~/utils/roleAccess'
 import {
@@ -694,6 +695,7 @@ async function convertToPedido() {
               :cvr-workshop="order.cvrWorkshop"
               :cvr-service-order="order.cvrServiceOrder"
               :can-edit="mayLinkCvrServiceOrder"
+              :can-unlink="canUnlinkCvrServiceOrder(user?.role, order.status.key)"
               @saved="() => refresh()"
             />
             <div v-if="order.tags.length" class="mt-4 border-t border-default pt-4">

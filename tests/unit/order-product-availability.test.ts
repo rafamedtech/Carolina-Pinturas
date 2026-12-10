@@ -5,7 +5,7 @@ import { createOrderSchema, updateOrderSchema } from '../../server/utils/order-v
 import type { AppUser, SiigoProduct } from '../../app/types/siigo'
 
 const mocks = vi.hoisted(() => ({ findFirst: vi.fn(), transaction: vi.fn(), snapshot: vi.fn() }))
-vi.mock('../../server/utils/prisma', () => ({ usePrisma: () => ({ salesOrder: { findFirst: mocks.findFirst }, $transaction: mocks.transaction }) }))
+vi.mock('../../server/utils/prisma', () => ({ usePrisma: () => ({ salesOrder: { findFirst: mocks.findFirst }, siigoCustomer: { findUnique: async () => null }, $transaction: mocks.transaction }) }))
 vi.mock('../../server/utils/siigo-persistence', () => ({
   siigoCustomerDisplayName: () => 'Cliente',
   siigoJson: (value: unknown) => value, upsertSiigoCustomer: mocks.snapshot, upsertSiigoProduct: mocks.snapshot
@@ -18,7 +18,7 @@ const product: SiigoProduct = { id, code: 'PIN1', name: 'Pintura', active: false
 const raw = { customerId: id, orderDate: '2026-09-15', statusKey: 'borrador', lines: [{ productId: id, quantity: 1 }] }
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.findFirst.mockResolvedValue({ statusKey: 'borrador', items: [] })
+  mocks.findFirst.mockResolvedValue({ statusKey: 'borrador', customerId: id, items: [] })
   mocks.transaction.mockRejectedValue(new Error('Transacción simulada alcanzada'))
 })
 describe('productos inactivos en pedidos', () => {

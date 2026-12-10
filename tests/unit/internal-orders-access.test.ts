@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createOrderSchema, updateOrderSchema } from '../../server/utils/order-validation'
-import { canCreateInternalOrders, canViewInternalOrders, sessionRedirect } from '../../app/utils/roleAccess'
+import { canCreateInternalOrders, canUnlinkCvrServiceOrder, canViewInternalOrders, sessionRedirect } from '../../app/utils/roleAccess'
 
 // Pedidos internos: pestaña «Internos» para mostrador y opción «Pedido interno» del menú Nuevo.
 
@@ -50,5 +50,14 @@ describe('validación del pedido con orden de CVR', () => {
     const { statusKey: _statusKey, ...fields } = base
     const parsed = updateOrderSchema.parse({ ...fields, version: 1, cvrServiceOrderId })
     expect(parsed).not.toHaveProperty('cvrServiceOrderId')
+  })
+})
+
+describe('quitar la orden de trabajo', () => {
+  it('en cotización cualquiera; en pedido solo admin', () => {
+    expect(canUnlinkCvrServiceOrder('vendedor', 'borrador')).toBe(true)
+    expect(canUnlinkCvrServiceOrder('admin', 'entregado')).toBe(true)
+    expect(canUnlinkCvrServiceOrder('mostrador', 'confirmado')).toBe(false)
+    expect(canUnlinkCvrServiceOrder(undefined, 'ingresado')).toBe(false)
   })
 })

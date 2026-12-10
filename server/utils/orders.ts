@@ -26,6 +26,7 @@ import type {
 import { STATUS_KEYS_REQUIRING_REPARTIDOR } from './order-validation'
 import { usePrisma } from './prisma'
 import type { OrderCvrLink } from './order-cvr-link'
+import { assertCanOrderForCustomer, INTERNAL_CUSTOMER_FLAGS_SELECT, isBodyShopCustomer } from './order-internal-customer'
 import {
   canEditOrderRemision,
   canManageOrderLogistics,
@@ -713,6 +714,12 @@ export async function updateOrder(
       statusMessage: 'Solo un administrador puede editar un pedido entregado.'
     })
   }
+  if (input.customerId !== existing.customerId) {
+    assertCanOrderForCustomer(await prisma.siigoCustomer.findUnique({
+      where: { id: input.customerId },
+      select: INTERNAL_CUSTOMER_FLAGS_SELECT
+    }), user.role)
+  }
   if (existing.statusKey !== 'borrador' && !repartidor) {
     throw createError({
       statusCode: 422,
@@ -1054,7 +1061,15 @@ export async function updateOrderStatus(
         id,
         AND: [orderVisibilityFilter(user)]
       },
-      select: { statusKey: true, version: true, repartidorId: true, total: true, credit: { select: { id: true } } }
+      select: {
+        statusKey: true,
+        version: true,
+        repartidorId: true,
+        total: true,
+        cvrServiceOrderId: true,
+        customer: { select: INTERNAL_CUSTOMER_FLAGS_SELECT },
+        credit: { select: { id: true } }
+      }
     })
     const status = await tx.orderStatus.findFirst({
       where: { key: input.statusKey, isActive: true }
@@ -1092,6 +1107,14 @@ export async function updateOrderStatus(
         statusCode: 409,
         statusMessage: 'Este pedido tiene crédito y saldo pendiente. Regístralo como cobrado o ajusta sus partidas antes de cancelarlo.'
       })
+    }
+    // Convertir una cotización o reabrir un pedido cancelado equivale a crear el pedido:
+    // mismas reglas de cliente interno y de orden de trabajo que el alta.
+    if (['borrador', 'cancelado'].includes(order.statusKey) && !['borrador', 'cancelado'].includes(status.key)) {
+      assertCanOrderForCustomer(order.customer, user.role)
+      if (isBodyShopCustomer(order.customer) && !order.cvrServiceOrderId) {
+        throw createError({ statusCode: 422, statusMessage: 'Liga la orden de trabajo de CVR antes de activar el pedido de Carrocería.' })
+      }
     }
     if (order.statusKey === 'borrador' && !['borrador', 'cancelado'].includes(status.key)) {
       const historicalLines = await tx.salesOrderItem.findMany({ where: { orderId: id }, select: { product: { select: { type: true, availableForSale: true } } } })
