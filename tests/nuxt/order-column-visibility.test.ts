@@ -62,4 +62,30 @@ describe('columnas de pedidos por pestaña', () => {
     expect(table.columnVisibility.value).toMatchObject({ rfc: true, itemCount: false })
     expect(customerTable.columnVisibility.value.rfc).toBe(false)
   })
+
+  it('Internos muestra el trabajo del taller y oculta por omisión cliente, estado de pago y total', async () => {
+    let table!: ReturnType<typeof useOrderListTable>
+    wrapper = await mountSuspended(defineComponent({
+      setup() {
+        table = useOrderListTable({ returnTo: '/ventas', columnVisibilityKey: storageKey, tab: 'internos', internal: true })
+        return () => h('div')
+      }
+    }))
+    const ids = table.columns.value.map(column => column.id ?? (column as { accessorKey?: string }).accessorKey)
+    expect(ids).toEqual(expect.arrayContaining(['cvrServiceOrder', 'cvrVehicle', 'cvrCustomer', 'material', 'tags']))
+    expect(table.columnVisibility.value).toMatchObject({ customer: false, paymentStatus: false, total: false, rfc: false })
+  })
+
+  it('las demás pestañas no muestran columnas del taller', async () => {
+    let table!: ReturnType<typeof useOrderListTable>
+    wrapper = await mountSuspended(defineComponent({
+      setup() {
+        table = useOrderListTable({ returnTo: '/ventas', columnVisibilityKey: storageKey, tab: 'all' })
+        return () => h('div')
+      }
+    }))
+    const ids = table.columns.value.map(column => column.id ?? (column as { accessorKey?: string }).accessorKey)
+    expect(ids).not.toContain('cvrServiceOrder')
+    expect(table.columnVisibility.value.customer).toBeUndefined()
+  })
 })

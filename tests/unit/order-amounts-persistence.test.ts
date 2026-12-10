@@ -51,8 +51,20 @@ describe('facturación del cliente al crear un pedido', () => {
     const product: SiigoProduct = { id, code: 'P1', name: 'Pintura' }
     await expect(createOrder(input, user, { id, name: ['Cliente'] }, new Map([[id, product]]), null))
       .rejects.toThrow('Fin de la persistencia simulada')
-    expect(mocks.customerSettings).toHaveBeenCalledWith({ where: { id }, select: { requiresInvoice: true } })
+    expect(mocks.customerSettings).toHaveBeenCalledWith({ where: { id }, select: { requiresInvoice: true, cvrWorkshopSlug: true } })
     expect(mocks.order).toHaveBeenCalledWith({ data: expect.objectContaining({ requiresInvoice: expected }) })
+  })
+
+  it('un pedido interno de Carrocería nunca queda marcado para facturar', async () => {
+    mocks.customerSettings.mockResolvedValue({ requiresInvoice: true, cvrWorkshopSlug: 'carroceria' })
+    const input = createOrderSchema.parse({
+      customerId: id, orderDate: '2026-10-29', statusKey: 'borrador', requiresInvoice: true,
+      lines: [{ productId: id, quantity: 1 }]
+    })
+    const product: SiigoProduct = { id, code: 'P1', name: 'Pintura' }
+    await expect(createOrder(input, user, { id, name: ['Cliente'] }, new Map([[id, product]]), null))
+      .rejects.toThrow('Fin de la persistencia simulada')
+    expect(mocks.order).toHaveBeenCalledWith({ data: expect.objectContaining({ requiresInvoice: false }) })
   })
 })
 

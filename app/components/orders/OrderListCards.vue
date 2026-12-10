@@ -8,8 +8,11 @@ withDefaults(defineProps<{
   loading: boolean
   returnTo: string
   igualacion?: boolean
+  /** Vista «Internos»: la tarjeta describe el trabajo del taller en lugar del cliente. */
+  internal?: boolean
 }>(), {
-  igualacion: false
+  igualacion: false,
+  internal: false
 })
 
 const emit = defineEmits<{
@@ -17,6 +20,30 @@ const emit = defineEmits<{
 }>()
 
 const currency = createCurrencyFormatter('MXN')
+
+function cardFields(order: SalesOrderListItem, internal: boolean) {
+  const serviceOrder = order.cvrServiceOrder
+  if (!internal || !serviceOrder) return [{ label: 'Cliente', value: order.customer.name, fullWidth: true }]
+  return [
+    { label: 'Orden de trabajo', value: serviceOrder.folio },
+    { label: 'Placas', value: serviceOrder.plate || '—' },
+    { label: 'Vehículo', value: serviceOrder.vehicle || '—', fullWidth: true },
+    { label: 'Cliente del taller', value: serviceOrder.customerName || '—', fullWidth: true }
+  ]
+}
+
+function materialSummary(order: SalesOrderListItem) {
+  const items = order.partidas ?? []
+  const first = items[0]
+  if (!first) return '—'
+  const line = `${first.quantity} × ${first.name}`
+  return items.length === 1 ? line : `${line} y ${items.length - 1} más`
+}
+
+/** Solo los pedidos de Carrocería resumen el material; los demás internos conservan su total. */
+function showsMaterial(order: SalesOrderListItem, internal: boolean) {
+  return internal && Boolean(order.cvrServiceOrder)
+}
 
 function igualacionItems(order: SalesOrderListItem) {
   return (order.partidas ?? []).filter(item => item.isIgualacion)
@@ -41,10 +68,10 @@ function igualacionItems(order: SalesOrderListItem) {
           }"
         :actionable="igualacion"
         :aria-label="`${igualacion ? 'Ver' : 'Abrir'} pedido ${order.number} de ${order.customer.name}`"
-        :fields="[{ label: 'Cliente', value: order.customer.name, fullWidth: true }]"
-        :summary-label="igualacion ? 'Igualaciones' : 'Total'"
-        :summary-value="currency.format(order.total)"
-        :summary-stacked="igualacion"
+        :fields="cardFields(order, internal)"
+        :summary-label="igualacion ? 'Igualaciones' : showsMaterial(order, internal) ? 'Material' : 'Total'"
+        :summary-value="showsMaterial(order, internal) ? materialSummary(order) : currency.format(order.total)"
+        :summary-stacked="igualacion || showsMaterial(order, internal)"
         @select="emit('open', order)"
       >
         <template #trailing>

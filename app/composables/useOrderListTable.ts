@@ -10,17 +10,26 @@ import type { SortingState, VisibilityState } from '@tanstack/table-core'
 import type { SalesOrderListItem } from '~/types/orders'
 import { orderHasPaymentStatus, orderPaymentStatusColor, orderPaymentStatusLabel } from '~/utils/orderPayment'
 
+const MATERIAL_PREVIEW_ITEMS = 3
+
 export function useOrderListTable(options: { returnTo: MaybeRefOrGetter<string>, igualacion?: boolean, billing?: MaybeRefOrGetter<boolean>, internal?: MaybeRefOrGetter<boolean>, pendingPayment?: MaybeRefOrGetter<boolean>, delivered?: MaybeRefOrGetter<boolean>, columnVisibilityKey?: MaybeRefOrGetter<string>, tab?: MaybeRefOrGetter<string> }) {
   const currency = createCurrencyFormatter('MXN')
   const sorting = ref<SortingState>([])
   useTableQuery([tableQueryField('sort', sorting, tableQuerySorting)])
-  const defaultColumnVisibility: VisibilityState = {
+  const baseColumnVisibility: VisibilityState = {
     promisedDate: false,
     rfc: false,
     itemCount: false,
     pendingPaymentTotal: false,
     createdAt: false,
     updatedAt: false
+  }
+  // Internos: el cliente es casi siempre Carrocería y no se factura; importa el trabajo del taller.
+  const internalColumnVisibility: VisibilityState = {
+    ...baseColumnVisibility,
+    customer: false,
+    paymentStatus: false,
+    total: false
   }
   const savedColumnVisibility = options.columnVisibilityKey
     ? useLocalStorage<Record<string, VisibilityState>>(options.columnVisibilityKey, {}, {
@@ -30,7 +39,7 @@ export function useOrderListTable(options: { returnTo: MaybeRefOrGetter<string>,
     : ref<Record<string, VisibilityState>>({})
   const columnVisibility = computed<VisibilityState>({
     get: () => ({
-      ...defaultColumnVisibility,
+      ...(toValue(options.internal) ? internalColumnVisibility : baseColumnVisibility),
       ...savedColumnVisibility.value[toValue(options.tab) ?? 'all']
     }),
     set: (value) => {
@@ -73,6 +82,51 @@ export function useOrderListTable(options: { returnTo: MaybeRefOrGetter<string>,
       )
     }
   }
+
+  const muted = (text: string) => h('span', { class: 'text-muted' }, text)
+
+  const workshopColumns: TableColumn<SalesOrderListItem>[] = [{
+    id: 'cvrServiceOrder',
+    accessorFn: row => row.cvrServiceOrder?.folio ?? '',
+    header: sortableHeader('Orden de trabajo'),
+    cell: ({ row }) => {
+      const serviceOrder = row.original.cvrServiceOrder
+      if (serviceOrder) return h('span', { class: 'font-medium' }, serviceOrder.folio)
+      // Otros clientes internos no tienen OT: se identifica el pedido por su cliente.
+      return muted(row.original.customer.name)
+    }
+  }, {
+    id: 'cvrVehicle',
+    accessorFn: row => [row.cvrServiceOrder?.vehicle, row.cvrServiceOrder?.plate].filter(Boolean).join(' '),
+    header: sortableHeader('Vehículo'),
+    cell: ({ row }) => {
+      const serviceOrder = row.original.cvrServiceOrder
+      if (!serviceOrder?.vehicle && !serviceOrder?.plate) return muted('—')
+      return h('div', { class: 'flex flex-col' }, [
+        h('span', serviceOrder.vehicle || '—'),
+        serviceOrder.plate ? h('span', { class: 'text-sm text-muted' }, serviceOrder.plate) : null
+      ])
+    }
+  }, {
+    id: 'cvrCustomer',
+    accessorFn: row => row.cvrServiceOrder?.customerName ?? '',
+    header: sortableHeader('Cliente del taller'),
+    cell: ({ row }) => row.original.cvrServiceOrder?.customerName || muted('—')
+  }, {
+    id: 'material',
+    accessorFn: row => (row.partidas ?? []).map(item => item.name).join(' '),
+    header: 'Material',
+    cell: ({ row }) => {
+      const items = row.original.partidas ?? []
+      if (!items.length) return muted('—')
+      const shown = items.slice(0, MATERIAL_PREVIEW_ITEMS)
+      const summary = items.map(item => `${item.quantity} × ${item.name}`).join('\n')
+      return h('div', { class: 'flex max-w-xs flex-col gap-0.5', title: summary }, [
+        ...shown.map(item => h('span', { class: 'truncate text-sm' }, `${item.quantity} × ${item.name}`)),
+        items.length > shown.length ? muted(`y ${items.length - shown.length} más`) : null
+      ])
+    }
+  }]
 
   const paymentStatusColumn: TableColumn<SalesOrderListItem> = {
     id: 'paymentStatus',
@@ -207,7 +261,7 @@ export function useOrderListTable(options: { returnTo: MaybeRefOrGetter<string>,
     accessorFn: row => row.customer.name,
     header: sortableHeader('Cliente'),
     cell: ({ row }) => row.original.customer.name
-  }, ...(toValue(options.internal) ? [tagsColumn] : []), {
+  }, ...(toValue(options.internal) ? [...workshopColumns, tagsColumn] : []), {
     id: 'rfc',
     accessorFn: row => row.customer.rfc || '',
     header: sortableHeader('RFC'),

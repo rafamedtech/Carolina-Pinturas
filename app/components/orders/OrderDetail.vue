@@ -95,6 +95,10 @@ const mayEditOrder = computed(() =>
   Boolean(user.value && canCreateOrders(user.value.role) && !isQuote.value)
 )
 const orderIsDelivered = computed(() => order.value?.status.key === 'entregado')
+// Pedido interno de Carrocería: se surte a una OT de CVR, no se factura y se entrega en mostrador.
+// El pago se conserva para registrarlo cuando el cliente del taller liquide la OT.
+const isBodyShopOrder = computed(() => order.value?.cvrWorkshop === 'carroceria')
+const showWorkshopJob = computed(() => Boolean(order.value && (order.value.cvrWorkshop || order.value.cvrServiceOrder)))
 const mayLinkCvrServiceOrder = computed(() => Boolean(
   user.value
   && canWrite.value
@@ -165,8 +169,10 @@ const paymentButtonColor = computed(() => {
   return orderPaymentStatusColor(order.value.paymentStatus, order.value.orderDate)
 })
 const mayAssignHistoricalInvoice = computed(() =>
-  Boolean(user.value?.role === 'admin' && !isQuote.value)
+  Boolean(user.value?.role === 'admin' && !isQuote.value && !isBodyShopOrder.value)
 )
+// Admin conserva el menú (impresora) aunque el pedido de Carrocería no permita asignar factura.
+const mayUseAdminMenu = computed(() => Boolean(user.value?.role === 'admin' && !isQuote.value))
 const mayEditQuote = computed(() =>
   Boolean(user.value && canCreateOrders(user.value.role))
 )
@@ -174,12 +180,14 @@ const invoiceActionBusy = computed(() =>
   markingInvoiceRequired.value || checkingSiigoInvoice.value
 )
 const adminOptions = computed<DropdownMenuItem[][]>(() => [[
-  {
-    label: 'Asignar factura',
-    icon: 'i-lucide-link',
-    disabled: invoiceActionBusy.value,
-    onSelect: () => { historicalInvoiceOpen.value = true }
-  },
+  ...(mayAssignHistoricalInvoice.value
+    ? [{
+        label: 'Asignar factura',
+        icon: 'i-lucide-link',
+        disabled: invoiceActionBusy.value,
+        onSelect: () => { historicalInvoiceOpen.value = true }
+      }]
+    : []),
   {
     label: 'Impresora de tickets…',
     icon: 'i-lucide-printer',
@@ -480,7 +488,7 @@ async function convertToPedido() {
           </div>
           <div class="[grid-area:acciones] flex flex-wrap items-center gap-4 lg:justify-end">
             <UButton
-              v-if="!isQuote && mayManagePayment && order.requiresInvoice"
+              v-if="!isQuote && (!isBodyShopOrder || order.invoiceCreated) && mayManagePayment && order.requiresInvoice"
               :label="order.invoiceCreated ? 'Facturado' : 'Facturar'"
               :icon="order.invoiceCreated ? 'i-lucide-check' : 'i-lucide-file-plus-2'"
               :color="order.invoiceCreated ? 'success' : 'neutral'"
@@ -506,7 +514,7 @@ async function convertToPedido() {
                 variant="outline"
               />
             </UDropdownMenu>
-            <UDropdownMenu v-if="mayAssignHistoricalInvoice" :items="adminOptions">
+            <UDropdownMenu v-if="mayUseAdminMenu" :items="adminOptions">
               <UButton
                 label="Admin"
                 icon="i-lucide-shield-user"
@@ -550,7 +558,7 @@ async function convertToPedido() {
               </template>
             </UModal>
             <OrdersSiigoOrderSiigoInvoiceCard
-              v-if="!isQuote && mayManagePayment"
+              v-if="!isQuote && (!isBodyShopOrder || order.invoiceCreated) && mayManagePayment"
               :key="order.siigoReference || order.id"
               v-model:open="siigoInvoiceOpen"
               v-model:checking="checkingSiigoInvoice"
@@ -559,7 +567,7 @@ async function convertToPedido() {
               @checked="() => refresh()"
             />
             <OrdersSiigoOrderHistoricalInvoiceModal
-              v-if="user?.role === 'admin' && !isQuote"
+              v-if="mayAssignHistoricalInvoice"
               v-model:open="historicalInvoiceOpen"
               :order-id="order.id"
               :invoice-id="order.siigoReference"
@@ -598,101 +606,9 @@ async function convertToPedido() {
         <div
           class="grid gap-4 [grid-template-areas:'cliente'_'items'_'totales'_'seguimiento'] lg:grid-cols-2 lg:[grid-template-areas:'cliente_seguimiento'_'items_items'_'totales_totales']"
         >
-          <UCard class="[grid-area:cliente]">
-            <template #header>
-              <div class="flex items-center justify-between gap-2">
-                <h2 class="font-semibold text-primary">
-                  {{ isQuote ? 'Cliente' : 'Cliente y entrega' }}
-                </h2>
-              </div>
-            </template>
-            <dl class="grid gap-4 sm:grid-cols-2">
-              <div>
-                <dt class="text-sm text-muted">
-                  Cliente
-                </dt>
-                <dd class="mt-1 font-medium">
-                  {{ order.customer.name }}
-                </dd>
-              </div>
-              <div v-if="!isCounterSale">
-                <dt class="text-sm text-muted">
-                  RFC
-                </dt>
-                <dd class="mt-1 font-medium">
-                  {{ order.customer.rfc || '—' }}
-                </dd>
-              </div>
-              <div v-if="!isCounterSale">
-                <dt class="text-sm text-muted">
-                  Teléfono
-                </dt>
-                <dd class="mt-1 font-medium">
-                  {{ order.customer.phone || '—' }}
-                </dd>
-              </div>
-              <div v-if="!isCounterSale">
-                <dt class="text-sm text-muted">
-                  Domicilio
-                </dt>
-                <dd class="mt-1 font-medium">
-                  {{ order.customer.address || '—' }}
-                </dd>
-              </div>
-              <div v-if="!isQuote && !isCounterSale">
-                <dt class="text-sm text-muted">
-                  Fecha de entrega
-                </dt>
-                <dd class="mt-1 text-sm font-medium">
-                  {{ formatDate(order.promisedDate) }}
-                </dd>
-              </div>
-              <div v-if="!isQuote">
-                <dt class="text-sm text-muted">
-                  Fecha de pago
-                </dt>
-                <dd class="mt-1 text-sm font-medium">
-                  {{ formatDate(order.paymentDate) }}
-                </dd>
-              </div>
-              <div v-if="!isQuote">
-                <dt class="text-sm text-muted">
-                  Vendedor
-                </dt>
-                <dd class="mt-1 font-medium">
-                  {{ order.vendedor.name }}
-                </dd>
-              </div>
-              <div v-if="!isQuote && !isCounterSale">
-                <dt class="text-sm text-muted">
-                  Repartidor
-                </dt>
-                <dd class="mt-1">
-                  <USelect
-                    v-if="mayChangeRepartidor"
-                    v-model="selectedRepartidor"
-                    :items="repartidorOptions"
-                    value-key="value"
-                    :disabled="savingRepartidor"
-                    placeholder="Selecciona un repartidor"
-                    class="w-full max-w-xs"
-                  />
-                  <span v-else class="font-medium">
-                    {{ order.repartidor?.name || 'Sin asignar' }}
-                  </span>
-                </dd>
-              </div>
-            </dl>
-            <div v-if="order.observations" class="mt-4 border-t border-default pt-4">
-              <p class="text-sm text-muted">
-                Observaciones
-              </p>
-              <p class="mt-1 whitespace-pre-wrap break-words">
-                {{ order.observations }}
-              </p>
-            </div>
-            <OrdersOrderCvrServiceOrderField
-              v-if="order.cvrWorkshop || order.cvrServiceOrder"
+          <div class="[grid-area:cliente] grid content-start gap-4">
+            <OrdersOrderWorkshopJobCard
+              v-if="showWorkshopJob"
               :order-id="order.id"
               :version="order.version"
               :cvr-workshop="order.cvrWorkshop"
@@ -701,24 +617,118 @@ async function convertToPedido() {
               :can-unlink="canUnlinkCvrServiceOrder(user?.role, order.status.key)"
               @saved="() => refresh()"
             />
-            <div v-if="order.tags.length" class="mt-4 border-t border-default pt-4">
-              <p class="text-sm text-muted">
-                Etiquetas
-              </p>
-              <div class="mt-2 flex flex-wrap gap-2">
-                <UBadge
-                  v-for="tag in order.tags"
-                  :key="tag"
-                  color="neutral"
-                  variant="subtle"
-                  size="md"
-                  :label="tag"
-                />
+            <UCard>
+              <template #header>
+                <div class="flex items-center justify-between gap-2">
+                  <h2 class="font-semibold text-primary">
+                    {{ isBodyShopOrder ? 'Pedido interno' : isQuote ? 'Cliente' : 'Cliente y entrega' }}
+                  </h2>
+                </div>
+              </template>
+              <dl class="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <dt class="text-sm text-muted">
+                    Cliente
+                  </dt>
+                  <dd class="mt-1 font-medium">
+                    {{ order.customer.name }}
+                  </dd>
+                </div>
+                <div v-if="!isCounterSale && !isBodyShopOrder">
+                  <dt class="text-sm text-muted">
+                    RFC
+                  </dt>
+                  <dd class="mt-1 font-medium">
+                    {{ order.customer.rfc || '—' }}
+                  </dd>
+                </div>
+                <div v-if="!isCounterSale && !isBodyShopOrder">
+                  <dt class="text-sm text-muted">
+                    Teléfono
+                  </dt>
+                  <dd class="mt-1 font-medium">
+                    {{ order.customer.phone || '—' }}
+                  </dd>
+                </div>
+                <div v-if="!isCounterSale && !isBodyShopOrder">
+                  <dt class="text-sm text-muted">
+                    Domicilio
+                  </dt>
+                  <dd class="mt-1 font-medium">
+                    {{ order.customer.address || '—' }}
+                  </dd>
+                </div>
+                <div v-if="!isQuote && !isCounterSale && !isBodyShopOrder">
+                  <dt class="text-sm text-muted">
+                    Fecha de entrega
+                  </dt>
+                  <dd class="mt-1 text-sm font-medium">
+                    {{ formatDate(order.promisedDate) }}
+                  </dd>
+                </div>
+                <div v-if="!isQuote">
+                  <dt class="text-sm text-muted">
+                    Fecha de pago
+                  </dt>
+                  <dd class="mt-1 text-sm font-medium">
+                    {{ formatDate(order.paymentDate) }}
+                  </dd>
+                </div>
+                <div v-if="!isQuote">
+                  <dt class="text-sm text-muted">
+                    Vendedor
+                  </dt>
+                  <dd class="mt-1 font-medium">
+                    {{ order.vendedor.name }}
+                  </dd>
+                </div>
+                <div v-if="!isQuote && !isCounterSale && !isBodyShopOrder">
+                  <dt class="text-sm text-muted">
+                    Repartidor
+                  </dt>
+                  <dd class="mt-1">
+                    <USelect
+                      v-if="mayChangeRepartidor"
+                      v-model="selectedRepartidor"
+                      :items="repartidorOptions"
+                      value-key="value"
+                      :disabled="savingRepartidor"
+                      placeholder="Selecciona un repartidor"
+                      class="w-full max-w-xs"
+                    />
+                    <span v-else class="font-medium">
+                      {{ order.repartidor?.name || 'Sin asignar' }}
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+              <div v-if="order.observations" class="mt-4 border-t border-default pt-4">
+                <p class="text-sm text-muted">
+                  Observaciones
+                </p>
+                <p class="mt-1 whitespace-pre-wrap break-words">
+                  {{ order.observations }}
+                </p>
               </div>
-            </div>
-          </UCard>
+              <div v-if="order.tags.length" class="mt-4 border-t border-default pt-4">
+                <p class="text-sm text-muted">
+                  Etiquetas
+                </p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                  <UBadge
+                    v-for="tag in order.tags"
+                    :key="tag"
+                    color="neutral"
+                    variant="subtle"
+                    size="md"
+                    :label="tag"
+                  />
+                </div>
+              </div>
+            </UCard>
+          </div>
 
-          <div class="[grid-area:seguimiento] grid gap-4">
+          <div class="[grid-area:seguimiento] grid content-start gap-4">
             <OrdersOrderStatusPanel
               v-model:status-key="selectedStatus"
               v-model:note="statusNote"

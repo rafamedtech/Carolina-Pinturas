@@ -41,6 +41,7 @@ import { assertCanOrderForCustomer, INTERNAL_CUSTOMER_FLAGS_SELECT, isBodyShopCu
 import {
   canEditOrderRemision,
   canManageOrderLogistics,
+  canViewInternalOrders,
   editableOrderStatusKeys
 } from '~/utils/roleAccess'
 import { resolveCreatedOrderStatusKey } from '~/utils/orderCreation'
@@ -381,7 +382,22 @@ function assertStatusPermission(user: AppUser, statusKey: string) {
   }
 }
 
-function listItem(order: SalesOrder & {
+/**
+ * Vehículo, placas y cliente del taller son datos personales de CVR: solo los ven los roles con acceso a
+ * pedidos internos (`canViewInternalOrders`). Los demás reciben solo el folio de la OT.
+ */
+function cvrServiceOrderSummary(order: SalesOrder, role: AppUser['role']) {
+  if (!order.cvrServiceOrderId || !order.cvrServiceOrderFolio) return null
+  const showJob = canViewInternalOrders(role)
+  return {
+    folio: order.cvrServiceOrderFolio,
+    vehicle: showJob ? order.cvrVehicle : null,
+    plate: showJob ? order.cvrVehiclePlate : null,
+    customerName: showJob ? order.cvrCustomerName : null
+  }
+}
+
+function listItem(role: AppUser['role'], order: SalesOrder & {
   payments?: { amount: Prisma.Decimal }[]
   siigoInvoice?: { status: string, siigoInvoiceName?: string | null, siigoInvoiceId?: string | null } | null
   status: { key: string, label: string, color: string, sortOrder: number, isTerminal: boolean }
@@ -418,6 +434,7 @@ function listItem(order: SalesOrder & {
     paymentStatus: order.paymentStatus,
     paymentMethod: order.paymentMethod,
     tags: order.tags,
+    cvrServiceOrder: cvrServiceOrderSummary(order, role),
     invoiceCreated: order.siigoInvoice?.status === 'created',
     siigoInvoiceName: order.siigoInvoice?.status === 'created' ? order.siigoInvoice.siigoInvoiceName ?? null : null,
     siigoInvoiceId: order.siigoInvoice?.status === 'created' ? order.siigoInvoice.siigoInvoiceId ?? null : null,
@@ -462,7 +479,7 @@ function detail(
   creditAudits: OrderTimelineSources['creditAudits'] = []
 ): SalesOrderDetail {
   // Los pagos del detalle incluyen anulados (para el historial); el saldo no se calcula aquí.
-  const base = listItem({ ...order, payments: undefined, _count: { items: order.items.length } })
+  const base = listItem(role, { ...order, payments: undefined, _count: { items: order.items.length } })
 
   return {
     ...base,
@@ -470,10 +487,10 @@ function detail(
     observations: order.observations,
     remision: order.remision,
     cvrWorkshop: order.customer.cvrWorkshopSlug === 'carroceria' ? 'carroceria' : null,
-    cvrServiceOrder: order.cvrServiceOrderId && order.cvrServiceOrderFolio && order.cvrLinkedAt && order.cvrLinkedByEmail
+    cvrServiceOrder: base.cvrServiceOrder && order.cvrServiceOrderId && order.cvrLinkedAt && order.cvrLinkedByEmail
       ? {
+          ...base.cvrServiceOrder,
           id: order.cvrServiceOrderId,
-          folio: order.cvrServiceOrderFolio,
           linkedAt: order.cvrLinkedAt.toISOString(),
           linkedByEmail: order.cvrLinkedByEmail
         }
@@ -647,7 +664,7 @@ export async function createOrder(
   const createdOrderId = await inventoryRequest({ requestId: input.requestId ?? input.initialPayment?.requestId ?? randomUUID(), command: input }, user, async (tx) => {
     const customerSettings = await tx.siigoCustomer.findUniqueOrThrow({
       where: { id: customer.id },
-      select: { requiresInvoice: true }
+      select: { requiresInvoice: true, cvrWorkshopSlug: true }
     })
     const settings = await inventorySettings(tx)
     const warehouseId = await orderWarehouseForSave(tx, user.role, input.warehouseId)
@@ -667,7 +684,8 @@ export async function createOrder(
           : null,
         observations: input.observations || null,
         remision: input.remision || null,
-        requiresInvoice: customerSettings.requiresInvoice || input.requiresInvoice,
+        // Los pedidos internos de Carrocería no se facturan.
+        requiresInvoice: customerSettings.cvrWorkshopSlug !== 'carroceria' && (customerSettings.requiresInvoice || input.requiresInvoice),
         tags: input.tags,
         paymentStatus: input.initialPayment ? 'pago_recibido' : 'pendiente_pago',
         paymentMethod: input.initialPayment?.paymentMethod ?? null,
@@ -838,7 +856,7 @@ export async function updateOrder(
     const before = await tx.salesOrder.findUniqueOrThrow({ where: { id }, select: ORDER_SNAPSHOT_SELECT })
     const customerSettings = await tx.siigoCustomer.findUniqueOrThrow({
       where: { id: customer.id },
-      select: { requiresInvoice: true }
+      select: { requiresInvoice: true, cvrWorkshopSlug: true }
     })
     await inventorySettings(tx)
     // `existing` se leyó antes de la transacción; el control de versión de abajo rechaza un cambio concurrente.
@@ -863,7 +881,8 @@ export async function updateOrder(
           ? new Date(`${input.promisedDate}T00:00:00.000Z`)
           : null,
         observations: input.observations || null,
-        requiresInvoice: customerSettings.requiresInvoice || input.requiresInvoice,
+        // Los pedidos internos de Carrocería no se facturan.
+        requiresInvoice: customerSettings.cvrWorkshopSlug !== 'carroceria' && (customerSettings.requiresInvoice || input.requiresInvoice),
         tags: input.tags,
         paymentStatus: input.paymentStatus,
         paymentMethod: input.paymentMethod || null,
@@ -1112,7 +1131,15 @@ export async function listOrders(options: {
           vendedorEmail: { contains: options.search, mode: 'insensitive' }
         }, {
           repartidorNombreSnapshot: { contains: options.search, mode: 'insensitive' }
-        }, ...(folio && Number.isSafeInteger(folio) ? [{ folio }] : [])]
+        }, ...(canViewInternalOrders(user.role)
+          ? [{
+              cvrServiceOrderFolio: { contains: options.search, mode: 'insensitive' as const }
+            }, {
+              cvrVehiclePlate: { contains: options.search, mode: 'insensitive' as const }
+            }, {
+              cvrCustomerName: { contains: options.search, mode: 'insensitive' as const }
+            }]
+          : []), ...(folio && Number.isSafeInteger(folio) ? [{ folio }] : [])]
       }
     : {}
   const where: Prisma.SalesOrderWhereInput = {
@@ -1148,7 +1175,7 @@ export async function listOrders(options: {
           : {}),
         ...(options.view === 'pendiente_pago' ? { payments: { where: ACTIVE_ORDER_PAYMENT, select: { amount: true } } } : {}),
         _count: { select: { items: true } },
-        ...(isIgualacionesView
+        ...(isIgualacionesView || options.internalCustomers
           ? {
               items: {
                 select: { productCodeSnapshot: true, productNameSnapshot: true, quantity: true, observations: true },
@@ -1169,7 +1196,7 @@ export async function listOrders(options: {
   ] as const)
 
   return {
-    results: orders.map(listItem),
+    results: orders.map(order => listItem(user.role, order)),
     filteredTotal: number(totalAmount._sum.total ?? 0),
     pagination: {
       page: options.page,
@@ -1440,7 +1467,7 @@ export async function requireOrderInvoice(
       id,
       AND: [orderVisibilityFilter(user)]
     },
-    select: { version: true, requiresInvoice: true, statusKey: true }
+    select: { version: true, requiresInvoice: true, statusKey: true, customer: { select: { cvrWorkshopSlug: true } } }
   })
 
   if (!order) {
@@ -1450,6 +1477,12 @@ export async function requireOrderInvoice(
     throw createError({
       statusCode: 422,
       statusMessage: 'Convierte la cotización en pedido antes de solicitar la factura.'
+    })
+  }
+  if (order.customer.cvrWorkshopSlug === 'carroceria') {
+    throw createError({
+      statusCode: 422,
+      statusMessage: 'Los pedidos internos de Carrocería no se facturan.'
     })
   }
   if (order.version !== input.version) {

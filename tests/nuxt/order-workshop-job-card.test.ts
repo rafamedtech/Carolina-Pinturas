@@ -3,28 +3,31 @@ import { describe, expect, it } from 'vitest'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineEventHandler, readBody } from 'h3'
 import { USelectMenu } from '#components'
-import OrderCvrServiceOrderField from '~/components/orders/OrderCvrServiceOrderField.vue'
+import OrderWorkshopJobCard from '~/components/orders/OrderWorkshopJobCard.vue'
 
-// CVR-21 · Selector de orden de CVR en pedidos internos de Carrocería.
+// Trabajo del taller (OT de CVR) en pedidos internos de Carrocería.
 
 const linked = {
   id: '3f2b6c1e-8a4d-4f7e-9b2a-1c5d7e9f0a12',
   folio: 'CAR-0007',
+  vehicle: 'Nissan Versa 2020',
+  plate: 'ABC123',
+  customerName: 'Cliente Demo',
   linkedAt: '2026-12-09T20:00:00.000Z',
   linkedByEmail: 'mostrador@example.test'
 }
 
-describe('OrderCvrServiceOrderField', () => {
+describe('OrderWorkshopJobCard', () => {
   it('muestra el selector en pedidos del cliente de Carrocería', async () => {
-    const wrapper = await mountSuspended(OrderCvrServiceOrderField, {
+    const wrapper = await mountSuspended(OrderWorkshopJobCard, {
       props: { orderId: 'pedido', version: 1, cvrWorkshop: 'carroceria', cvrServiceOrder: null, canEdit: true }
     })
     expect(wrapper.findComponent(USelectMenu).exists()).toBe(true)
-    expect(wrapper.text()).toContain('Sin orden vinculada')
+    expect(wrapper.text()).toContain('Sin orden de trabajo vinculada')
   })
 
   it('tras cambiar el cliente conserva el folio vinculado sin selector', async () => {
-    const wrapper = await mountSuspended(OrderCvrServiceOrderField, {
+    const wrapper = await mountSuspended(OrderWorkshopJobCard, {
       props: { orderId: 'pedido', version: 2, cvrWorkshop: null, cvrServiceOrder: linked, canEdit: true }
     })
     expect(wrapper.text()).toContain('CAR-0007')
@@ -32,7 +35,7 @@ describe('OrderCvrServiceOrderField', () => {
   })
 
   it('sin permiso de escritura solo muestra el folio', async () => {
-    const wrapper = await mountSuspended(OrderCvrServiceOrderField, {
+    const wrapper = await mountSuspended(OrderWorkshopJobCard, {
       props: { orderId: 'pedido', version: 2, cvrWorkshop: 'carroceria', cvrServiceOrder: linked, canEdit: false }
     })
     expect(wrapper.text()).toContain('CAR-0007')
@@ -49,7 +52,7 @@ describe('OrderCvrServiceOrderField', () => {
         return { id: 'pedido' }
       })
     })
-    const wrapper = await mountSuspended(OrderCvrServiceOrderField, {
+    const wrapper = await mountSuspended(OrderWorkshopJobCard, {
       props: { orderId: 'pedido', version: 4, cvrWorkshop: 'carroceria', cvrServiceOrder: linked, canEdit: true }
     })
     const quitar = wrapper.find('button[aria-label="Quitar vínculo con CAR-0007"]')
@@ -58,5 +61,21 @@ describe('OrderCvrServiceOrderField', () => {
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(body).toEqual({ cvrServiceOrderId: null, version: 4 })
     expect(wrapper.emitted('saved')).toHaveLength(1)
+  })
+
+  it('muestra vehículo, placas y cliente del taller; sin copia muestra guiones', async () => {
+    const wrapper = await mountSuspended(OrderWorkshopJobCard, {
+      props: { orderId: 'pedido', version: 1, cvrWorkshop: 'carroceria', cvrServiceOrder: linked, canEdit: false }
+    })
+    expect(wrapper.text()).toContain('Trabajo del taller')
+    expect(wrapper.text()).toContain('Nissan Versa 2020')
+    expect(wrapper.text()).toContain('ABC123')
+    expect(wrapper.text()).toContain('Cliente Demo')
+
+    const legacy = await mountSuspended(OrderWorkshopJobCard, {
+      props: { orderId: 'pedido', version: 1, cvrWorkshop: 'carroceria', cvrServiceOrder: { ...linked, vehicle: null, plate: null, customerName: null }, canEdit: false }
+    })
+    expect(legacy.text()).toContain('CAR-0007')
+    expect(legacy.text()).not.toContain('Nissan')
   })
 })

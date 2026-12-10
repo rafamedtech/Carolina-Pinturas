@@ -1,6 +1,6 @@
 import { canCreateInternalOrders, canLinkCvrServiceOrder, canLinkCvrServiceOrderOnDelivered, canUnlinkCvrServiceOrder } from '~/utils/roleAccess'
 import type { AppUser } from '~/types/siigo'
-import { getCvrServiceOrder } from './cvr-integration'
+import { getCvrServiceOrder, type CvrServiceOrder } from './cvr-integration'
 import { getOrder, orderVisibilityWhere } from './orders'
 import {
   assertCanOrderForCustomer,
@@ -17,6 +17,22 @@ export interface OrderCvrLink {
   cvrServiceOrderFolio: string
   cvrLinkedAt: Date
   cvrLinkedByEmail: string
+  cvrVehicle: string | null
+  cvrVehiclePlate: string | null
+  cvrCustomerName: string | null
+}
+
+/** Copia del trabajo del taller que se guarda con el vínculo (lista «Internos» sin consultar CVR). */
+export function cvrServiceOrderSnapshot(serviceOrder: CvrServiceOrder) {
+  const vehicle = [serviceOrder.vehicle.make, serviceOrder.vehicle.model, serviceOrder.vehicle.year]
+    .map(part => String(part).trim())
+    .filter(Boolean)
+    .join(' ')
+  return {
+    cvrVehicle: vehicle.slice(0, 160) || null,
+    cvrVehiclePlate: serviceOrder.vehicle.licensePlate?.trim().slice(0, 32) || null,
+    cvrCustomerName: serviceOrder.customerName.trim().slice(0, 200) || null
+  }
 }
 
 /**
@@ -65,7 +81,8 @@ export async function resolveNewOrderCvrLink(
     cvrServiceOrderId: serviceOrder.id,
     cvrServiceOrderFolio: serviceOrder.orderNumber,
     cvrLinkedAt: new Date(),
-    cvrLinkedByEmail: user.email
+    cvrLinkedByEmail: user.email,
+    ...cvrServiceOrderSnapshot(serviceOrder)
   }
 }
 
@@ -112,7 +129,7 @@ export async function updateOrderCvrServiceOrder(
   }
   if (input.cvrServiceOrderId === order.cvrServiceOrderId) return getOrder(id, user)
 
-  let link: { cvrServiceOrderId: string | null, cvrServiceOrderFolio: string | null, cvrLinkedAt: Date | null, cvrLinkedByEmail: string | null }
+  let link: { [K in keyof OrderCvrLink]: OrderCvrLink[K] | null }
   if (input.cvrServiceOrderId === null) {
     // Un pedido de Carrocería necesita su orden de trabajo: fuera de cotización solo admin la
     // quita (para corregir); los demás la reemplazan por otra.
@@ -122,7 +139,15 @@ export async function updateOrderCvrServiceOrder(
         statusMessage: 'Un pedido de Carrocería necesita orden de trabajo. Cámbiala por otra; solo administración puede quitarla.'
       })
     }
-    link = { cvrServiceOrderId: null, cvrServiceOrderFolio: null, cvrLinkedAt: null, cvrLinkedByEmail: null }
+    link = {
+      cvrServiceOrderId: null,
+      cvrServiceOrderFolio: null,
+      cvrLinkedAt: null,
+      cvrLinkedByEmail: null,
+      cvrVehicle: null,
+      cvrVehiclePlate: null,
+      cvrCustomerName: null
+    }
   } else {
     // El servidor de CVR confirma que la orden existe y es de Carrocería.
     const serviceOrder = await getCvrServiceOrder(input.cvrServiceOrderId)
@@ -136,7 +161,8 @@ export async function updateOrderCvrServiceOrder(
       cvrServiceOrderId: serviceOrder.id,
       cvrServiceOrderFolio: serviceOrder.orderNumber,
       cvrLinkedAt: new Date(),
-      cvrLinkedByEmail: user.email
+      cvrLinkedByEmail: user.email,
+      ...cvrServiceOrderSnapshot(serviceOrder)
     }
   }
 

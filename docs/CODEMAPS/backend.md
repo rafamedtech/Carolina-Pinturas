@@ -24,7 +24,7 @@ GET  /api/catalog/prices → pública (lista de precios) → stored-products
 PUT  /api/internal-order-customers → admin → siigo-customer-repository.replaceInternalOrderCustomers (`bodyShopCustomerId` marca Carrocería CVR)
 
 ### Pedidos (ventas y cotizaciones) — `orders.ts` (1711 l)
-GET  /api/orders → user → listOrders (`view=internal_customers`: admin, mostrador, consulta)
+GET  /api/orders → user → listOrders (`view=internal_customers`: admin, mostrador, consulta; incluye partidas y `cvrServiceOrder` (folio, vehículo, placas, cliente del taller); búsqueda también por folio de OT, placas y cliente del taller)
 POST /api/orders → ENT → createOrder (revalida cliente en Siigo y productos en PostgreSQL; snapshots; order-cvr-link.resolveNewOrderCvrLink: clientes internos solo admin o mostrador (order-internal-customer); Carrocería exige `cvrServiceOrderId` salvo en cotización; OT válida en CVR)
 GET  /api/orders/[id] → user → getOrder · PUT → ENT → updateOrder (cambiar a cliente interno: admin o mostrador)
 PATCH /api/orders/[id]/status → user → updateOrderStatus (+ syncOrderInventory; convertir cotización o reabrir cancelado de cliente interno: admin o mostrador; Carrocería exige OT ligada)

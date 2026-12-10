@@ -207,4 +207,44 @@ describe('listado de pedidos', () => {
     expect(mocks.count).toHaveBeenCalledWith({ where })
     expect(mocks.aggregate).toHaveBeenCalledWith({ where, _sum: { total: true } })
   })
+
+  describe('trabajo del taller (OT de CVR)', () => {
+    const linkedOrder = {
+      id: 'order-2', folio: 2,
+      status: { key: 'entregado', label: 'Entregado', color: 'success', sortOrder: 1, isTerminal: true },
+      customerId: 'customer-2', customerNameSnapshot: 'Carrocería', customerRfcSnapshot: null,
+      orderDate: new Date('2026-12-10T00:00:00Z'), promisedDate: null,
+      total: 100, _count: { items: 1 }, paymentStatus: 'pendiente_pago', paymentMethod: null,
+      siigoInvoice: null,
+      cvrServiceOrderId: '3f2b6c1e-8a4d-4f7e-9b2a-1c5d7e9f0a12', cvrServiceOrderFolio: 'CAR-0007',
+      cvrVehicle: 'Nissan Versa 2020', cvrVehiclePlate: 'ABC123', cvrCustomerName: 'Cliente Demo',
+      createdAt: new Date(), updatedAt: new Date()
+    }
+    const vendedor: AppUser = { ...admin, id: 'vendedor-1', role: 'vendedor' }
+    const searchFields = (call: unknown) => JSON.stringify(call)
+
+    it('admin recibe vehículo, placas y cliente del taller', async () => {
+      mocks.findMany.mockResolvedValue([linkedOrder])
+      const result = await listOrders({ page: 1, pageSize: 25, internalCustomers: true }, admin)
+      expect(result.results[0]?.cvrServiceOrder).toEqual({
+        folio: 'CAR-0007', vehicle: 'Nissan Versa 2020', plate: 'ABC123', customerName: 'Cliente Demo'
+      })
+    })
+
+    it('un rol sin acceso a pedidos internos solo recibe el folio de la OT', async () => {
+      mocks.findMany.mockResolvedValue([linkedOrder])
+      const result = await listOrders({ page: 1, pageSize: 25 }, vendedor)
+      expect(result.results[0]?.cvrServiceOrder).toEqual({ folio: 'CAR-0007', vehicle: null, plate: null, customerName: null })
+    })
+
+    it('solo los roles con acceso a pedidos internos buscan por placas, OT o cliente del taller', async () => {
+      await listOrders({ page: 1, pageSize: 25, search: 'ABC123' }, admin)
+      expect(searchFields(mocks.findMany.mock.calls[0]![0])).toContain('cvrVehiclePlate')
+      await listOrders({ page: 1, pageSize: 25, search: 'ABC123' }, vendedor)
+      const vendedorWhere = searchFields(mocks.findMany.mock.calls[1]![0])
+      expect(vendedorWhere).not.toContain('cvrVehiclePlate')
+      expect(vendedorWhere).not.toContain('cvrCustomerName')
+      expect(vendedorWhere).not.toContain('cvrServiceOrderFolio')
+    })
+  })
 })

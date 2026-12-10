@@ -369,7 +369,7 @@ function selectCounterCustomer() {
       </UFormField>
 
       <UFormField
-        v-if="!props.quoteMode && !props.counterSale && !props.lockOrderFields"
+        v-if="!props.quoteMode && !props.counterSale && !props.counterPickup && !props.lockOrderFields"
         name="requiresInvoice"
         label="Facturación"
       >

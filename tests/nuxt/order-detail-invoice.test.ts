@@ -244,6 +244,42 @@ describe('OrderDetail · facturación', () => {
     })
   })
 
+  it('un pedido de Carrocería muestra el trabajo del taller, conserva Pagos y no ofrece facturar', async () => {
+    currentOrder = {
+      ...baseOrder,
+      customer: { ...baseOrder.customer, name: 'Carrocería CVR', rfc: 'CVR900101AB1', phone: '6640000000' },
+      requiresInvoice: true,
+      cvrWorkshop: 'carroceria',
+      cvrServiceOrder: {
+        id: '3f2b6c1e-8a4d-4f7e-9b2a-1c5d7e9f0a12',
+        folio: 'CAR-0007',
+        vehicle: 'Nissan Versa 2020',
+        plate: 'ABC123',
+        customerName: 'Cliente Demo',
+        linkedAt: '2026-12-09T20:00:00.000Z',
+        linkedByEmail: 'mostrador@example.test'
+      }
+    }
+    wrapper = await mountSuspended(OrderDetail, {
+      props: { orderId: 'order-invoice' },
+      global: { stubs: { UTooltip: { template: '<div><slot /></div>' } } }
+    })
+
+    await vi.waitFor(() => expect(wrapper?.text()).toContain('Trabajo del taller'))
+    const text = wrapper.text()
+    expect(text).toContain('Nissan Versa 2020')
+    expect(text).toContain('Cliente Demo')
+    expect(text).toContain('Pedido interno')
+    expect(text).not.toContain('CVR900101AB1')
+    expect(text).not.toContain('6640000000')
+    expect(findInvoiceButton()).toBeUndefined()
+    expect(wrapper.findAll('button').some(button => button.text().trim() === 'Pago pendiente')).toBe(true)
+    expect(contextChecks).toBe(0)
+
+    const adminItems = dropdownMenus().map(menuItems).find(items => items.some(item => item.label === 'Impresora de tickets…'))
+    expect(adminItems?.map(item => item.label)).not.toContain('Asignar factura')
+  })
+
   it('muestra Facturado en verde con check cuando la factura ya existe', async () => {
     currentOrder = { ...baseOrder, requiresInvoice: true, invoiceCreated: true }
     wrapper = await mountSuspended(OrderDetail, {

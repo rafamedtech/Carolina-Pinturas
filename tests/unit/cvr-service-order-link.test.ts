@@ -33,7 +33,7 @@ vi.mock('../../server/utils/orders', () => ({
 }))
 
 const { getCvrServiceOrder, searchCvrServiceOrders } = await import('../../server/utils/cvr-integration')
-const { resolveNewOrderCvrLink, updateOrderCvrServiceOrder } = await import('../../server/utils/order-cvr-link')
+const { cvrServiceOrderSnapshot, resolveNewOrderCvrLink, updateOrderCvrServiceOrder } = await import('../../server/utils/order-cvr-link')
 
 const serviceOrderId = '3f2b6c1e-8a4d-4f7e-9b2a-1c5d7e9f0a12'
 const otherServiceOrderId = '7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f'
@@ -114,16 +114,24 @@ describe('cliente de CVR', () => {
 describe('vínculo del pedido', () => {
   const bodyShopOrder = { version: 3, statusKey: 'confirmado', cvrServiceOrderId: null, customer: { cvrWorkshopSlug: 'carroceria' } }
 
-  it('guarda id, folio, fecha y usuario solo en las columnas del vínculo', async () => {
+  it('guarda id, folio, fecha, usuario y la copia del trabajo solo en las columnas del vínculo', async () => {
     mocks.findFirst.mockResolvedValue(bodyShopOrder)
     mocks.fetch.mockResolvedValue(serviceOrder)
     await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: serviceOrderId, version: 3 }, mostrador)
     const call = mocks.updateMany.mock.calls[0]![0]
     expect(call.where).toEqual({ id: 'pedido', version: 3 })
     expect(Object.keys(call.data).sort()).toEqual([
-      'cvrLinkedAt', 'cvrLinkedByEmail', 'cvrServiceOrderFolio', 'cvrServiceOrderId', 'updatedByEmail', 'version'
+      'cvrCustomerName', 'cvrLinkedAt', 'cvrLinkedByEmail', 'cvrServiceOrderFolio', 'cvrServiceOrderId',
+      'cvrVehicle', 'cvrVehiclePlate', 'updatedByEmail', 'version'
     ])
-    expect(call.data).toMatchObject({ cvrServiceOrderId: serviceOrderId, cvrServiceOrderFolio: 'CAR-0007', cvrLinkedByEmail: 'mostrador@example.test' })
+    expect(call.data).toMatchObject({
+      cvrServiceOrderId: serviceOrderId,
+      cvrServiceOrderFolio: 'CAR-0007',
+      cvrLinkedByEmail: 'mostrador@example.test',
+      cvrVehicle: 'Nissan Versa 2020',
+      cvrVehiclePlate: 'ABC123',
+      cvrCustomerName: 'Cliente Demo'
+    })
   })
 
   it('rechaza órdenes que CVR no reconoce como de Carrocería o canceladas', async () => {
@@ -156,7 +164,13 @@ describe('vínculo del pedido', () => {
     mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'borrador', cvrServiceOrderId: serviceOrderId })
     await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, mostrador)
     expect(mocks.fetch).not.toHaveBeenCalled()
-    expect(mocks.updateMany.mock.calls[0]![0].data).toMatchObject({ cvrServiceOrderId: null, cvrServiceOrderFolio: null })
+    expect(mocks.updateMany.mock.calls[0]![0].data).toMatchObject({
+      cvrServiceOrderId: null,
+      cvrServiceOrderFolio: null,
+      cvrVehicle: null,
+      cvrVehiclePlate: null,
+      cvrCustomerName: null
+    })
     await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 2 }, mostrador))
       .rejects.toMatchObject({ statusCode: 409 })
   })
@@ -210,7 +224,10 @@ describe('pedido interno de Carrocería nuevo', () => {
     expect(link).toMatchObject({
       cvrServiceOrderId: serviceOrderId,
       cvrServiceOrderFolio: 'CAR-0007',
-      cvrLinkedByEmail: 'mostrador@example.test'
+      cvrLinkedByEmail: 'mostrador@example.test',
+      cvrVehicle: 'Nissan Versa 2020',
+      cvrVehiclePlate: 'ABC123',
+      cvrCustomerName: 'Cliente Demo'
     })
     expect(link?.cvrLinkedAt).toBeInstanceOf(Date)
   })
@@ -283,5 +300,15 @@ describe('conservación del vínculo', () => {
     // (`select: { cvrServiceOrderId: true }`).
     expect(source).not.toMatch(/cvrServiceOrderId\s*:(?!\s*true\b)/)
     expect(source).not.toMatch(/cvrLinked(At|ByEmail)\s*:/)
+  })
+})
+
+describe('copia del trabajo del taller', () => {
+  it('sin placas ni cliente guarda null, y recorta al tamaño de las columnas', () => {
+    expect(cvrServiceOrderSnapshot({ ...serviceOrder, customerName: '  ', vehicle: { ...serviceOrder.vehicle, licensePlate: null } }))
+      .toEqual({ cvrVehicle: 'Nissan Versa 2020', cvrVehiclePlate: null, cvrCustomerName: null })
+    const long = cvrServiceOrderSnapshot({ ...serviceOrder, customerName: 'x'.repeat(300), vehicle: { ...serviceOrder.vehicle, model: 'm'.repeat(300) } })
+    expect(long.cvrVehicle).toHaveLength(160)
+    expect(long.cvrCustomerName).toHaveLength(200)
   })
 })
