@@ -9,6 +9,7 @@ import {
   isBodyShopCustomer
 } from './order-internal-customer'
 import type { UpdateOrderCvrServiceOrderInput } from './order-validation'
+import { recordOrderEvent } from './order-events'
 import { usePrisma } from './prisma'
 
 export interface OrderCvrLink {
@@ -86,7 +87,7 @@ export async function updateOrderCvrServiceOrder(
   const prisma = usePrisma()
   const order = await prisma.salesOrder.findFirst({
     where: { id, AND: [orderVisibilityWhere(user)] },
-    select: { version: true, statusKey: true, cvrServiceOrderId: true, customer: { select: { cvrWorkshopSlug: true } } }
+    select: { version: true, statusKey: true, cvrServiceOrderId: true, cvrServiceOrderFolio: true, customer: { select: { cvrWorkshopSlug: true } } }
   })
   if (!order) {
     throw createError({ statusCode: 404, statusMessage: 'No se encontró el pedido.' })
@@ -139,16 +140,25 @@ export async function updateOrderCvrServiceOrder(
     }
   }
 
-  const result = await prisma.salesOrder.updateMany({
-    where: { id, version: input.version },
-    data: { ...link, updatedByEmail: user.email, version: { increment: 1 } }
-  })
-  if (result.count !== 1) {
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'El pedido cambió mientras se actualizaba. Intenta de nuevo.'
+  await prisma.$transaction(async (tx) => {
+    const result = await tx.salesOrder.updateMany({
+      where: { id, version: input.version },
+      data: { ...link, updatedByEmail: user.email, version: { increment: 1 } }
     })
-  }
+    if (result.count !== 1) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'El pedido cambió mientras se actualizaba. Intenta de nuevo.'
+      })
+    }
+    await recordOrderEvent(tx, id, user, {
+      type: 'orden_cvr',
+      summary: link.cvrServiceOrderFolio
+        ? (order.cvrServiceOrderId ? 'Orden de trabajo de CVR cambiada' : 'Orden de trabajo de CVR vinculada')
+        : 'Orden de trabajo de CVR desvinculada',
+      changes: [{ label: 'Orden de trabajo', before: order.cvrServiceOrderFolio, after: link.cvrServiceOrderFolio }]
+    })
+  })
 
   return getOrder(id, user)
 }

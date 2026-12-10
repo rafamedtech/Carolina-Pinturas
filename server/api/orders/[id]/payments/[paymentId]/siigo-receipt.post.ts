@@ -6,6 +6,9 @@ import { requireRole } from '../../../../../utils/auth'
 import { getOrder } from '../../../../../utils/orders'
 import { ACTIVE_ORDER_PAYMENT, orderPaymentView } from '../../../../../utils/order-payments'
 import { usePrisma } from '../../../../../utils/prisma'
+import { eventMoney, recordOrderEvent } from '../../../../../utils/order-events'
+import type { OrderEventInput } from '../../../../../utils/order-events'
+import type { Prisma } from '../../../../../../generated/prisma/client'
 import { siigoRequest } from '../../../../../utils/siigo'
 import { siigoErrorDetails, siigoErrorMessages } from '../../../../../utils/siigo-errors'
 import type { SiigoCustomerApiResponse } from '../../../../../utils/siigo-customers'
@@ -77,6 +80,19 @@ export default eventHandler(async (event): Promise<OrderPayment> => {
     throw createError({ statusCode: 422, statusMessage: 'El cliente necesita RFC para registrar una recepción en Siigo.' })
   }
   if (payment.externalStatus === 'synced') return orderPaymentView(payment)
+
+  // El resultado de Siigo se guarda solo, como antes: un fallo al escribir el historial no debe
+  // revertirlo ni confundirse con un error de Siigo (la recepción ya existe allá).
+  const amountLabel = eventMoney(payment.amount.toString())
+  const finishPayment = async (data: Prisma.SalesOrderPaymentUpdateInput, historyEvent: Omit<OrderEventInput, 'type'>) => {
+    const updated = await usePrisma().salesOrderPayment.update({ where: { id: payment.id }, data })
+    try {
+      await recordOrderEvent(usePrisma(), orderId, user, { type: 'recibo_siigo', ...historyEvent })
+    } catch (error) {
+      console.error('No se pudo registrar la recepción de Siigo en el historial del pedido.', error)
+    }
+    return updated
+  }
   if (payment.externalStatus === 'pending' || payment.externalStatus === 'unknown') {
     throw createError({
       statusCode: 409,
@@ -184,10 +200,13 @@ export default eventHandler(async (event): Promise<OrderPayment> => {
       throw createError({ statusCode: 409, statusMessage: 'La recepción de Siigo tiene otra fecha. Revísala en Siigo Nube para conservar la fecha real del pago antes de timbrar.' })
     }
     if (isSiigoInvoiceStamped(existingReceipt.stampStatus)) {
-      return orderPaymentView(await usePrisma().salesOrderPayment.update({
-        where: { id: payment.id },
-        data: { externalStatus: 'synced', externalError: null, externalPayload: siigoJson(existingReceipt.raw) }
-      }))
+      return orderPaymentView(await finishPayment(
+        { externalStatus: 'synced', externalError: null, externalPayload: siigoJson(existingReceipt.raw) },
+        {
+          summary: `Recepción de pago confirmada en Siigo · ${existingReceipt.name ?? amountLabel}`,
+          changes: [{ label: 'Pago', before: null, after: amountLabel }]
+        }
+      ))
     }
     if (parsed.data.stamp && existingReceipt.paymentMethod !== 'PPD') {
       throw createError({ statusCode: 409, statusMessage: 'La recepción existente usa PUE. Revisa en Siigo su configuración antes de timbrar el complemento PPD.' })
@@ -290,28 +309,35 @@ export default eventHandler(async (event): Promise<OrderPayment> => {
         body: { mail_to: stampEmail }
       })
       assertSiigoReceiptStampResponse(stamped)
-      return orderPaymentView(await usePrisma().salesOrderPayment.update({
-        where: { id: payment.id },
-        data: {
+      return orderPaymentView(await finishPayment(
+        {
           externalStatus: 'synced',
           externalPayload: siigoJson({ request: payload, created: created.raw, stamp: stamped })
+        },
+        {
+          summary: `Recepción de pago timbrada en Siigo · ${created.name ?? amountLabel}`,
+          changes: [{ label: 'Pago', before: null, after: amountLabel }]
         }
-      }))
+      ))
     }
 
-    return orderPaymentView(await usePrisma().salesOrderPayment.update({
-      where: { id: payment.id },
-      data: {
+    return orderPaymentView(await finishPayment(
+      {
         externalStatus: 'synced',
         externalPayload: siigoJson({ request: payload, created: created.raw })
+      },
+      {
+        summary: `Recepción de pago registrada en Siigo · ${created.name ?? amountLabel}`,
+        changes: [{ label: 'Pago', before: null, after: amountLabel }]
       }
-    }))
+    ))
   } catch (error) {
-    return orderPaymentView(await usePrisma().salesOrderPayment.update({
-      where: { id: payment.id },
-      data: {
-        externalStatus: uncertainExternalResult(error) ? 'unknown' : 'failed',
-        externalError: publicErrorMessage(error, stage),
+    const externalError = publicErrorMessage(error, stage)
+    const uncertain = uncertainExternalResult(error)
+    return orderPaymentView(await finishPayment(
+      {
+        externalStatus: uncertain ? 'unknown' : 'failed',
+        externalError,
         externalPayload: siigoJson({
           request: payload,
           ...(createdPayload ? { created: createdPayload } : {}),
@@ -321,7 +347,14 @@ export default eventHandler(async (event): Promise<OrderPayment> => {
             errors: siigoErrorDetails((error as { data?: unknown }).data)
           }
         })
+      },
+      {
+        summary: uncertain
+          ? 'Recepción de pago en Siigo sin confirmar'
+          : 'Error al registrar la recepción de pago en Siigo',
+        note: externalError,
+        changes: [{ label: 'Pago', before: null, after: amountLabel }]
       }
-    }))
+    ))
   }
 })

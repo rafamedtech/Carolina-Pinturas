@@ -77,7 +77,8 @@ const baseOrder = {
   repartidor: null,
   createdBy: { name: 'Administrador', email: 'admin@example.com', role: 'admin' },
   items: [],
-  statusHistory: []
+  statusHistory: [],
+  timeline: []
 } satisfies SalesOrderDetail
 
 let currentOrder: SalesOrderDetail = baseOrder

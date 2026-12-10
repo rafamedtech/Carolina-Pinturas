@@ -3,6 +3,7 @@ import type { SalesOrderDetail } from '~/types/orders'
 import { requireRole } from '../../../../utils/auth'
 import { getOrder } from '../../../../utils/orders'
 import { usePrisma } from '../../../../utils/prisma'
+import { recordOrderEvent } from '../../../../utils/order-events'
 
 const schema = z.object({
   version: z.number().int().positive(),
@@ -44,6 +45,10 @@ export default eventHandler(async (event): Promise<SalesOrderDetail> => {
         registeredInSiigoAt: null,
         updatedByEmail: user.email
       }
+    })
+    await recordOrderEvent(tx, orderId, user, {
+      type: 'factura_siigo_retirada',
+      summary: invoice?.siigoInvoiceName ? `Factura de Siigo desasignada · ${invoice.siigoInvoiceName}` : 'Factura de Siigo desasignada'
     })
   })
 

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { OrderStatus, SalesOrderDetail, SalesOrderStatusHistoryItem } from '~/types/orders'
+import type { OrderStatus, SalesOrderDetail, SalesOrderTimelineItem } from '~/types/orders'
 
 const props = defineProps<{
   order: SalesOrderDetail
   statuses: OrderStatus[]
   saving: boolean
-  entries: readonly SalesOrderStatusHistoryItem[]
+  entries: readonly SalesOrderTimelineItem[]
   editable?: boolean
   disabled?: boolean
 }>()
@@ -76,14 +76,13 @@ const historyModalOpen = shallowRef(false)
       <div :class="{ 'border-t border-default pt-4': editable }">
         <div class="mb-3 flex items-center justify-between gap-2">
           <h3 class="text-sm font-medium text-muted">
-            Historial de cambios
+            Historial del pedido
           </h3>
           <UButton
             label="Ver todos"
             color="neutral"
             variant="ghost"
             size="sm"
-            class="hidden lg:flex"
             @click="historyModalOpen = true"
           />
         </div>
@@ -92,9 +91,14 @@ const historyModalOpen = shallowRef(false)
       </div>
     </div>
 
-    <UModal v-model:open="historyModalOpen" title="Historial de cambios">
+    <UModal
+      v-model:open="historyModalOpen"
+      title="Historial del pedido"
+      description="Estados, ediciones, partidas, pagos y documentos del pedido."
+      :ui="{ content: 'sm:max-w-2xl' }"
+    >
       <template #body>
-        <OrdersOrderHistoryList :entries="entries" />
+        <OrdersOrderHistoryList :entries="entries" filterable />
       </template>
     </UModal>
   </UCard>

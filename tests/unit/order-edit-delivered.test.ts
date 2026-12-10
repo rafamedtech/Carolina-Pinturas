@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => {
   const tx = {
     $queryRaw: vi.fn(),
     siigoCustomer: { findUniqueOrThrow: vi.fn() },
-    salesOrder: { updateMany: vi.fn() },
+    salesOrder: { updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
     salesOrderItem: { findMany: vi.fn() }
   }
   return {
@@ -44,6 +44,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.findFirst.mockResolvedValue({ statusKey: 'entregado', customerId: id, orderDate: new Date('2026-10-28'), paymentStatus: input.paymentStatus, items: [{ productId: id }] })
   mocks.tx.salesOrderItem.findMany.mockResolvedValue([])
+  mocks.tx.salesOrder.findUniqueOrThrow.mockResolvedValue({ warehouseId: null, items: [] })
   mocks.tx.siigoCustomer.findUniqueOrThrow.mockResolvedValue({ requiresInvoice: false })
   mocks.recipes.mockResolvedValue(new Map())
   mocks.inventory.mockResolvedValue(undefined)

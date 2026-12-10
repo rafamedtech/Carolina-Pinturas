@@ -3,6 +3,7 @@ import { requireRole } from '../../../../../../utils/auth'
 import { getOrder } from '../../../../../../utils/orders'
 import { ACTIVE_ORDER_PAYMENT, orderPaymentView } from '../../../../../../utils/order-payments'
 import { usePrisma } from '../../../../../../utils/prisma'
+import { eventMoney, recordOrderEvent } from '../../../../../../utils/order-events'
 import { siigoRequest } from '../../../../../../utils/siigo'
 import { siigoJson } from '../../../../../../utils/siigo-persistence'
 import {
@@ -71,37 +72,44 @@ export default eventHandler(async (event): Promise<OrderPayment> => {
   })
 
   try {
-    const updated = await usePrisma().salesOrderPayment.updateMany({
-      where: {
-        id: payment.id,
-        orderId,
-        ...ACTIVE_ORDER_PAYMENT,
-        siigoVoucherId: null,
-        OR: [
-          { provider: 'local', externalStatus: 'not_applicable' },
-          { provider: 'siigo', externalStatus: { in: ['failed', 'unknown'] } }
-        ]
-      },
-      data: {
-        provider: 'siigo',
-        externalStatus: 'synced',
-        externalError: null,
-        siigoVoucherId: receipt.id,
-        siigoVoucherName: receipt.name,
-        siigoInvoiceId: invoice.id,
-        siigoInvoiceName: invoice.name,
-        siigoDocumentTypeId: receipt.documentTypeId,
-        siigoPaymentTypeId: receipt.paymentTypeId,
-        siigoCostCenterId: receipt.costCenterId,
-        siigoCfdiCode: receipt.cfdiCode,
-        siigoPaymentMethod: receipt.paymentMethod,
-        siigoQuote: application.quote,
-        externalPayload: siigoJson(receipt.raw)
+    await usePrisma().$transaction(async (tx) => {
+      const updated = await tx.salesOrderPayment.updateMany({
+        where: {
+          id: payment.id,
+          orderId,
+          ...ACTIVE_ORDER_PAYMENT,
+          siigoVoucherId: null,
+          OR: [
+            { provider: 'local', externalStatus: 'not_applicable' },
+            { provider: 'siigo', externalStatus: { in: ['failed', 'unknown'] } }
+          ]
+        },
+        data: {
+          provider: 'siigo',
+          externalStatus: 'synced',
+          externalError: null,
+          siigoVoucherId: receipt.id,
+          siigoVoucherName: receipt.name,
+          siigoInvoiceId: invoice.id,
+          siigoInvoiceName: invoice.name,
+          siigoDocumentTypeId: receipt.documentTypeId,
+          siigoPaymentTypeId: receipt.paymentTypeId,
+          siigoCostCenterId: receipt.costCenterId,
+          siigoCfdiCode: receipt.cfdiCode,
+          siigoPaymentMethod: receipt.paymentMethod,
+          siigoQuote: application.quote,
+          externalPayload: siigoJson(receipt.raw)
+        }
+      })
+      if (updated.count !== 1) {
+        throw createError({ statusCode: 409, statusMessage: 'El pago cambió mientras se conciliaba. Actualiza e intenta de nuevo.' })
       }
+      await recordOrderEvent(tx, orderId, user, {
+        type: 'recibo_siigo_asignado',
+        summary: `Recepción de Siigo asignada al pago · ${receipt.name ?? receipt.id}`,
+        changes: [{ label: 'Pago', before: null, after: eventMoney(payment.amount.toString()) }]
+      })
     })
-    if (updated.count !== 1) {
-      throw createError({ statusCode: 409, statusMessage: 'El pago cambió mientras se conciliaba. Actualiza e intenta de nuevo.' })
-    }
   } catch (error) {
     if ((error as { code?: string }).code === 'P2002') {
       throw createError({ statusCode: 409, statusMessage: 'La recepción ya está asociada a otro pago.' })

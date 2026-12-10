@@ -91,6 +91,7 @@ Pedidos: orders, order-validation (Zod), order-payments (`ACTIVE_ORDER_PAYMENT`,
 Productos: managed-products, stored-products, product-catalog-persistence, product-compositions (recetas), product-costs, product-images (Supabase Storage), product-activity, product-unit
 Compras/inventario: purchases, payables, supplier-statements, purchase-domain, purchase-history, inventory, inventoryValuation
 Bitácora: audit (`recordAuditEvent` → `audit_events`, misma transacción; anulación de pagos y cobros, créditos, edición/borrado de gastos). Matriz: `docs/permisos.md`
+Historial del pedido: order-events (`recordOrderEvent` → `sales_order_events` en la transacción de cada cambio; `diffOrderSnapshots` para la edición completa; `buildOrderTimeline` arma `timeline` en `getOrder`, con pagos/cobros/factura/crédito solo para LOG + consulta)
 Otros: expenses, repartidores, repartidor-validation, reports, dashboard-period, ticket-printer, prisma, supabase, auth
 
 ## shared/

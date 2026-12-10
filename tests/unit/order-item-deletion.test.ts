@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => {
     salesOrder: { findFirst: vi.fn(), updateMany: vi.fn() },
     salesOrderItem: { delete: vi.fn() },
     salesOrderPayment: { aggregate: vi.fn() },
-    inventoryMovement: { findUnique: vi.fn() }
+    inventoryMovement: { findUnique: vi.fn() },
+    salesOrderEvent: { create: vi.fn() }
   }
   return { tx, transaction: vi.fn(async (action: (client: typeof tx) => unknown) => action(tx)), settings: vi.fn(), sync: vi.fn() }
 })
@@ -20,10 +21,10 @@ vi.stubGlobal('createError', createError)
 
 const user: AppUser = { id: 'admin-1', name: 'Admin', email: 'admin@example.com', role: 'admin', repartidorId: null }
 const items = [
-  { id: 'item-1', subtotal: '100', discountAmount: '0', taxAmount: '8', total: '108' },
-  { id: 'item-2', subtotal: '200', discountAmount: '20', taxAmount: '14.40', total: '194.40' }
+  { id: 'item-1', productNameSnapshot: 'Esmalte', quantity: '2', subtotal: '100', discountAmount: '0', taxAmount: '8', total: '108' },
+  { id: 'item-2', productNameSnapshot: 'Thinner', quantity: '1', subtotal: '200', discountAmount: '20', taxAmount: '14.40', total: '194.40' }
 ]
-const order = { statusKey: 'confirmado', version: 1, siigoInvoice: null, discountType: 'porcentaje', discountValue: '10', items }
+const order = { statusKey: 'confirmado', version: 1, siigoInvoice: null, discountType: 'porcentaje', discountValue: '10', total: '272.16', items }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -73,6 +74,20 @@ describe('eliminación de partidas', () => {
       }
     })
     expect(mocks.sync).toHaveBeenCalledWith(mocks.tx, 'order-1', user)
+    expect(mocks.tx.salesOrderEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        orderId: 'order-1',
+        type: 'partida_eliminada',
+        summary: 'Partida eliminada · Esmalte',
+        details: {
+          changes: [
+            { label: 'Partida', before: 'Esmalte × 2', after: null },
+            { label: 'Total', before: '$272.16', after: '$174.96' }
+          ]
+        },
+        actorEmail: user.email
+      })
+    })
   })
 
   it('conserva la salida de inventario cuando la partida ya fue surtida', async () => {

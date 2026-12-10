@@ -25,6 +25,17 @@ import type {
 } from './order-validation'
 import { STATUS_KEYS_REQUIRING_REPARTIDOR } from './order-validation'
 import { usePrisma } from './prisma'
+import {
+  buildOrderTimeline,
+  canViewOrderFinancialHistory,
+  diffOrderSnapshots,
+  eventList,
+  eventMoney,
+  eventQuantity,
+  eventText,
+  recordOrderEvent
+} from './order-events'
+import type { OrderSnapshot, OrderTimelineSources } from './order-events'
 import type { OrderCvrLink } from './order-cvr-link'
 import { assertCanOrderForCustomer, INTERNAL_CUSTOMER_FLAGS_SELECT, isBodyShopCustomer } from './order-internal-customer'
 import {
@@ -33,6 +44,7 @@ import {
   editableOrderStatusKeys
 } from '~/utils/roleAccess'
 import { resolveCreatedOrderStatusKey } from '~/utils/orderCreation'
+import { paymentMethodDisplayLabel } from '#shared/utils/paymentMethods'
 import {
   siigoCustomerDisplayName,
   siigoJson,
@@ -49,7 +61,40 @@ const orderDetailInclude = {
     select: { esMostrador: true }
   },
   siigoInvoice: {
-    select: { status: true }
+    select: {
+      id: true,
+      status: true,
+      siigoInvoiceId: true,
+      siigoInvoiceName: true,
+      total: true,
+      lastError: true,
+      createdByName: true,
+      createdByEmail: true,
+      createdByRole: true,
+      requestedAt: true
+    }
+  },
+  events: {
+    orderBy: { createdAt: 'asc' }
+  },
+  payments: {
+    orderBy: { createdAt: 'asc' },
+    select: {
+      id: true,
+      amount: true,
+      currencyCode: true,
+      paymentMethod: true,
+      paymentDate: true,
+      reference: true,
+      receiptId: true,
+      createdByName: true,
+      createdByEmail: true,
+      createdByRole: true,
+      createdAt: true,
+      voidedAt: true,
+      voidedByEmail: true,
+      voidReason: true
+    }
   },
   items: {
     orderBy: { position: 'asc' },
@@ -255,7 +300,8 @@ async function createLinePriceHistory(
   tx: Prisma.TransactionClient,
   orderId: string,
   lines: BuiltLine[],
-  user: AppUser
+  user: AppUser,
+  at: Date
 ) {
   const overriddenLines = lines.filter(line => line.priceOverridden)
   if (!overriddenLines.length) return
@@ -279,7 +325,8 @@ async function createLinePriceHistory(
         note: line.priceNote,
         changedByName: user.name,
         changedByEmail: user.email,
-        changedByRole: user.role
+        changedByRole: user.role,
+        changedAt: at
       }]
     })
   })
@@ -409,8 +456,13 @@ function customerContact(payload: Prisma.JsonValue): { phone: string | null, add
   return { phone, address: line || null }
 }
 
-function detail(order: OrderDetailRecord): SalesOrderDetail {
-  const base = listItem({ ...order, _count: { items: order.items.length } })
+function detail(
+  order: OrderDetailRecord,
+  role: AppUser['role'],
+  creditAudits: OrderTimelineSources['creditAudits'] = []
+): SalesOrderDetail {
+  // Los pagos del detalle incluyen anulados (para el historial); el saldo no se calcula aquí.
+  const base = listItem({ ...order, payments: undefined, _count: { items: order.items.length } })
 
   return {
     ...base,
@@ -519,7 +571,15 @@ function detail(order: OrderDetailRecord): SalesOrderDetail {
         role: history.changedByRole
       },
       changedAt: history.changedAt.toISOString()
-    }))
+    })),
+    timeline: buildOrderTimeline({
+      statusHistory: order.statusHistory,
+      items: order.items.map(item => ({ name: item.productNameSnapshot, priceHistory: item.priceHistory })),
+      events: order.events,
+      payments: order.payments,
+      siigoInvoice: order.siigoInvoice,
+      creditAudits
+    }, role)
   }
 }
 
@@ -640,7 +700,8 @@ export async function createOrder(
         ...line
       }))
     })
-    await createLinePriceHistory(tx, order.id, lines, user)
+    const createdAt = new Date()
+    await createLinePriceHistory(tx, order.id, lines, user, createdAt)
     if (input.initialPayment) {
       await tx.salesOrderPayment.create({
         data: {
@@ -665,7 +726,8 @@ export async function createOrder(
         note: status.key === 'borrador' ? 'Cotización creada.' : 'Pedido creado.',
         changedByName: user.name,
         changedByEmail: user.email,
-        changedByRole: user.role
+        changedByRole: user.role,
+        changedAt: createdAt
       }
     })
 
@@ -773,6 +835,7 @@ export async function updateOrder(
 
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM sales_orders WHERE id = ${id}::uuid FOR UPDATE`
+    const before = await tx.salesOrder.findUniqueOrThrow({ where: { id }, select: ORDER_SNAPSHOT_SELECT })
     const customerSettings = await tx.siigoCustomer.findUniqueOrThrow({
       where: { id: customer.id },
       select: { requiresInvoice: true }
@@ -838,20 +901,81 @@ export async function updateOrder(
       }))
     })
     await syncOrderInventory(tx, id, user)
-    await createLinePriceHistory(tx, id, lines, user)
-    await tx.salesOrderStatusHistory.create({
-      data: {
-        orderId: id,
-        toStatusKey: existing.statusKey,
-        note: existing.statusKey === 'borrador' ? 'Cotización actualizada.' : 'Pedido actualizado.',
-        changedByName: user.name,
-        changedByEmail: user.email,
-        changedByRole: user.role
-      }
+    const editedAt = new Date()
+    await createLinePriceHistory(tx, id, lines, user, editedAt)
+    const after = await tx.salesOrder.findUniqueOrThrow({ where: { id }, select: ORDER_SNAPSHOT_SELECT })
+    const warehouseNames = await orderWarehouseNames(tx, [before.warehouseId, after.warehouseId])
+    await recordOrderEvent(tx, id, user, {
+      type: 'pedido_editado',
+      summary: existing.statusKey === 'borrador' ? 'Cotización actualizada' : 'Pedido actualizado',
+      changes: diffOrderSnapshots(orderSnapshot(before, warehouseNames), orderSnapshot(after, warehouseNames)),
+      at: editedAt
     })
   }, ORDER_WRITE_TRANSACTION_OPTIONS)
 
   return getOrder(id, user)
+}
+
+const ORDER_SNAPSHOT_SELECT = {
+  customerNameSnapshot: true,
+  orderDate: true,
+  promisedDate: true,
+  observations: true,
+  requiresInvoice: true,
+  tags: true,
+  paymentMethod: true,
+  repartidorNombreSnapshot: true,
+  warehouseId: true,
+  discountType: true,
+  discountValue: true,
+  total: true,
+  items: {
+    orderBy: { position: 'asc' },
+    select: {
+      productId: true,
+      productNameSnapshot: true,
+      quantity: true,
+      unitPrice: true,
+      discountType: true,
+      discountValue: true,
+      observations: true
+    }
+  }
+} satisfies Prisma.SalesOrderSelect
+
+type OrderSnapshotRecord = Prisma.SalesOrderGetPayload<{ select: typeof ORDER_SNAPSHOT_SELECT }>
+
+async function orderWarehouseNames(tx: Prisma.TransactionClient, ids: Array<string | null>) {
+  const unique = [...new Set(ids.filter((id): id is string => !!id))]
+  if (!unique.length) return new Map<string, string>()
+  const warehouses = await tx.inventoryWarehouse.findMany({ where: { id: { in: unique } }, select: { id: true, name: true } })
+  return new Map(warehouses.map(warehouse => [warehouse.id, warehouse.name]))
+}
+
+function orderSnapshot(order: OrderSnapshotRecord, warehouseNames: Map<string, string>): OrderSnapshot {
+  return {
+    customerName: order.customerNameSnapshot,
+    orderDate: order.orderDate,
+    promisedDate: order.promisedDate,
+    observations: order.observations,
+    requiresInvoice: order.requiresInvoice,
+    tags: order.tags,
+    paymentMethod: paymentMethodDisplayLabel(order.paymentMethod) ?? order.paymentMethod,
+    repartidorName: order.repartidorNombreSnapshot,
+    warehouseName: order.warehouseId ? warehouseNames.get(order.warehouseId) ?? null : null,
+    discountType: order.discountType,
+    discountValue: order.discountValue.toString(),
+    total: order.total.toString(),
+    lines: order.items.map(item => ({
+      productId: item.productId,
+      name: item.productNameSnapshot,
+      quantity: item.quantity.toString(),
+      unitPrice: item.unitPrice.toString(),
+      discountType: item.discountType,
+      discountValue: item.discountValue.toString(),
+      observations: item.observations
+    }))
+  }
 }
 
 /** Filtro de visibilidad por rol; lo reutilizan módulos que actualizan pedidos. */
@@ -860,19 +984,29 @@ export function orderVisibilityWhere(user: AppUser) {
 }
 
 export async function getOrder(id: string, user: AppUser) {
-  const order = await usePrisma().salesOrder.findFirst({
-    where: {
-      id,
-      AND: [orderVisibilityFilter(user)]
-    },
-    include: orderDetailInclude
-  })
+  // El crédito del historial se consulta en paralelo; si el pedido no es visible, se descarta.
+  const [order, creditAudits] = await Promise.all([
+    usePrisma().salesOrder.findFirst({
+      where: {
+        id,
+        AND: [orderVisibilityFilter(user)]
+      },
+      include: orderDetailInclude
+    }),
+    canViewOrderFinancialHistory(user.role)
+      ? usePrisma().auditEvent.findMany({
+          where: { entityType: 'sales_order_credit', sourceType: 'sales_order', sourceId: id },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, action: true, actorEmail: true, actorRole: true, createdAt: true, snapshot: true, changes: true }
+        })
+      : Promise.resolve([])
+  ])
 
   if (!order) {
     throw createError({ statusCode: 404, statusMessage: 'No se encontró el pedido.' })
   }
 
-  const result = detail(order)
+  const result = detail(order, user.role, creditAudits)
   await fillOrderRecipeUnits(usePrisma(), result.items)
   return result
 }
@@ -1173,7 +1307,7 @@ export async function updateOrderRemision(
       id,
       AND: [orderVisibilityFilter(user)]
     },
-    select: { version: true }
+    select: { version: true, remision: true }
   })
 
   if (!order) {
@@ -1186,20 +1320,30 @@ export async function updateOrderRemision(
     })
   }
 
-  const result = await prisma.salesOrder.updateMany({
-    where: { id, version: input.version },
-    data: {
-      remision: input.remision || null,
-      updatedByEmail: user.email,
-      version: { increment: 1 }
+  const remision = input.remision || null
+  await prisma.$transaction(async (tx) => {
+    const result = await tx.salesOrder.updateMany({
+      where: { id, version: input.version },
+      data: {
+        remision,
+        updatedByEmail: user.email,
+        version: { increment: 1 }
+      }
+    })
+    if (result.count !== 1) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'El pedido cambió mientras se actualizaba. Intenta de nuevo.'
+      })
+    }
+    if (eventText(order.remision) !== eventText(remision)) {
+      await recordOrderEvent(tx, id, user, {
+        type: 'remision',
+        summary: remision ? 'Remisión actualizada' : 'Remisión eliminada',
+        changes: [{ label: 'Remisión', before: eventText(order.remision), after: eventText(remision) }]
+      })
     }
   })
-  if (result.count !== 1) {
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'El pedido cambió mientras se actualizaba. Intenta de nuevo.'
-    })
-  }
 
   return getOrder(id, user)
 }
@@ -1224,7 +1368,7 @@ export async function updateOrderRepartidor(
         id,
         AND: [orderVisibilityFilter(user)]
       },
-      select: { version: true, statusKey: true }
+      select: { version: true, statusKey: true, repartidorId: true, repartidorNombreSnapshot: true }
     }),
     prisma.repartidor.findUnique({ where: { id: input.repartidorId } })
   ])
@@ -1248,22 +1392,31 @@ export async function updateOrderRepartidor(
     })
   }
 
-  const result = await prisma.salesOrder.updateMany({
-    where: { id, version: input.version, statusKey: { not: 'entregado' } },
-    data: {
-      repartidorId: repartidor.id,
-      repartidorNombreSnapshot: repartidor.nombre,
-      repartidorTelefonoSnapshot: repartidor.telefono,
-      updatedByEmail: user.email,
-      version: { increment: 1 }
+  await prisma.$transaction(async (tx) => {
+    const result = await tx.salesOrder.updateMany({
+      where: { id, version: input.version, statusKey: { not: 'entregado' } },
+      data: {
+        repartidorId: repartidor.id,
+        repartidorNombreSnapshot: repartidor.nombre,
+        repartidorTelefonoSnapshot: repartidor.telefono,
+        updatedByEmail: user.email,
+        version: { increment: 1 }
+      }
+    })
+    if (result.count !== 1) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'El pedido cambió mientras se actualizaba. Intenta de nuevo.'
+      })
+    }
+    if (order.repartidorId !== repartidor.id) {
+      await recordOrderEvent(tx, id, user, {
+        type: 'repartidor',
+        summary: order.repartidorId ? 'Repartidor reasignado' : 'Repartidor asignado',
+        changes: [{ label: 'Repartidor', before: order.repartidorNombreSnapshot, after: repartidor.nombre }]
+      })
     }
   })
-  if (result.count !== 1) {
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'El pedido cambió mientras se actualizaba. Intenta de nuevo.'
-    })
-  }
 
   return getOrder(id, user)
 }
@@ -1307,20 +1460,27 @@ export async function requireOrderInvoice(
   }
   if (order.requiresInvoice) return getOrder(id, user)
 
-  const result = await prisma.salesOrder.updateMany({
-    where: { id, version: input.version, requiresInvoice: false },
-    data: {
-      requiresInvoice: true,
-      updatedByEmail: user.email,
-      version: { increment: 1 }
-    }
-  })
-  if (result.count !== 1) {
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'El pedido cambió mientras se actualizaba. Intenta de nuevo.'
+  await prisma.$transaction(async (tx) => {
+    const result = await tx.salesOrder.updateMany({
+      where: { id, version: input.version, requiresInvoice: false },
+      data: {
+        requiresInvoice: true,
+        updatedByEmail: user.email,
+        version: { increment: 1 }
+      }
     })
-  }
+    if (result.count !== 1) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'El pedido cambió mientras se actualizaba. Intenta de nuevo.'
+      })
+    }
+    await recordOrderEvent(tx, id, user, {
+      type: 'requiere_factura',
+      summary: 'Factura solicitada para el pedido',
+      changes: [{ label: 'Requiere factura', before: 'No', after: 'Sí' }]
+    })
+  })
 
   return getOrder(id, user)
 }
@@ -1344,7 +1504,7 @@ export async function updateOrderTags(
       id,
       AND: [orderVisibilityFilter(user)]
     },
-    select: { version: true }
+    select: { version: true, tags: true }
   })
 
   if (!order) {
@@ -1357,20 +1517,31 @@ export async function updateOrderTags(
     })
   }
 
-  const result = await prisma.salesOrder.updateMany({
-    where: { id, version: input.version },
-    data: {
-      tags: input.tags,
-      updatedByEmail: user.email,
-      version: { increment: 1 }
+  await prisma.$transaction(async (tx) => {
+    const result = await tx.salesOrder.updateMany({
+      where: { id, version: input.version },
+      data: {
+        tags: input.tags,
+        updatedByEmail: user.email,
+        version: { increment: 1 }
+      }
+    })
+    if (result.count !== 1) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'El pedido cambió mientras se actualizaba. Intenta de nuevo.'
+      })
+    }
+    const before = eventList(order.tags)
+    const after = eventList(input.tags)
+    if (before !== after) {
+      await recordOrderEvent(tx, id, user, {
+        type: 'etiquetas',
+        summary: 'Etiquetas actualizadas',
+        changes: [{ label: 'Etiquetas', before, after }]
+      })
     }
   })
-  if (result.count !== 1) {
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'El pedido cambió mientras se actualizaba. Intenta de nuevo.'
-    })
-  }
 
   return getOrder(id, user)
 }
@@ -1446,6 +1617,15 @@ export async function deleteOrderItem(
       throw createError({ statusCode: 409, statusMessage: 'El pedido cambió o fue facturado mientras se actualizaba. Recarga e intenta de nuevo.' })
     }
     await tx.salesOrderItem.delete({ where: { id: itemId } })
+    const deleted = order.items.find(item => item.id === itemId)!
+    await recordOrderEvent(tx, orderId, user, {
+      type: 'partida_eliminada',
+      summary: `Partida eliminada · ${deleted.productNameSnapshot}`,
+      changes: [
+        { label: 'Partida', before: `${deleted.productNameSnapshot} × ${eventQuantity(deleted.quantity.toString())}`, after: null },
+        { label: 'Total', before: eventMoney(order.total.toString()), after: eventMoney(totals.total.toString()) }
+      ]
+    })
 
     await inventorySettings(tx)
     const dispatch = await tx.inventoryMovement.findUnique({ where: { originKey: `order:${orderId}:dispatch` } })
@@ -1523,6 +1703,8 @@ export async function updateOrderItemPrice(
   )
 
   await prisma.$transaction(async (tx) => {
+    const changedAt = new Date()
+    const { total: previousTotal } = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { total: true } })
     await tx.salesOrderItem.update({
       where: { id: itemId },
       data: {
@@ -1542,7 +1724,8 @@ export async function updateOrderItemPrice(
         note: input.note || null,
         changedByName: user.name,
         changedByEmail: user.email,
-        changedByRole: user.role
+        changedByRole: user.role,
+        changedAt
       }
     })
 
@@ -1572,6 +1755,16 @@ export async function updateOrderItemPrice(
         statusMessage: 'El pedido cambió mientras se actualizaba. Intenta de nuevo.'
       })
     }
+    await recordOrderEvent(tx, orderId, user, {
+      type: 'partida_precio',
+      summary: `Precio modificado · ${item.productNameSnapshot}`,
+      note: input.note,
+      changes: [
+        { label: 'Precio unitario', before: eventMoney(previousPrice), after: eventMoney(newPrice) },
+        { label: 'Total del pedido', before: eventMoney(previousTotal.toString()), after: eventMoney(totals.total) }
+      ],
+      at: changedAt
+    })
   })
 
   return getOrder(orderId, user)
@@ -1642,6 +1835,7 @@ export async function updateOrderItemQuantity(
 
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM sales_orders WHERE id = ${orderId}::uuid FOR UPDATE`
+    const { total: previousTotal } = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { total: true } })
     await inventorySettings(tx)
     const currentItems = await tx.salesOrderItem.findMany({ where: { orderId } })
     await assertOrderInventoryEditable(tx, orderId, currentItems.map(i => ({ productId: i.productId, quantity: i.id === itemId ? newQuantity.toString() : i.quantity.toString() })))
@@ -1683,6 +1877,14 @@ export async function updateOrderItemQuantity(
       })
     }
     await syncOrderInventory(tx, orderId, user)
+    await recordOrderEvent(tx, orderId, user, {
+      type: 'partida_cantidad',
+      summary: `Cantidad modificada · ${item.productNameSnapshot}`,
+      changes: [
+        { label: 'Cantidad', before: eventQuantity(previousQuantity), after: eventQuantity(newQuantity) },
+        { label: 'Total del pedido', before: eventMoney(previousTotal.toString()), after: eventMoney(totals.total) }
+      ]
+    })
   }, ORDER_WRITE_TRANSACTION_OPTIONS)
 
   return getOrder(orderId, user)
@@ -1728,7 +1930,7 @@ export async function updateOrderItemObservations(
 
   const item = await prisma.salesOrderItem.findFirst({
     where: { id: itemId, orderId },
-    select: { observations: true }
+    select: { observations: true, productNameSnapshot: true }
   })
   if (!item) {
     throw createError({ statusCode: 404, statusMessage: 'No se encontró la partida.' })
@@ -1746,6 +1948,11 @@ export async function updateOrderItemObservations(
     await tx.salesOrderItem.update({
       where: { id: itemId },
       data: { observations }
+    })
+    await recordOrderEvent(tx, orderId, user, {
+      type: 'partida_observaciones',
+      summary: `Observaciones de partida · ${item.productNameSnapshot}`,
+      changes: [{ label: 'Observaciones', before: eventText(item.observations), after: eventText(observations) }]
     })
 
     const result = await tx.salesOrder.updateMany({
