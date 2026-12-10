@@ -165,7 +165,10 @@ const columns: TableColumn<DraftOrderLine>[] = [{
   cell: ({ row }) => h('div', { class: 'text-right font-medium' }, currency.format(draftLineTotal(row.original)))
 }, {
   id: 'actions',
-  header: '',
+  // Encabezado solo para lectores de pantalla. Un `header: ''` hace que el SSR
+  // no emita nodo y la hidratación pierda el cierre del fragmento del slot
+  // («Hydration completed but contains mismatches.»).
+  header: () => h('span', { class: 'sr-only' }, 'Acciones'),
   cell: ({ row }) => h(UButton, {
     'icon': 'i-lucide-trash-2',
     'color': 'neutral',
