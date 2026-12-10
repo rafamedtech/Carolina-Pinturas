@@ -182,6 +182,9 @@ watch(() => inventoryContext.value?.settings.defaultOrderWarehouseId, (warehouse
   state.warehouseId = warehouseId
 }, { immediate: true })
 const mayChooseWarehouse = computed(() => user.value?.role === 'admin')
+// Mostrador no puede cambiar el almacén: ocultamos el campo completo al crear,
+// editar o cotizar (el pedido conserva el almacén por omisión o el que ya tenía).
+const showWarehousePicker = computed(() => user.value?.role !== 'mostrador')
 
 const saving = shallowRef(false)
 const submissionIntent = shallowRef<'draft' | 'save' | 'save-and-pay' | null>(null)
@@ -765,6 +768,7 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
         @submit="reviewOrder"
       >
         <InventoryWarehousePicker
+          v-if="showWarehousePicker"
           v-model="state.warehouseId"
           :readonly="!mayChooseWarehouse"
           :description="mayChooseWarehouse ? undefined : 'Solo administración puede cambiar el almacén del pedido.'"
