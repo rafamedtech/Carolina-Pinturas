@@ -42,12 +42,15 @@ Cada cambio que afecta saldo o inventario debe poder seguirse hasta su documento
 | --- | --- |
 | Compras, recepciones, facturas y abonos | `purchase_events` (acción, detalle, usuario, `request_id` idempotente) y `void_reason` en anulaciones |
 | Movimientos de inventario | `inventory_events`, `inventory_movements` (`origin_key`, `reversal_of_id`); inmutables |
-| Estados de pedido | `sales_order_status_history` |
+| Estados de pedido | `sales_order_status_history` (creación y cambios de estado) |
+| Cambios del pedido sin tabla propia | `sales_order_events` (edición completa con antes → después, cantidad, precio, observaciones y borrado de partidas, remisión, repartidor, etiquetas, factura requerida, almacén, OT de CVR, recepciones de Siigo y factura asignada o retirada) |
 | Pagos de pedido anulados | `voided_at`, `voided_by_email`, `void_reason` en `sales_order_payments` y `audit_events` (`entity_type = sales_order_payment`, `action = void`) con la foto previa |
 | Cobros a varios pedidos | `sales_order_receipts` (quién, `request_id`) y, al anular, `audit_events` (`entity_type = sales_order_receipt`) |
 | Créditos de pedido | `sales_order_credits` (creó, editó) y `audit_events` (`entity_type = sales_order_credit`) |
 | Gastos editados o eliminados | `audit_events` (`entity_type = expense`) con la foto previa y, al editar, el resultado |
 
-`audit_events` es de solo inserción (trigger `private.audit_events_immutable`), con RLS activo y sin acceso para `anon`/`authenticated`. Se escribe en la misma transacción que el cambio con `recordAuditEvent` (`server/utils/audit.ts`).
+`audit_events` es de solo inserción (trigger `private.audit_events_immutable`), con RLS activo y sin acceso para `anon`/`authenticated`. Se escribe en la misma transacción que el cambio con `recordAuditEvent` (`server/utils/audit.ts`). `sales_order_events` sigue la misma regla (trigger `private.sales_order_events_immutable`, salvo el borrado en cascada del pedido) y se escribe con `recordOrderEvent` (`server/utils/order-events.ts`).
+
+**Historial del pedido.** El detalle (`GET /api/orders/[id]` → `timeline`) une estados, eventos, precios, pagos y su anulación, cobros aplicados, factura de Siigo y crédito (`audit_events`). Pagos, cobros, factura y crédito solo aparecen para admin, mostrador, vendedor y consulta; repartidor e igualaciones ven el resto. Los cambios anteriores a `sales_order_events` (migración 20261210200000) solo muestran lo que ya estaba en esas tablas.
 
 Desde CVR-08.1 los pagos de pedido no se borran: se anulan con motivo y dejan de contar en saldos, `paymentStatus` y reportes de Pinturas, y en la tesorería y el consolidado de CVR (CVR#45). Ver [cobranza.md](cobranza.md). Los gastos se siguen eliminando físicamente; CVR-06 muestra como diferencia el gasto que cambie o desaparezca (`tests/contracts/cvr-carolina.json`).

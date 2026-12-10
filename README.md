@@ -11,7 +11,7 @@ Los pedidos internos y sus snapshots históricos se guardan mediante Prisma.
 - Sesiones SSR renovables mediante cookies, sin exponer credenciales de Siigo al navegador.
 - Navegación responsive para inicio, productos, clientes y ventas.
 - Rutas de servidor protegidas para leer productos desde PostgreSQL y clientes desde Siigo.
-- Pedidos internos persistidos en PostgreSQL con partidas, totales e historial de estados.
+- Pedidos internos persistidos en PostgreSQL con partidas, totales e historial completo (estados, ediciones, partidas, pagos, cobros, factura y crédito).
 - Snapshot completo del cliente y de cada producto usado en el pedido, incluyendo el payload JSON original de Siigo.
 - Resumen y tablas sin datos simulados: cuando Siigo no está configurado, la interfaz muestra un estado de conexión explícito.
 - Pantalla de configuración exclusiva para administradores.

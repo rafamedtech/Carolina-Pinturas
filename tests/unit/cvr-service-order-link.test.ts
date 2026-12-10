@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
   updateMany: vi.fn(),
   findCustomer: vi.fn(),
-  getOrder: vi.fn()
+  getOrder: vi.fn(),
+  createEvent: vi.fn()
 }))
 
 vi.stubGlobal('createError', createError)
@@ -19,7 +20,11 @@ vi.mock('#app/nuxt', async importOriginal => ({ ...(await importOriginal<object>
 vi.mock('../../server/utils/prisma', () => ({
   usePrisma: () => ({
     salesOrder: { findFirst: mocks.findFirst, updateMany: mocks.updateMany },
-    siigoCustomer: { findUnique: mocks.findCustomer }
+    siigoCustomer: { findUnique: mocks.findCustomer },
+    $transaction: (action: (tx: unknown) => unknown) => action({
+      salesOrder: { updateMany: mocks.updateMany },
+      salesOrderEvent: { create: mocks.createEvent }
+    })
   })
 }))
 vi.mock('../../server/utils/orders', () => ({

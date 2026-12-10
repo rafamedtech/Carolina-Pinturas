@@ -138,6 +138,39 @@ export interface SalesOrderStatusHistoryItem {
   changedAt: string
 }
 
+export type OrderTimelineCategory
+  = | 'estado'
+    | 'pedido'
+    | 'partida'
+    | 'logistica'
+    | 'pago'
+    | 'cobro'
+    | 'factura'
+    | 'credito'
+
+export interface OrderTimelineChange {
+  label: string
+  before: string | null
+  after: string | null
+}
+
+/** Entrada del historial completo del pedido (estados, ediciones, pagos, documentos). */
+export interface SalesOrderTimelineItem {
+  id: string
+  category: OrderTimelineCategory
+  title: string
+  description: string | null
+  changes: OrderTimelineChange[]
+  actor: {
+    name: string
+    email: string
+    role: string
+  } | null
+  at: string
+  /** Solo en cambios de estado: claves para calcular el tiempo entre estados. */
+  status?: { from: string | null, to: string }
+}
+
 export interface SalesOrderDetail extends SalesOrderListItem {
   customer: SalesOrderListItem['customer'] & {
     phone: string | null
@@ -194,4 +227,5 @@ export interface SalesOrderDetail extends SalesOrderListItem {
   }
   items: SalesOrderItem[]
   statusHistory: SalesOrderStatusHistoryItem[]
+  timeline: SalesOrderTimelineItem[]
 }

@@ -8,7 +8,8 @@ const mocks = vi.hoisted(() => ({
   find: vi.fn(),
   aggregate: vi.fn(),
   reserve: vi.fn(),
-  update: vi.fn()
+  update: vi.fn(),
+  event: vi.fn()
 }))
 vi.mock('../../server/utils/auth', () => ({
   requireRole: async (_event: unknown, roles: readonly string[]) => {
@@ -24,7 +25,11 @@ vi.mock('../../server/utils/siigo-vouchers', async importOriginal => ({
 }))
 vi.mock('../../server/utils/siigo-persistence', () => ({ siigoJson: (value: unknown) => value }))
 vi.mock('../../server/utils/prisma', () => ({ usePrisma: () => ({
-  salesOrderPayment: { findFirst: mocks.find, aggregate: mocks.aggregate, updateMany: mocks.reserve, update: mocks.update }
+  salesOrderPayment: { findFirst: mocks.find, aggregate: mocks.aggregate, updateMany: mocks.reserve, update: mocks.update },
+  $transaction: async (callback: (tx: unknown) => unknown) => callback({
+    salesOrderPayment: { update: mocks.update, updateMany: mocks.reserve },
+    salesOrderEvent: { create: mocks.event }
+  })
 }) }))
 vi.stubGlobal('eventHandler', (handler: unknown) => handler)
 vi.stubGlobal('createError', createError)

@@ -3,8 +3,12 @@ import { createError } from 'h3'
 import { updateOrderItemPrice, updateOrderItemQuantity, updateOrderRepartidor } from '../../server/utils/orders'
 import type { AppUser } from '../../app/types/siigo'
 
-const mocks = vi.hoisted(() => ({ order: vi.fn(), driver: vi.fn(), update: vi.fn(), item: vi.fn() }))
+const mocks = vi.hoisted(() => ({ order: vi.fn(), driver: vi.fn(), update: vi.fn(), item: vi.fn(), event: vi.fn() }))
 vi.mock('../../server/utils/prisma', () => ({ usePrisma: () => ({
+  $transaction: (action: (tx: unknown) => unknown) => action({
+    salesOrder: { updateMany: mocks.update },
+    salesOrderEvent: { create: mocks.event }
+  }),
   salesOrder: { findFirst: mocks.order, updateMany: mocks.update },
   repartidor: { findUnique: mocks.driver },
   salesOrderItem: { findFirst: mocks.item }

@@ -16,7 +16,7 @@ SiigoCustomer (siigo_customers) — terceros (clientes y proveedores), `is_inter
 OrderStatus (order_statuses) — catálogo en BD: borrador, ingresado, confirmado, surtido, en_espera, en_camino, entregado, facturado, cancelado (semilla en migraciones). El estado fiscal se deriva de SalesOrderSiigoInvoice (README)
 SalesOrder (sales_orders) — 44 campos; snapshots de cliente; totales; estado; repartidor?; warehouse?; vínculo CVR-21 `cvr_service_order_id` + copia `cvr_service_order_folio`, `cvr_linked_at`, `cvr_linked_by_email` (todo o nada, CHECK) → items, statusHistory, itemPriceHistory, payments, siigoInvoices, inventoryReservations, inventoryMovements
 SalesOrderItem (único orderId+position) — snapshot de producto (código, nombre, unidad, precio, impuestos, payload)
-SalesOrderItemPriceHistory · SalesOrderStatusHistory (fecha, usuario, rol, nota)
+SalesOrderItemPriceHistory · SalesOrderStatusHistory (fecha, usuario, rol, nota) · SalesOrderEvent (`sales_order_events`: tipo con CHECK, resumen, `details` {changes[], note}, actor; solo inserción)
 SalesOrderPayment (sales_order_payments) — método, importe, moneda, `request_id`, `siigo_voucher_id`, `receipt_id?` (aplicación de un cobro), anulación (`voided_at`, `voided_by_email`, `void_reason`). Toda suma usa solo vigentes (`ACTIVE_ORDER_PAYMENT`); no se borran
 SalesOrderCredit (sales_order_credits) — uno por pedido: autorizador y responsable (`app_users`), emisión, vencimiento (CVR-08.1)
 SalesOrderReceipt (sales_order_receipts) — cobro real del cliente: `request_id`/`request_hash`, cliente, moneda, importe, anulación → applications (SalesOrderPayment)

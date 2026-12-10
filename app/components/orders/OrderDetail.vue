@@ -722,7 +722,7 @@ async function convertToPedido() {
               :order="order"
               :statuses="availableStatuses"
               :saving="savingStatus"
-              :entries="order.statusHistory"
+              :entries="order.timeline"
               :editable="canWrite && !isQuote"
               :disabled="!mayChangeStatus"
             />

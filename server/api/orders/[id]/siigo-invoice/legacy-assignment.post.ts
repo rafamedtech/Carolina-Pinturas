@@ -2,6 +2,7 @@ import type { SalesOrderDetail } from '~/types/orders'
 import { requireRole } from '../../../../utils/auth'
 import { getOrder } from '../../../../utils/orders'
 import { usePrisma } from '../../../../utils/prisma'
+import { eventMoney, recordOrderEvent } from '../../../../utils/order-events'
 import { getSiigoCustomerDetail } from '../../../../utils/siigo-customer-detail'
 import { siigoRequest } from '../../../../utils/siigo'
 import {
@@ -107,6 +108,13 @@ export default eventHandler(async (event): Promise<SalesOrderDetail> => {
           registeredInSiigoAt: new Date(),
           updatedByEmail: user.email
         }
+      })
+      await recordOrderEvent(tx, orderId, user, {
+        type: 'factura_siigo_asignada',
+        summary: `Factura de Siigo asignada · ${invoice.name ?? invoice.id}`,
+        changes: [{ label: 'Total', before: null, after: eventMoney(invoice.total) }],
+        // Mismo instante que la factura: el historial no la repite como solicitud nueva.
+        at: invoiceData.requestedAt
       })
     })
   } catch (error) {

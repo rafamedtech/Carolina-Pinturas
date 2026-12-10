@@ -343,6 +343,7 @@ model SalesOrder {
   items            SalesOrderItem[]
   statusHistory    SalesOrderStatusHistory[]
   itemPriceHistory SalesOrderItemPriceHistory[]
+  events           SalesOrderEvent[]
   siigoInvoice     SalesOrderSiigoInvoice?
   payments         SalesOrderPayment[]
   credit           SalesOrderCredit?
@@ -599,6 +600,24 @@ model SalesOrderStatusHistory {
 
   @@index([orderId, changedAt])
   @@map("sales_order_status_history")
+}
+
+/// Historial del pedido para cambios sin tabla propia. Solo inserción (trigger en la migración 20261210200000).
+model SalesOrderEvent {
+  id         BigInt   @id @default(autoincrement())
+  orderId    String   @map("order_id") @db.Uuid
+  type       String   @db.VarChar(40)
+  summary    String
+  details    Json     @default("{}") @db.JsonB
+  actorName  String   @map("actor_name")
+  actorEmail String   @map("actor_email")
+  actorRole  String   @map("actor_role") @db.VarChar(32)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  order SalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("sales_order_events")
 }
 
 model ProductImage {

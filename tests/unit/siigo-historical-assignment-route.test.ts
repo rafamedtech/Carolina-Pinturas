@@ -4,7 +4,7 @@ import { createError } from 'h3'
 const mocks = vi.hoisted(() => ({
   role: 'admin', order: vi.fn(), request: vi.fn(), customer: vi.fn(),
   reserve: vi.fn(), findOrder: vi.fn(), findInvoice: vi.fn(),
-  updateInvoice: vi.fn(), createInvoice: vi.fn(), deleteInvoice: vi.fn(), updateOrder: vi.fn()
+  updateInvoice: vi.fn(), createInvoice: vi.fn(), deleteInvoice: vi.fn(), updateOrder: vi.fn(), event: vi.fn()
 }))
 vi.mock('../../server/utils/auth', () => ({
   requireRole: async (_event: unknown, roles: string[]) => {
@@ -22,7 +22,8 @@ vi.mock('../../server/utils/prisma', () => ({ usePrisma: () => ({
     salesOrderSiigoInvoice: {
       findUnique: mocks.findInvoice, update: mocks.updateInvoice,
       create: mocks.createInvoice, deleteMany: mocks.deleteInvoice
-    }
+    },
+    salesOrderEvent: { create: mocks.event }
   })
 }) }))
 vi.stubGlobal('eventHandler', (handler: unknown) => handler)
