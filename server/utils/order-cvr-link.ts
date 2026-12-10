@@ -1,4 +1,4 @@
-import { canLinkCvrServiceOrder } from '~/utils/roleAccess'
+import { canLinkCvrServiceOrder, canLinkCvrServiceOrderOnDelivered } from '~/utils/roleAccess'
 import type { AppUser } from '~/types/siigo'
 import { getCvrServiceOrder } from './cvr-integration'
 import { getOrder, orderVisibilityWhere } from './orders'
@@ -37,8 +37,8 @@ export async function updateOrderCvrServiceOrder(
   if (order.statusKey === 'cancelado') {
     throw createError({ statusCode: 422, statusMessage: 'No se puede cambiar el vínculo de un pedido cancelado.' })
   }
-  if (order.statusKey === 'entregado' && user.role !== 'admin') {
-    throw createError({ statusCode: 403, statusMessage: 'Solo un administrador puede cambiar el vínculo de un pedido entregado.' })
+  if (order.statusKey === 'entregado' && !canLinkCvrServiceOrderOnDelivered(user.role)) {
+    throw createError({ statusCode: 403, statusMessage: 'Solo administración o mostrador pueden cambiar el vínculo de un pedido entregado.' })
   }
   if (order.customer.cvrWorkshopSlug !== 'carroceria') {
     throw createError({
