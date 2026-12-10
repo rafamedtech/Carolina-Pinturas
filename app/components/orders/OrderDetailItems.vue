@@ -283,7 +283,10 @@ const columns: TableColumn<SalesOrderItem>[] = [{
   )
 }, {
   id: 'actions',
-  header: '',
+  // Encabezado solo para lectores de pantalla. Un `header: ''` hace que el SSR
+  // no emita nodo y la hidratación pierda el cierre del fragmento del slot
+  // («Hydration completed but contains mismatches.»).
+  header: () => h('span', { class: 'sr-only' }, 'Acciones'),
   cell: ({ row }) => props.deletable
     ? h(UButton, {
         'icon': 'i-lucide-trash-2',
