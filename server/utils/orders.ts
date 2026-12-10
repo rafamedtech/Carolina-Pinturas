@@ -25,6 +25,7 @@ import type {
 } from './order-validation'
 import { STATUS_KEYS_REQUIRING_REPARTIDOR } from './order-validation'
 import { usePrisma } from './prisma'
+import type { OrderCvrLink } from './order-cvr-link'
 import {
   canEditOrderRemision,
   canManageOrderLogistics,
@@ -531,7 +532,8 @@ export async function createOrder(
     nombre: string
     telefono: string | null
     esMostrador: boolean
-  } | null
+  } | null,
+  cvrLink: OrderCvrLink | null = null
 ) {
   const prisma = usePrisma()
   const lines = input.lines.map((line, index) => {
@@ -625,7 +627,9 @@ export async function createOrder(
         createdByName: user.name,
         createdByEmail: user.email,
         createdByRole: user.role,
-        updatedByEmail: user.email
+        updatedByEmail: user.email,
+        // Vínculo validado en CVR antes de la transacción (resolveNewOrderCvrLink).
+        ...cvrLink
       }
     })
     await tx.salesOrderItem.createMany({

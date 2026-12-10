@@ -22,6 +22,12 @@ const props = withDefaults(defineProps<{
   quoteMode?: boolean
   counterSale?: boolean
   showCustomerBalance?: boolean
+  /** Cliente fijo (pedido interno de Carrocería): se muestra sin selector. */
+  fixedCustomerName?: string
+  /** Solo clientes internos: sin alta rápida ni cambio a Mostrador. */
+  internalCustomers?: boolean
+  /** Entrega por mostrador sin ser venta de mostrador: oculta repartidor, entrega y estado de pago. */
+  counterPickup?: boolean
 }>(), {
   repartidorRequired: false,
   lockOrderFields: false,
@@ -30,8 +36,12 @@ const props = withDefaults(defineProps<{
   showPaymentSelectors: true,
   quoteMode: false,
   counterSale: false,
-  showCustomerBalance: false
+  showCustomerBalance: false,
+  fixedCustomerName: undefined,
+  internalCustomers: false,
+  counterPickup: false
 })
+const pickupAtCounter = computed(() => props.counterSale || props.counterPickup)
 
 const emit = defineEmits<{
   customerCreated: [customer: SiigoCustomer]
@@ -175,10 +185,10 @@ function selectCounterCustomer() {
           />
         </template>
         <div
-          v-if="props.counterSale"
+          v-if="props.counterSale || props.fixedCustomerName"
           class="flex min-h-9 items-center rounded-md border border-default bg-elevated/50 px-3 py-2 font-medium text-highlighted"
         >
-          MOSTRADOR
+          {{ props.fixedCustomerName || 'MOSTRADOR' }}
         </div>
         <!--
           when:'always' para no esconder "crear cliente" ante coincidencias
@@ -196,8 +206,8 @@ function selectCounterCustomer() {
           :highlight="Boolean(customerBalanceColor)"
           :loading="loading"
           :disabled="disabled || props.lockOrderFields"
-          :create-item="{ when: 'always', position: 'bottom' }"
-          placeholder="Buscar cliente"
+          :create-item="props.internalCustomers ? false : { when: 'always', position: 'bottom' }"
+          :placeholder="props.internalCustomers ? 'Buscar cliente interno' : 'Buscar cliente'"
           class="w-full"
           @create="openCreateCustomer"
         >
@@ -205,7 +215,7 @@ function selectCounterCustomer() {
             Crear cliente “{{ item }}”
           </template>
         </CustomerPicker>
-        <template v-if="!props.counterSale" #hint>
+        <template v-if="!props.counterSale && !props.fixedCustomerName && !props.internalCustomers" #hint>
           <UButton
             v-if="counterCustomer && !props.lockOrderFields"
             label="Cambiar a Mostrador"
@@ -244,7 +254,7 @@ function selectCounterCustomer() {
       </div>
 
       <OrdersOrderCustomerCreateModal
-        v-if="!props.counterSale && !props.lockOrderFields"
+        v-if="!props.counterSale && !props.lockOrderFields && !props.fixedCustomerName && !props.internalCustomers"
         v-model:open="createCustomerOpen"
         :customers="props.customers"
         :initial-name="createCustomerName"
@@ -281,7 +291,7 @@ function selectCounterCustomer() {
       </UFormField>
 
       <UFormField
-        v-if="!props.quoteMode && !props.counterSale && props.showPayment"
+        v-if="!props.quoteMode && !pickupAtCounter && props.showPayment"
         name="paymentDate"
         label="Fecha de pago"
       >
@@ -293,7 +303,7 @@ function selectCounterCustomer() {
       </UFormField>
 
       <UFormField
-        v-if="!props.quoteMode && !props.counterSale"
+        v-if="!props.quoteMode && !pickupAtCounter"
         name="promisedDate"
         label="Fecha de entrega"
       >
@@ -305,7 +315,7 @@ function selectCounterCustomer() {
       </UFormField>
 
       <UFormField
-        v-if="!props.quoteMode && !props.counterSale"
+        v-if="!props.quoteMode && !pickupAtCounter"
         name="repartidorId"
         label="Repartidor"
         :required="props.repartidorRequired"
@@ -323,7 +333,7 @@ function selectCounterCustomer() {
 
       <UFormField
         v-if="!props.quoteMode
-          && !props.counterSale
+          && !pickupAtCounter
           && props.showPayment
           && props.showPaymentSelectors
           && !props.lockOrderFields"

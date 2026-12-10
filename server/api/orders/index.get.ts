@@ -1,3 +1,4 @@
+import { canViewInternalOrders } from '~/utils/roleAccess'
 import { requireUser } from '../../utils/auth'
 import { listOrders } from '../../utils/orders'
 import * as z from 'zod'
@@ -47,7 +48,7 @@ export default eventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Los filtros del listado no son válidos.' })
   }
 
-  if (internalCustomers && !['admin', 'consulta'].includes(user.role)) {
+  if (internalCustomers && !canViewInternalOrders(user.role)) {
     throw createError({ statusCode: 403, statusMessage: 'No tienes permiso para consultar pedidos internos.' })
   }
 

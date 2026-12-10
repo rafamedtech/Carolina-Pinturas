@@ -30,6 +30,8 @@ export const STATUS_KEYS_REQUIRING_REPARTIDOR = ['confirmado', 'surtido', 'en_es
 
 const orderFieldsSchema = z.object({
   requestId: z.uuid().optional(),
+  /** Pedido interno de Carrocería: orden de trabajo de CVR que se vincula al crear (solo alta). */
+  cvrServiceOrderId: z.string().uuid('Selecciona una orden de CVR válida.').optional(),
   warehouseId: z.uuid().nullish(),
   customerId: z.string().uuid('Selecciona un cliente válido.'),
   repartidorId: z.string().uuid('Selecciona un repartidor válido.').nullish(),
@@ -69,6 +71,13 @@ function validateOrderDiscounts(
 
 export const createOrderSchema = orderFieldsSchema.superRefine((data, ctx) => {
   validateOrderDiscounts(data, ctx)
+  if (data.cvrServiceOrderId && data.statusKey === 'borrador') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['cvrServiceOrderId'],
+      message: 'Una cotización no se vincula con órdenes de CVR.'
+    })
+  }
   if (data.statusKey !== 'borrador' && !data.repartidorId) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,

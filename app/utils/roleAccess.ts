@@ -55,6 +55,27 @@ export function canManageOrderLogistics(role: UserRole) {
   return ORDER_LOGISTICS_ROLES.includes(role as typeof ORDER_LOGISTICS_ROLES[number])
 }
 
+/** Pestaña «Internos» de ventas (`/pedidos-internos`): consulta de pedidos de clientes internos. */
+export const INTERNAL_ORDER_VIEW_ROLES = [
+  'admin',
+  'consulta',
+  'mostrador'
+] as const satisfies readonly UserRole[]
+
+export function canViewInternalOrders(role: UserRole | undefined) {
+  return INTERNAL_ORDER_VIEW_ROLES.includes(role as typeof INTERNAL_ORDER_VIEW_ROLES[number])
+}
+
+/** Opción «Pedido interno» del menú Nuevo (cliente interno o Carrocería con orden de trabajo). */
+export const INTERNAL_ORDER_CREATE_ROLES = [
+  'admin',
+  'mostrador'
+] as const satisfies readonly UserRole[]
+
+export function canCreateInternalOrders(role: UserRole | undefined) {
+  return INTERNAL_ORDER_CREATE_ROLES.includes(role as typeof INTERNAL_ORDER_CREATE_ROLES[number])
+}
+
 /** CVR-21: quién busca y vincula órdenes de Carrocería de CVR en pedidos internos. */
 export const CVR_SERVICE_ORDER_LINK_ROLES = ORDER_LOGISTICS_ROLES
 
@@ -127,9 +148,10 @@ export function sessionRedirect(path: string, role: UserRole | undefined, disabl
   const reportsPath = path === '/reportes' || path.startsWith('/reportes/')
   const internalOrdersPath = path === '/pedidos-internos' || path.startsWith('/pedidos-internos/')
 
-  if (role !== 'admin' && (settingsPath || (role !== 'consulta' && (reportsPath || internalOrdersPath)))) {
+  if (role !== 'admin' && (settingsPath || (role !== 'consulta' && reportsPath))) {
     return '/'
   }
+  if (internalOrdersPath && !canViewInternalOrders(role)) return '/'
 }
 
 export const PRODUCT_MANAGEMENT_ROLES = ['admin'] as const satisfies readonly UserRole[]

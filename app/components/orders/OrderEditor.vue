@@ -3,7 +3,7 @@ import { createCurrencyFormatter } from '@rafamedtech/nuxt-shared/utils'
 import { formatDate } from '~/utils/datetime'
 import * as z from 'zod'
 import type { FormSubmitEvent } from '@nuxt/ui'
-import type { OrderSaleType, OrderStatus, SalesOrderDetail } from '~/types/orders'
+import type { InternalOrderKind, OrderSaleType, OrderStatus, SalesOrderDetail } from '~/types/orders'
 import type { SiigoCustomer, SiigoProduct } from '~/types/siigo'
 import type { InventorySettings } from '#shared/types/inventory'
 import { submittedOrderStatusKey, canManageOrderLogistics } from '~/utils/roleAccess'
@@ -13,15 +13,19 @@ import { orderMoney } from '#shared/utils/orderAmounts'
 import { orderListReturnPath } from '~/utils/orderNavigation'
 import { resolveCreatedOrderStatusKey } from '~/utils/orderCreation'
 import { draftLineTotal } from '~/composables/useOrderDraft'
+import type { CvrServiceOrderOption } from '~/utils/cvrServiceOrder'
+import { siigoCustomerName } from '~/utils/siigoCustomer'
 
 const props = withDefaults(defineProps<{
   mode?: 'order' | 'quote'
   orderId?: string
   saleType?: OrderSaleType
+  internalKind?: InternalOrderKind
 }>(), {
   mode: undefined,
   orderId: undefined,
-  saleType: undefined
+  saleType: undefined,
+  internalKind: undefined
 })
 const route = useRoute()
 const router = useRouter()
@@ -48,6 +52,11 @@ const isCounterSale = computed(() =>
 const isDeliverySale = computed(() =>
   props.saleType === 'delivery' || Boolean(isEditing.value && existingOrder.value && !existingOrder.value.isCounterSale)
 )
+const isInternalCustomerOrder = computed(() => !isEditing.value && props.internalKind === 'cliente')
+// Carrocería siempre se entrega por mostrador y lleva una orden de trabajo de CVR obligatoria.
+const isBodyShopOrder = computed(() => !isEditing.value && props.internalKind === 'carroceria')
+const pickupAtCounter = computed(() => isCounterSale.value || isBodyShopOrder.value)
+const cvrServiceOrder = shallowRef<CvrServiceOrderOption | null>(null)
 const returnPath = computed(() => orderListReturnPath(route.query.returnTo))
 
 function orderDetailLocation(orderId: string) {
@@ -86,9 +95,13 @@ const pageTitle = computed(() => isEditing.value
   ? isQuoteMode.value ? 'Editar cotización' : 'Editar pedido'
   : isQuoteMode.value
     ? 'Nueva cotización'
-    : props.saleType === 'counter'
-      ? 'Venta mostrador'
-      : props.saleType === 'delivery' ? 'Venta a domicilio' : 'Nuevo pedido')
+    : isBodyShopOrder.value
+      ? 'Pedido interno · Carrocería'
+      : isInternalCustomerOrder.value
+        ? 'Pedido interno'
+        : props.saleType === 'counter'
+          ? 'Venta mostrador'
+          : props.saleType === 'delivery' ? 'Venta a domicilio' : 'Nuevo pedido')
 
 const schema = z.object({
   warehouseId: z.string().default(''),
@@ -278,11 +291,29 @@ const { data: tagOptions } = useFetch<string[]>('/api/orders/tags', {
   default: () => []
 })
 
-const availableCustomers = computed(() =>
-  isCounterSale.value && !isEditing.value
-    ? counterCustomer.value ? [counterCustomer.value] : []
-    : customers.value?.results || []
-)
+const availableCustomers = computed(() => {
+  if (isCounterSale.value && !isEditing.value) return counterCustomer.value ? [counterCustomer.value] : []
+  const results = customers.value?.results || []
+  if (isBodyShopOrder.value) return results.filter(customer => customer.internal?.cvr_workshop === 'carroceria')
+  if (isInternalCustomerOrder.value) {
+    return results.filter(customer => customer.internal?.internal_orders && customer.internal.cvr_workshop !== 'carroceria')
+  }
+  return results
+})
+const bodyShopCustomer = computed(() => isBodyShopOrder.value ? availableCustomers.value[0] : undefined)
+
+// Cambiar ?tipo= reutiliza este componente: el cliente, el repartidor y la OT del tipo anterior
+// no aplican al nuevo. Las partidas se conservan.
+watch(() => props.internalKind, () => {
+  if (isEditing.value) return
+  state.customerId = bodyShopCustomer.value?.id || (isCounterSale.value ? counterCustomer.value?.id : '') || ''
+  state.repartidorId = defaultRepartidorId.value
+  cvrServiceOrder.value = null
+})
+
+watch(() => bodyShopCustomer.value?.id || '', (customerId) => {
+  if (customerId) state.customerId = customerId
+}, { immediate: true })
 
 watch(() => counterCustomer.value?.id || '', (customerId) => {
   if (!state.customerId && customerId) state.customerId = customerId
@@ -291,7 +322,7 @@ watch(() => counterCustomer.value?.id || '', (customerId) => {
 // La opción elegida en /ventas define el destino inicial. La ruta anterior,
 // sin tipo, conserva el comportamiento basado en el rol del usuario.
 const defaultRepartidorId = computed(() => {
-  if (props.saleType === 'counter') {
+  if (props.saleType === 'counter' || isBodyShopOrder.value) {
     return repartidores.value.find(repartidor => repartidor.esMostrador)?.id || ''
   }
   if (props.saleType === 'delivery') {
@@ -326,8 +357,25 @@ const existingOrderStatusError = computed(() =>
     ? 'Solo un administrador puede editar un pedido entregado.'
     : ''
 )
+const internalCustomerError = computed(() => {
+  if (customerStatus.value !== 'success' || availableCustomers.value.length) return ''
+  if (isBodyShopOrder.value) {
+    return 'No hay un cliente configurado como Carrocería. Pide a administración que lo marque en «Gestionar clientes» de pedidos internos.'
+  }
+  if (isInternalCustomerOrder.value) {
+    return 'No hay clientes internos configurados. Pide a administración que los agregue en «Gestionar clientes» de pedidos internos.'
+  }
+  return ''
+})
+const bodyShopRepartidorError = computed(() =>
+  isBodyShopOrder.value && repartidorStatus.value === 'success' && !repartidores.value.some(repartidor => repartidor.esMostrador)
+    ? 'No hay un repartidor «Mostrador» activo para entregar el pedido.'
+    : ''
+)
 const catalogError = computed(() =>
   existingOrderStatusError.value
+  || internalCustomerError.value
+  || bodyShopRepartidorError.value
   || existingOrderError.value?.data?.statusMessage
   || (isCounterSale.value && !isEditing.value
     ? counterCustomerError.value?.data?.statusMessage
@@ -451,6 +499,7 @@ const canSubmit = computed(() =>
   && (!repartidorRequired.value || Boolean(state.repartidorId))
   && Boolean(state.orderDate)
   && lines.value.length > 0
+  && (!isBodyShopOrder.value || Boolean(cvrServiceOrder.value))
   && !catalogsLoading.value
   && !formDisabled.value
 )
@@ -614,6 +663,9 @@ async function confirmSubmit(
             paymentMethod: data.paymentMethod || null,
             paymentDate: data.paymentDate || null,
             observations: data.observations || null,
+            ...(isBodyShopOrder.value && cvrServiceOrder.value
+              ? { cvrServiceOrderId: cvrServiceOrder.value.id }
+              : {}),
             ...(intent === 'save-and-pay'
               ? {
                   initialPayment: {
@@ -701,6 +753,11 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
         class="contents"
         @submit="reviewOrder"
       >
+        <OrdersCvrServiceOrderPicker
+          v-if="isBodyShopOrder"
+          v-model="cvrServiceOrder"
+          :disabled="formDisabled"
+        />
         <InventoryWarehousePicker
           v-model="state.warehouseId"
           :readonly="!mayChooseWarehouse"
@@ -733,6 +790,9 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
             :show-payment-selectors="props.saleType !== 'delivery'"
             :quote-mode="isQuoteMode"
             :counter-sale="props.saleType === 'counter'"
+            :counter-pickup="isBodyShopOrder"
+            :fixed-customer-name="bodyShopCustomer ? siigoCustomerName(bodyShopCustomer) || 'Carrocería' : undefined"
+            :internal-customers="isInternalCustomerOrder"
             :show-customer-balance="isDeliverySale && !isQuoteMode"
             @customer-created="onCustomerCreated"
             @counter-customer-selected="onCounterCustomerSelected"
@@ -768,7 +828,7 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
           :disabled="reviewDisabled"
           :quote-mode="isQuoteMode"
           :editing="isEditing"
-          :show-save-draft="!isEditing && !isCounterSale"
+          :show-save-draft="!isEditing && !pickupAtCounter"
           :cancel-to="cancelPath"
           @save-draft="saveAsQuote"
         />
@@ -807,6 +867,15 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
             </p>
           </div>
           <div v-else-if="pendingSubmission" class="space-y-4">
+            <div v-if="isBodyShopOrder && cvrServiceOrder">
+              <p class="text-sm text-muted">
+                Orden de trabajo
+              </p>
+              <p class="font-medium">
+                {{ cvrServiceOrder.orderNumber }}
+                <span class="text-muted">· {{ cvrServiceOrderDescription(cvrServiceOrder) }}</span>
+              </p>
+            </div>
             <div>
               <p class="text-sm text-muted">
                 Cliente
@@ -815,7 +884,7 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
                 {{ selectedCustomerName }}
               </p>
             </div>
-            <div v-if="!isCounterSale">
+            <div v-if="!pickupAtCounter">
               <p class="text-sm text-muted">
                 Fecha de entrega
               </p>
@@ -831,7 +900,7 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
                 {{ pendingRepartidor?.nombre || '—' }}
               </p>
             </div>
-            <div v-if="isCounterSale">
+            <div v-if="pickupAtCounter">
               <p class="text-sm text-muted">
                 Método de pago
               </p>
@@ -953,7 +1022,7 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
             v-else
             :editing="isEditing"
             :is-delivery-sale="isDeliverySale"
-            :is-counter-sale="isCounterSale"
+            :is-counter-sale="pickupAtCounter"
             :may-save-draft="maySaveDraft"
             :may-manage-payment="mayManagePayment"
             :saving="saving"

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   config: { url: 'https://cvr.example.test', token: 't'.repeat(40) },
   findFirst: vi.fn(),
   updateMany: vi.fn(),
+  findCustomer: vi.fn(),
   getOrder: vi.fn()
 }))
 
@@ -16,7 +17,10 @@ vi.stubGlobal('createError', createError)
 vi.stubGlobal('$fetch', mocks.fetch)
 vi.mock('#app/nuxt', async importOriginal => ({ ...(await importOriginal<object>()), useRuntimeConfig: () => ({ cvrIntegration: mocks.config }) }))
 vi.mock('../../server/utils/prisma', () => ({
-  usePrisma: () => ({ salesOrder: { findFirst: mocks.findFirst, updateMany: mocks.updateMany } })
+  usePrisma: () => ({
+    salesOrder: { findFirst: mocks.findFirst, updateMany: mocks.updateMany },
+    siigoCustomer: { findUnique: mocks.findCustomer }
+  })
 }))
 vi.mock('../../server/utils/orders', () => ({
   getOrder: mocks.getOrder,
@@ -24,7 +28,7 @@ vi.mock('../../server/utils/orders', () => ({
 }))
 
 const { getCvrServiceOrder, searchCvrServiceOrders } = await import('../../server/utils/cvr-integration')
-const { updateOrderCvrServiceOrder } = await import('../../server/utils/order-cvr-link')
+const { resolveNewOrderCvrLink, updateOrderCvrServiceOrder } = await import('../../server/utils/order-cvr-link')
 
 const serviceOrderId = '3f2b6c1e-8a4d-4f7e-9b2a-1c5d7e9f0a12'
 const serviceOrder = {
@@ -173,11 +177,56 @@ describe('vínculo del pedido', () => {
   })
 })
 
+describe('pedido interno de Carrocería nuevo', () => {
+  const customerId = '6a0f5f2c-1d3e-4b7a-9c8d-2e4f6a8b0c1d'
+
+  it('valida la orden en CVR y devuelve las columnas del vínculo', async () => {
+    mocks.findCustomer.mockResolvedValue({ cvrWorkshopSlug: 'carroceria' })
+    mocks.fetch.mockResolvedValue(serviceOrder)
+    const link = await resolveNewOrderCvrLink(customerId, serviceOrderId, mostrador)
+    expect(link).toMatchObject({
+      cvrServiceOrderId: serviceOrderId,
+      cvrServiceOrderFolio: 'CAR-0007',
+      cvrLinkedByEmail: 'mostrador@example.test'
+    })
+    expect(link.cvrLinkedAt).toBeInstanceOf(Date)
+  })
+
+  it('solo admin y mostrador crean pedidos de Carrocería con orden', async () => {
+    mocks.findCustomer.mockResolvedValue({ cvrWorkshopSlug: 'carroceria' })
+    mocks.fetch.mockResolvedValue(serviceOrder)
+    await resolveNewOrderCvrLink(customerId, serviceOrderId, { role: 'admin', email: 'admin@example.test' } as never)
+    for (const role of ['vendedor', 'repartidor', 'igualaciones', 'consulta']) {
+      await expect(resolveNewOrderCvrLink(customerId, serviceOrderId, { role, email: 'x' } as never))
+        .rejects.toMatchObject({ statusCode: 403 })
+    }
+  })
+
+  it('rechaza un cliente que no representa a Carrocería sin consultar CVR', async () => {
+    mocks.findCustomer.mockResolvedValue({ cvrWorkshopSlug: null })
+    await expect(resolveNewOrderCvrLink(customerId, serviceOrderId, mostrador)).rejects.toMatchObject({ statusCode: 422 })
+    mocks.findCustomer.mockResolvedValue(null)
+    await expect(resolveNewOrderCvrLink(customerId, serviceOrderId, mostrador)).rejects.toMatchObject({ statusCode: 422 })
+    expect(mocks.fetch).not.toHaveBeenCalled()
+  })
+
+  it('orden inexistente, cancelada o CVR caído: error antes de crear el pedido', async () => {
+    mocks.findCustomer.mockResolvedValue({ cvrWorkshopSlug: 'carroceria' })
+    mocks.fetch.mockRejectedValueOnce(fetchError(404))
+    await expect(resolveNewOrderCvrLink(customerId, serviceOrderId, mostrador)).rejects.toMatchObject({ statusCode: 422 })
+    mocks.fetch.mockResolvedValueOnce({ ...serviceOrder, status: 'CANCELLED' })
+    await expect(resolveNewOrderCvrLink(customerId, serviceOrderId, mostrador)).rejects.toMatchObject({ statusCode: 422 })
+    mocks.fetch.mockRejectedValueOnce(new Error('timeout'))
+    await expect(resolveNewOrderCvrLink(customerId, serviceOrderId, mostrador)).rejects.toMatchObject({ statusCode: 502 })
+  })
+})
+
 describe('conservación del vínculo', () => {
   const source = readFileSync(new URL('../../server/utils/orders.ts', import.meta.url), 'utf8')
 
   it('crear, editar, convertir y cambiar estado no escriben las columnas del vínculo', () => {
-    // Solo order-cvr-link.ts escribe cvrServiceOrder*; orders.ts únicamente las lee en el detalle.
+    // Solo order-cvr-link.ts arma cvrServiceOrder*; createOrder recibe el vínculo ya validado
+    // (resolveNewOrderCvrLink) y lo guarda tal cual. El resto de orders.ts solo lee las columnas.
     expect(source).not.toMatch(/cvrServiceOrderId\s*:/)
     expect(source).not.toMatch(/cvrLinked(At|ByEmail)\s*:/)
   })

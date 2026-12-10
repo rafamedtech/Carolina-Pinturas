@@ -1,9 +1,56 @@
-import { canLinkCvrServiceOrder, canLinkCvrServiceOrderOnDelivered } from '~/utils/roleAccess'
+import { canCreateInternalOrders, canLinkCvrServiceOrder, canLinkCvrServiceOrderOnDelivered } from '~/utils/roleAccess'
 import type { AppUser } from '~/types/siigo'
 import { getCvrServiceOrder } from './cvr-integration'
 import { getOrder, orderVisibilityWhere } from './orders'
 import type { UpdateOrderCvrServiceOrderInput } from './order-validation'
 import { usePrisma } from './prisma'
+
+export interface OrderCvrLink {
+  cvrServiceOrderId: string
+  cvrServiceOrderFolio: string
+  cvrLinkedAt: Date
+  cvrLinkedByEmail: string
+}
+
+/**
+ * Pedido interno de Carrocería creado desde su página: valida la orden de trabajo antes de crear
+ * el pedido para que el pedido y su vínculo se guarden juntos. Si CVR no responde, no se crea nada.
+ */
+export async function resolveNewOrderCvrLink(
+  customerId: string,
+  cvrServiceOrderId: string,
+  user: AppUser
+): Promise<OrderCvrLink> {
+  if (!canCreateInternalOrders(user.role)) {
+    throw createError({ statusCode: 403, statusMessage: 'No tienes permiso para crear pedidos internos de Carrocería.' })
+  }
+
+  const customer = await usePrisma().siigoCustomer.findUnique({
+    where: { id: customerId },
+    select: { cvrWorkshopSlug: true }
+  })
+  if (customer?.cvrWorkshopSlug !== 'carroceria') {
+    throw createError({
+      statusCode: 422,
+      statusMessage: 'Solo los pedidos internos de Carrocería se vinculan con órdenes de CVR.'
+    })
+  }
+
+  const serviceOrder = await getCvrServiceOrder(cvrServiceOrderId)
+  if (!serviceOrder) {
+    throw createError({ statusCode: 422, statusMessage: 'La orden no existe en CVR o no es de Carrocería.' })
+  }
+  if (serviceOrder.status === 'CANCELLED') {
+    throw createError({ statusCode: 422, statusMessage: 'La orden de CVR está cancelada.' })
+  }
+
+  return {
+    cvrServiceOrderId: serviceOrder.id,
+    cvrServiceOrderFolio: serviceOrder.orderNumber,
+    cvrLinkedAt: new Date(),
+    cvrLinkedByEmail: user.email
+  }
+}
 
 /**
  * CVR-21 · Vincula un pedido interno de Carrocería con una orden de trabajo de CVR.

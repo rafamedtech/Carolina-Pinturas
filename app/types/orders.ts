@@ -34,6 +34,8 @@ export interface RepartidorDetail {
 
 export type OrderDiscountType = 'porcentaje' | 'monto'
 export type OrderSaleType = 'counter' | 'delivery'
+/** Pedido interno: `cliente` = cliente interno; `carroceria` = taller de Carrocería con orden de trabajo de CVR. */
+export type InternalOrderKind = 'cliente' | 'carroceria'
 
 export interface OrderStatus {
   key: string
