@@ -28,6 +28,11 @@ const props = withDefaults(defineProps<{
   internalCustomers?: boolean
   /** Entrega por mostrador sin ser venta de mostrador: oculta repartidor, entrega y estado de pago. */
   counterPickup?: boolean
+  /**
+   * Pedido interno de Carrocería nuevo: la tarjeta incluye la orden de trabajo (slot `lead`)
+   * y oculta teléfono, domicilio y método de pago, que no aplican al capturarlo.
+   */
+  bodyShop?: boolean
 }>(), {
   repartidorRequired: false,
   lockOrderFields: false,
@@ -39,9 +44,10 @@ const props = withDefaults(defineProps<{
   showCustomerBalance: false,
   fixedCustomerName: undefined,
   internalCustomers: false,
-  counterPickup: false
+  counterPickup: false,
+  bodyShop: false
 })
-const pickupAtCounter = computed(() => props.counterSale || props.counterPickup)
+const pickupAtCounter = computed(() => props.counterSale || props.counterPickup || props.bodyShop)
 
 const emit = defineEmits<{
   customerCreated: [customer: SiigoCustomer]
@@ -162,12 +168,27 @@ function selectCounterCustomer() {
 <template>
   <UCard>
     <template #header>
-      <h2 class="font-semibold text-primary">
-        {{ props.quoteMode ? 'Datos de la cotización' : 'Información general' }}
-      </h2>
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="font-semibold text-primary">
+          {{ props.quoteMode
+            ? 'Datos de la cotización'
+            : props.bodyShop ? 'Orden de trabajo e información general' : 'Información general' }}
+        </h2>
+        <UBadge
+          v-if="props.bodyShop"
+          label="Carrocería CVR"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-car"
+        />
+      </div>
     </template>
 
     <div class="grid gap-4 sm:grid-cols-2">
+      <div v-if="$slots.lead" class="border-b border-default pb-4 sm:col-span-2">
+        <slot name="lead" />
+      </div>
+
       <UFormField
         name="customerId"
         label="Cliente"
@@ -231,6 +252,7 @@ function selectCounterCustomer() {
 
       <div
         v-if="!props.counterSale
+          && !props.bodyShop
           && selectedCustomer
           && (selectedCustomerPhone || selectedCustomerAddress)"
         class="grid gap-4 sm:col-span-2 sm:grid-cols-2"
@@ -352,6 +374,7 @@ function selectCounterCustomer() {
 
       <UFormField
         v-if="!props.quoteMode
+          && !props.bodyShop
           && props.showPayment
           && props.showPaymentSelectors
           && !props.lockOrderFields"
@@ -369,7 +392,7 @@ function selectCounterCustomer() {
       </UFormField>
 
       <UFormField
-        v-if="!props.quoteMode && !props.counterSale && !props.counterPickup && !props.lockOrderFields"
+        v-if="!props.quoteMode && !pickupAtCounter && !props.lockOrderFields"
         name="requiresInvoice"
         label="Facturación"
       >

@@ -669,8 +669,10 @@ async function confirmSubmit(
             warehouseId: data.warehouseId || null,
             repartidorId: data.repartidorId || null,
             promisedDate: data.promisedDate || null,
-            paymentMethod: data.paymentMethod || null,
-            paymentDate: data.paymentDate || null,
+            // Carrocería no captura el pago al crear (regla de UI; el servidor acepta ambos): se registra
+            // después desde el detalle. Va tras `...data` para sobrescribir los valores por omisión del estado.
+            paymentMethod: isBodyShopOrder.value ? null : data.paymentMethod || null,
+            paymentDate: isBodyShopOrder.value ? null : data.paymentDate || null,
             observations: data.observations || null,
             ...(isBodyShopOrder.value && cvrServiceOrder.value
               ? { cvrServiceOrderId: cvrServiceOrder.value.id }
@@ -762,11 +764,6 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
         class="contents"
         @submit="reviewOrder"
       >
-        <OrdersCvrServiceOrderPicker
-          v-if="isBodyShopOrder"
-          v-model="cvrServiceOrder"
-          :disabled="formDisabled"
-        />
         <InventoryWarehousePicker
           v-model="state.warehouseId"
           :readonly="!mayChooseWarehouse"
@@ -800,12 +797,20 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
             :quote-mode="isQuoteMode"
             :counter-sale="props.saleType === 'counter'"
             :counter-pickup="isBodyShopOrder"
+            :body-shop="isBodyShopOrder"
             :fixed-customer-name="bodyShopCustomer ? siigoCustomerName(bodyShopCustomer) || 'Carrocería' : undefined"
             :internal-customers="isInternalCustomerOrder"
             :show-customer-balance="isDeliverySale && !isQuoteMode"
             @customer-created="onCustomerCreated"
             @counter-customer-selected="onCounterCustomerSelected"
-          />
+          >
+            <template v-if="isBodyShopOrder" #lead>
+              <OrdersCvrServiceOrderPicker
+                v-model="cvrServiceOrder"
+                :disabled="formDisabled"
+              />
+            </template>
+          </OrdersOrderCustomerFields>
 
           <OrdersOrderProductPicker
             :products="products?.results || []"
@@ -909,7 +914,7 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
                 {{ pendingRepartidor?.nombre || '—' }}
               </p>
             </div>
-            <div v-if="pickupAtCounter">
+            <div v-if="pickupAtCounter && !isBodyShopOrder">
               <p class="text-sm text-muted">
                 Método de pago
               </p>
@@ -1034,6 +1039,7 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
             :is-counter-sale="pickupAtCounter"
             :may-save-draft="maySaveDraft"
             :may-manage-payment="mayManagePayment"
+            :allow-payment="!isBodyShopOrder"
             :saving="saving"
             :submission-intent="submissionIntent"
             :send-blocked="sendBlockedByRepartidor"

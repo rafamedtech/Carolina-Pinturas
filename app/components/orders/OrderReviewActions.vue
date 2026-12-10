@@ -1,7 +1,7 @@
 <script setup lang="ts">
 type OrderReviewSubmissionIntent = 'draft' | 'save' | 'save-and-pay'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   editing?: boolean
   isDeliverySale: boolean
   isCounterSale: boolean
@@ -12,14 +12,21 @@ withDefaults(defineProps<{
   sendBlocked: boolean
   sendButtonLabel: string
   documentNoun: string
+  /** Falso cuando el flujo no cobra al crear (Carrocería): oculta «Guardar y pagar». */
+  allowPayment?: boolean
 }>(), {
-  editing: false
+  editing: false,
+  allowPayment: true
 })
 
 const emit = defineEmits<{
   edit: []
   submit: [intent: OrderReviewSubmissionIntent]
 }>()
+
+// Sin «Guardar y pagar» (p. ej. Carrocería), «Guardar pedido» es la acción principal.
+const showSendOrPay = computed(() =>
+  !props.isCounterSale || (props.mayManagePayment && props.allowPayment))
 </script>
 
 <template>
@@ -49,8 +56,8 @@ const emit = defineEmits<{
         v-if="isCounterSale || maySaveDraft"
         :label="isCounterSale ? 'Guardar pedido' : 'Guardar cotización'"
         icon="i-lucide-save"
-        color="neutral"
-        variant="soft"
+        :color="showSendOrPay ? 'neutral' : 'primary'"
+        :variant="showSendOrPay ? 'soft' : 'solid'"
         class="justify-center"
         :loading="saving && (isCounterSale
           ? submissionIntent === 'save'
@@ -59,7 +66,7 @@ const emit = defineEmits<{
         @click="emit('submit', isCounterSale ? 'save' : 'draft')"
       />
       <UButton
-        v-if="!isCounterSale || mayManagePayment"
+        v-if="showSendOrPay"
         :label="isCounterSale ? 'Guardar y pagar' : sendButtonLabel"
         :icon="isCounterSale ? 'i-lucide-circle-dollar-sign' : 'i-lucide-send'"
         class="justify-center"

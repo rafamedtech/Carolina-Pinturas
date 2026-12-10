@@ -37,6 +37,18 @@ describe('OrderReviewActions', () => {
     expect(wrapper.text()).toContain('Guardar y pagar')
   })
 
+  it('deja Guardar pedido como acción principal sin Guardar y pagar (Carrocería)', async () => {
+    const wrapper = await mountSuspended(OrderReviewActions, {
+      props: { ...baseProps, isCounterSale: true, allowPayment: false }
+    })
+
+    expect(wrapper.findAll('button').map(button => button.text().trim()))
+      .toEqual(['Editar', 'Guardar pedido'])
+    const save = wrapper.findAllComponents({ name: 'UButton' }).find(button => button.text().includes('Guardar pedido'))!
+    expect(save.props('color')).toBe('primary')
+    expect(save.props('variant')).toBe('solid')
+  })
+
   it('muestra una sola acción de guardado al editar un pedido', async () => {
     const wrapper = await mountSuspended(OrderReviewActions, {
       props: { ...baseProps, editing: true, isDeliverySale: true }
