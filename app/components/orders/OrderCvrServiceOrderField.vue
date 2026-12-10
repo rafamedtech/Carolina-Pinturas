@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { refDebounced } from '@vueuse/core'
 import type { SalesOrderDetail } from '~/types/orders'
-import { cvrServiceOrderStatusLabel, type CvrServiceOrderOption } from '~/utils/cvrServiceOrder'
 
 /**
  * CVR-21 · Orden de trabajo de Carrocería (CVR) vinculada a un pedido interno.
@@ -21,38 +19,9 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
-const searchTerm = shallowRef('')
-const debouncedSearch = refDebounced(searchTerm, 300)
-const menuOpen = shallowRef(false)
 const saving = shallowRef(false)
 const selectable = computed(() => props.canEdit && props.cvrWorkshop === 'carroceria')
-
-const { data: options, status, error, refresh } = useFetch<CvrServiceOrderOption[]>('/api/cvr/service-orders', {
-  query: computed(() => ({ search: debouncedSearch.value })),
-  server: false,
-  lazy: true,
-  immediate: false,
-  watch: false,
-  default: () => []
-})
-
-watch([menuOpen, debouncedSearch], ([open]) => {
-  if (open && selectable.value) refresh()
-})
-
-const loading = computed(() => status.value === 'pending')
-const loadError = computed(() => error.value?.data?.statusMessage || (error.value ? 'No fue posible consultar CVR.' : ''))
-// Con error no se muestran resultados anteriores: el aviso y «Reintentar» quedan visibles.
-const items = computed(() => (error.value ? [] : options.value ?? []).map(order => ({
-  value: order.id,
-  label: order.orderNumber,
-  description: [
-    `${order.vehicle.make} ${order.vehicle.model} ${order.vehicle.year}`,
-    order.vehicle.licensePlate,
-    order.customerName,
-    cvrServiceOrderStatusLabel(order.status)
-  ].filter(Boolean).join(' · ')
-})))
+const { searchTerm, menuOpen, loading, loadError, items, refresh } = useCvrServiceOrderSearch(selectable)
 
 async function link(serviceOrderId: string | null) {
   if (saving.value || serviceOrderId === (props.cvrServiceOrder?.id ?? null)) return

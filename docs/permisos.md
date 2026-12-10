@@ -9,6 +9,8 @@ C = consulta · R = registra · A = autoriza o revierte · — = sin acceso
 | Flujo | admin | mostrador | vendedor | repartidor | igualaciones | consulta |
 | --- | --- | --- | --- | --- | --- | --- |
 | Pedidos y cotizaciones | R/A | R | R | R (estados de reparto) | C (cola de igualaciones) | C |
+| Pedidos internos: pestaña «Internos» | R/A | R | — | — | — | C |
+| Pedidos internos: alta (cliente interno o Carrocería con OT) | R/A | R | — | — | — | — |
 | Cobros de pedido (uno a la vez) | R/A | R | R | — | — | C |
 | Anular pagos y cobros (con motivo) | A | — | — | — | — | — |
 | Crédito del pedido y cobros a varios pedidos (`/cobranza`) | R/A | — | — | — | — | C |
@@ -29,6 +31,8 @@ Mostrador ve las compras con cantidades, recibido y recepciones; el servidor env
 El costo unitario de inventario es el último costo de compra, así que solo lo ven admin y consulta: `GET /api/inventory/*` elimina `unitCost`, `costCurrency`, `initialUnitCost` e `initialCostCurrency` para los demás roles (`inventoryForRole`). La tabla de existencias, el detalle de producto y el formulario de entradas ocultan el costo; el inventario inicial sigue pidiendo costo porque es obligatorio.
 
 Los pedidos nuevos salen del almacén por omisión (`inventory_settings.default_order_warehouse_id`, Configuración › Inventario, inicializado con «Mostrador»). Solo admin elige otro almacén al crear o editar un pedido, cambia el almacén por omisión o usa `PATCH /api/orders/[id]/warehouse`. Si otro rol envía un almacén, el servidor lo ignora sin error: al crear usa el de omisión y al editar conserva el actual (`resolveOrderWarehouse` en `server/utils/order-warehouse.ts`). Un pedido sin almacén toma el de omisión al editarse o al reservar. El almacén por omisión no se puede desactivar.
+
+Los pedidos internos (cliente marcado en Configuración › Pedidos internos) se ven en la pestaña «Internos» de `/ventas` (`canViewInternalOrders`: admin, mostrador, consulta; `GET /api/orders?view=internal_customers` responde 403 a los demás). Admin y mostrador los crean desde Nuevo › Pedido interno (`canCreateInternalOrders`), que pregunta si es para un cliente interno (`/ventas/nuevo-pedido?tipo=interno`) o para el taller de Carrocería (`?tipo=carroceria`). El pedido de Carrocería exige una orden de trabajo de CVR y siempre lo entrega mostrador: se crea como `entregado`. El servidor vuelve a validar el rol, que el cliente sea Carrocería y la orden en CVR (`resolveNewOrderCvrLink` en `server/utils/order-cvr-link.ts`). Esa validación aplica cuando el alta trae `cvrServiceOrderId`. El flujo normal de pedidos sigue permitiendo elegir un cliente interno o Carrocería a cualquier rol de captura y ligar la OT después (`PATCH /api/orders/[id]/cvr-order`), así que la OT obligatoria y la opción «Pedido interno» del menú son reglas de la pantalla, no del servidor. La pestaña «Internos» tampoco es una restricción de datos: la lista general y el detalle ya muestran pedidos internos a los roles con acceso a pedidos.
 
 ## Trazabilidad
 

@@ -5,6 +5,7 @@ import {
 } from '~/utils/roleAccess'
 import { requireRole } from '../../utils/auth'
 import { createOrder } from '../../utils/orders'
+import { resolveNewOrderCvrLink } from '../../utils/order-cvr-link'
 import { createOrderSchema } from '../../utils/order-validation'
 import { usePrisma } from '../../utils/prisma'
 import { getSiigoOrderCustomer } from '../../utils/siigo-order-customer'
@@ -52,5 +53,10 @@ export default eventHandler(async (event) => {
     }
   }
 
-  return createOrder(parsed.data, user, customer, productsById, repartidor)
+  // Antes de crear: si CVR rechaza la orden o no responde, no se crea el pedido.
+  const cvrLink = parsed.data.cvrServiceOrderId
+    ? await resolveNewOrderCvrLink(parsed.data.customerId, parsed.data.cvrServiceOrderId, user)
+    : null
+
+  return createOrder(parsed.data, user, customer, productsById, repartidor, cvrLink)
 })

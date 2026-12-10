@@ -7,7 +7,7 @@ import { tableQueryField, tableQueryText, tableQueryPage, tableQueryRange, table
 import type { OrderDateRange, OrderStatus, SalesOrderListItem, SalesOrderListResponse } from '~/types/orders'
 import type { CsvColumn } from '@rafamedtech/nuxt-shared/utils'
 import { ORDER_PAYMENT_METHODS, orderHasPaymentStatus, orderPaymentStatusLabel } from '~/utils/orderPayment'
-import { canCreateOrders } from '~/utils/roleAccess'
+import { canCreateInternalOrders, canCreateOrders, canViewInternalOrders } from '~/utils/roleAccess'
 
 const props = withDefaults(defineProps<{
   title?: string
@@ -31,7 +31,7 @@ const ORDER_VIEW_KEYS = [
   'internos'
 ] as const
 const IGUALACION_VIEW_KEYS = ['mostrador', 'vendedor']
-const canViewInternal = computed(() => ['admin', 'consulta'].includes(user.value?.role ?? ''))
+const canViewInternal = computed(() => canViewInternalOrders(user.value?.role))
 function selectionFromQuery(query: typeof route.query) {
   const queryValue = (value: unknown) => typeof value === 'string' ? value : ''
   return props.igualacion
@@ -74,6 +74,8 @@ const page = shallowRef(1)
 const pageSize = 25
 const canCreate = computed(() => Boolean(user.value && canCreateOrders(user.value.role)))
 const customerManagerOpen = shallowRef(false)
+const internalOrderTypeOpen = shallowRef(false)
+const canCreateInternal = computed(() => canCreateInternalOrders(user.value?.role))
 
 const { returnTo } = useTableQuery([
   tableQueryField('search', filter, tableQueryText()),
@@ -295,7 +297,14 @@ const newOrderItems = computed<DropdownMenuItem[][]>(() => [[
         returnTo: returnTo.value
       }
     }
-  }
+  },
+  ...(canCreateInternal.value
+    ? [{
+        label: 'Pedido interno',
+        icon: 'i-lucide-building-2',
+        onSelect: () => { internalOrderTypeOpen.value = true }
+      }]
+    : [])
 ]])
 
 const filterValues = useListFilterBindings({ paymentStatus: paymentStatusKey, paymentMethod: paymentMethodKey, hideCancelled, hideQuotes })
@@ -374,6 +383,7 @@ const listConfig = computed<ListLayoutConfig>(() => ({
     <template #overlays>
       <OrdersOrderListPreviewModal v-model:open="detailOpen" :order="selectedOrder" :return-to="returnTo" />
       <OrdersInternalOrderCustomersModal v-if="user?.role === 'admin'" v-model:open="customerManagerOpen" @saved="refresh()" />
+      <OrdersInternalOrderTypeModal v-if="canCreateInternal" v-model:open="internalOrderTypeOpen" :return-to="returnTo" />
     </template>
   </ListLayout>
 </template>
