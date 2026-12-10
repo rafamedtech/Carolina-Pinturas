@@ -185,7 +185,14 @@ const csvColumns = computed<CsvColumn<SalesOrderListItem>[]>(() => {
   }
 
   if (isInternalCustomersView.value) {
-    columns.push({ key: 'tags', label: 'Etiquetas', value: row => (row.tags ?? []).join(', ') })
+    columns.push(
+      { key: 'cvrServiceOrder', label: 'Orden de trabajo', value: row => row.cvrServiceOrder?.folio ?? '' },
+      { key: 'cvrVehicle', label: 'Vehículo', value: row => row.cvrServiceOrder?.vehicle ?? '' },
+      { key: 'cvrVehiclePlate', label: 'Placas', value: row => row.cvrServiceOrder?.plate ?? '' },
+      { key: 'cvrCustomer', label: 'Cliente del taller', value: row => row.cvrServiceOrder?.customerName ?? '' },
+      { key: 'material', label: 'Material', value: row => (row.partidas ?? []).map(item => `${item.quantity} x ${item.name}`).join(' | ') },
+      { key: 'tags', label: 'Etiquetas', value: row => (row.tags ?? []).join(', ') }
+    )
   }
 
   if (isDeliveredView.value) {
@@ -321,7 +328,7 @@ const { columns, sorting, columnVisibility, selectedOrder, detailOpen, openOrder
 const listConfig = computed<ListLayoutConfig>(() => ({
   id: props.igualacion ? 'igualaciones' : 'sales-orders', title: props.title,
   empty: props.igualacion ? 'No hay igualaciones para mostrar.' : 'No hay pedidos para mostrar.',
-  search: { placeholder: 'Buscar pedido o cliente' }, dateFilter: { subject: props.igualacion ? 'igualaciones' : 'pedidos' },
+  search: { placeholder: isInternalCustomersView.value ? 'Buscar pedido, orden de trabajo o placas' : 'Buscar pedido o cliente' }, dateFilter: { subject: props.igualacion ? 'igualaciones' : 'pedidos' },
   tabs: statusTabItems.value,
   filters: [
     { key: 'paymentStatus', label: 'Estado de pago', type: 'select', defaultValue: 'all', items: paymentStatusOptions },
@@ -376,6 +383,7 @@ const listConfig = computed<ListLayoutConfig>(() => ({
         :orders="rows"
         :loading="false"
         :igualacion="igualacion"
+        :internal="isInternalCustomersView"
         :return-to="returnTo"
         @open="openOrder"
       />

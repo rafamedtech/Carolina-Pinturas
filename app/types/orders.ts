@@ -34,6 +34,14 @@ export interface RepartidorDetail {
 
 export type OrderDiscountType = 'porcentaje' | 'monto'
 export type OrderSaleType = 'counter' | 'delivery'
+/** Trabajo del taller copiado de la OT de CVR al vincularla; vehículo, placas y cliente pueden faltar en vínculos antiguos. */
+export interface CvrServiceOrderSummary {
+  folio: string
+  vehicle: string | null
+  plate: string | null
+  customerName: string | null
+}
+
 /** Pedido interno: `cliente` = cliente interno; `carroceria` = taller de Carrocería con orden de trabajo de CVR. */
 export type InternalOrderKind = 'cliente' | 'carroceria'
 
@@ -65,6 +73,8 @@ export interface SalesOrderListItem {
   paymentStatus: string
   paymentMethod: string | null
   tags?: string[]
+  /** Pedido interno de Carrocería: OT de CVR y copia del trabajo del taller (null en los demás). */
+  cvrServiceOrder?: CvrServiceOrderSummary | null
   invoiceCreated?: boolean
   siigoInvoiceName?: string | null
   siigoInvoiceId?: string | null
@@ -181,12 +191,11 @@ export interface SalesOrderDetail extends SalesOrderListItem {
   /** CVR-21: taller de CVR que representa hoy el cliente del pedido (muestra el selector). */
   cvrWorkshop: CvrWorkshopSlug | null
   /** CVR-21: orden de trabajo de CVR vinculada; se conserva aunque cambie el cliente. */
-  cvrServiceOrder: {
+  cvrServiceOrder: (CvrServiceOrderSummary & {
     id: string
-    folio: string
     linkedAt: string
     linkedByEmail: string
-  } | null
+  }) | null
   requiresInvoice: boolean
   isCounterSale: boolean
   invoiceCreated: boolean

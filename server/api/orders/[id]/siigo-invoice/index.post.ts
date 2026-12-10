@@ -151,6 +151,9 @@ export default eventHandler(async (event): Promise<OrderSiigoInvoice> => {
   if (order.status.key === 'borrador') {
     throw createError({ statusCode: 409, statusMessage: 'Convierte la cotización en pedido antes de crear la factura.' })
   }
+  if (order.cvrWorkshop === 'carroceria') {
+    throw createError({ statusCode: 422, statusMessage: 'Los pedidos internos de Carrocería no se facturan.' })
+  }
   if (!order.requiresInvoice) {
     throw createError({ statusCode: 422, statusMessage: 'Este pedido está marcado como “No requiere factura”.' })
   }

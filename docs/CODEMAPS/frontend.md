@@ -8,7 +8,7 @@ Patrón: páginas finas que montan un componente de módulo. Listados con `ListP
 ## Páginas → componente raíz → API
 / → HomeDashboard (useSalesDashboard) → /api/dashboard/summary
 /ventas, /igualaciones → OrdersOrderList (useOrderListTable) → /api/orders
-/pedidos-internos → redirige a /ventas?view=internos
+/pedidos-internos → redirige a /ventas?view=internos (columnas OT, vehículo, cliente del taller, material; cliente, estado de pago y total ocultos por omisión)
 /ventas/nuevo-pedido, /ventas/nueva-cotizacion, /ventas/[id]/editar → OrdersOrderEditor (useOrderDraft) → /api/orders, /api/siigo/customers, /api/siigo/products
 /ventas/nuevo-pedido?tipo=interno|carroceria → OrdersOrderEditor `internal-kind` (admin, mostrador; middleware de página). Carrocería: cliente fijo, entrega en mostrador, CvrServiceOrderPicker (useCvrServiceOrderSearch → /api/cvr/service-orders) obligatorio
 /ventas/[id] → OrdersOrderDetail → /api/orders/[id] (+ payments, siigo-invoice, status…)
@@ -33,7 +33,7 @@ Patrón: páginas finas que montan un componente de módulo. Listados con `ListP
 ## Componentes (`app/components`)
 raíz: SiigoLoadingOverlay, TeamsMenu, UserMenu · auth: AuthCard · detail: DetailBreadcrumbs, DetailTabs (locales, no en la capa)
 list: ListFilterFields, ListFiltersModal, ListLayout, ListPage, ListViews
-orders/: OrderList(+Cards), OrderEditor, OrderDetail, OrderDetailItems, OrderLinesTable, OrderLineCards, OrderCustomerFields, OrderCustomerBalance, OrderCustomerCreateModal, OrderCancelModal, OrderHistoryList, OrderItemComposition, OrderItemDeleteModal, OrderFormActions, OrderDatePicker, OrderDateRangePicker, InternalOrderCustomersModal, InternalOrderTypeModal (Nuevo › Pedido interno), CvrServiceOrderPicker, OrderCvrServiceOrderField, …
+orders/: OrderList(+Cards), OrderEditor, OrderDetail, OrderDetailItems, OrderLinesTable, OrderLineCards, OrderCustomerFields, OrderCustomerBalance, OrderCustomerCreateModal, OrderCancelModal, OrderHistoryList, OrderItemComposition, OrderItemDeleteModal, OrderFormActions, OrderDatePicker, OrderDateRangePicker, InternalOrderCustomersModal, InternalOrderTypeModal (Nuevo › Pedido interno), CvrServiceOrderPicker, OrderWorkshopJobCard (detalle de Carrocería: «Trabajo del taller», vincular/cambiar OT), …
 orders/payments/: OrderPaymentsCard, OrderPaymentsModal, OrderPaymentSiigoModal, OrderPaymentVoidModal, OrderHistoricalReceiptModal · orders/: OrderCreditCard, OrderCreditModal (crédito del pedido)
 receivables/: ReceivableList, ReceivableOverview, ReceiptModal, ReceiptDetail
 orders/siigo/: OrderSiigoInvoiceCard, OrderSiigoInvoiceModal, OrderInvoiceCustomerModal, OrderHistoricalInvoiceModal

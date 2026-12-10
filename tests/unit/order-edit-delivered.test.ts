@@ -61,7 +61,7 @@ describe('facturación del cliente al actualizar un pedido', () => {
     mocks.tx.siigoCustomer.findUniqueOrThrow.mockResolvedValue({ requiresInvoice: customerRequiresInvoice })
     await expect(updateOrder(id, { ...input, requiresInvoice }, admin, customer, new Map([[id, product]]), courier))
       .rejects.toBe(stopAfterUpdate)
-    expect(mocks.tx.siigoCustomer.findUniqueOrThrow).toHaveBeenCalledWith({ where: { id }, select: { requiresInvoice: true } })
+    expect(mocks.tx.siigoCustomer.findUniqueOrThrow).toHaveBeenCalledWith({ where: { id }, select: { requiresInvoice: true, cvrWorkshopSlug: true } })
     expect(mocks.tx.salesOrder.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ requiresInvoice: expected })
     }))

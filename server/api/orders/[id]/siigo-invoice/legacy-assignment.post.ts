@@ -33,6 +33,9 @@ export default eventHandler(async (event): Promise<SalesOrderDetail> => {
   if (order.status.key === 'borrador') {
     throw createError({ statusCode: 409, statusMessage: 'Convierte la cotización en pedido antes de asignar una factura.' })
   }
+  if (order.cvrWorkshop === 'carroceria') {
+    throw createError({ statusCode: 422, statusMessage: 'Los pedidos internos de Carrocería no se facturan.' })
+  }
 
   const customer = await getSiigoCustomerDetail(order.customer.id)
   const customerRfc = customer.rfc_id || customer.identification || null
