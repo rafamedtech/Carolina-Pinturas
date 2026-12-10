@@ -6,6 +6,7 @@ import type { OrderStatus, SalesOrderDetail } from '~/types/orders'
 import {
   canCreateOrders,
   canLinkCvrServiceOrder,
+  canLinkCvrServiceOrderOnDelivered,
   canManageOrderLogistics,
   editableOrderStatusKeys
 } from '~/utils/roleAccess'
@@ -78,7 +79,6 @@ const checkingSiigoInvoice = shallowRef(false)
 const markingInvoiceRequired = shallowRef(false)
 const cancelOrderOpen = shallowRef(false)
 const returnOrderOpen = shallowRef(false)
-const mayLinkCvrServiceOrder = computed(() => Boolean(user.value && canWrite.value && canLinkCvrServiceOrder(user.value.role)))
 const mayManageLogistics = computed(() =>
   Boolean(user.value && canManageOrderLogistics(user.value.role))
 )
@@ -94,6 +94,12 @@ const mayEditOrder = computed(() =>
   Boolean(user.value && canCreateOrders(user.value.role) && !isQuote.value)
 )
 const orderIsDelivered = computed(() => order.value?.status.key === 'entregado')
+const mayLinkCvrServiceOrder = computed(() => Boolean(
+  user.value
+  && canWrite.value
+  && canLinkCvrServiceOrder(user.value.role)
+  && (!orderIsDelivered.value || canLinkCvrServiceOrderOnDelivered(user.value.role))
+))
 const mayReturnOrder = computed(() => (orderIsDelivered.value || Boolean(order.value?.status.key === 'cancelado' && order.value.inventoryDispatched)) && ['admin', 'mostrador'].includes(user.value?.role ?? ''))
 const mayChangeStatus = computed(() => canWrite.value && !isQuote.value && (!orderIsDelivered.value || user.value?.role === 'admin'))
 const mayChangeRepartidor = computed(() => mayManageLogistics.value && !orderIsDelivered.value)

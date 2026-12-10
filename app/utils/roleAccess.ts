@@ -62,6 +62,19 @@ export function canLinkCvrServiceOrder(role: UserRole) {
   return CVR_SERVICE_ORDER_LINK_ROLES.includes(role as typeof CVR_SERVICE_ORDER_LINK_ROLES[number])
 }
 
+/**
+ * Roles que vinculan una orden de CVR en un pedido ya entregado. Mostrador incluido: los pedidos
+ * surtidos por ventanilla (repartidor «Mostrador») se crean entregados.
+ */
+export const CVR_SERVICE_ORDER_DELIVERED_LINK_ROLES = [
+  'admin',
+  'mostrador'
+] as const satisfies readonly UserRole[]
+
+export function canLinkCvrServiceOrderOnDelivered(role: UserRole) {
+  return CVR_SERVICE_ORDER_DELIVERED_LINK_ROLES.includes(role as typeof CVR_SERVICE_ORDER_DELIVERED_LINK_ROLES[number])
+}
+
 export function canEditOrderRemision(role: UserRole) {
   return role !== 'igualaciones' && role !== 'consulta'
 }

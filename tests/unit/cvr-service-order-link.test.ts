@@ -151,13 +151,14 @@ describe('vínculo del pedido', () => {
       .rejects.toMatchObject({ statusCode: 409 })
   })
 
-  it('pedido entregado: solo admin cambia el vínculo; cancelado: nadie', async () => {
+  it('pedido entregado: admin y mostrador cambian el vínculo, vendedor no; cancelado: nadie', async () => {
     mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'entregado' })
-    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, mostrador))
+    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role: 'vendedor', email: 'vendedor@example.test' } as never))
       .rejects.toMatchObject({ statusCode: 403 })
     mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'entregado', cvrServiceOrderId: serviceOrderId })
+    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, mostrador)
     await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role: 'admin', email: 'admin@example.test' } as never)
-    expect(mocks.updateMany).toHaveBeenCalledTimes(1)
+    expect(mocks.updateMany).toHaveBeenCalledTimes(2)
     mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'cancelado' })
     await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role: 'admin', email: 'admin@example.test' } as never))
       .rejects.toMatchObject({ statusCode: 422 })
