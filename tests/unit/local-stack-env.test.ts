@@ -88,6 +88,8 @@ describe('buildEnv', () => {
   it('reads Carrocería orders from local CVR with the shared development token (CVR-21)', () => {
     expect(env.NUXT_CVR_INTEGRATION_URL).toBe('http://localhost:3000')
     expect(env.NUXT_CVR_INTEGRATION_TOKEN).toBe('cvr-local-integration-token-solo-desarrollo')
+    expect(env.NUXT_CVR_SYNC_TOKEN).toBe('cvr-local-sync-token-solo-desarrollo-0000')
+    expect(() => assertCleanShell({ NUXT_CVR_SYNC_TOKEN: 'real' })).toThrow(/NUXT_CVR_SYNC_TOKEN/)
     expect(() => assertCleanShell({ NUXT_CVR_INTEGRATION_TOKEN: 'real' })).toThrow(/NUXT_CVR_INTEGRATION_TOKEN/)
   })
 

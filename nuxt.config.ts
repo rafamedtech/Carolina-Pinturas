@@ -50,6 +50,8 @@ export default defineNuxtConfig({
       url: '',
       token: ''
     },
+    // CVR-23.1: token del aviso de pedidos, que modifica gastos en CVR (NUXT_CVR_SYNC_TOKEN, solo servidor).
+    cvrSyncToken: '',
     public: {
       siteUrl: 'http://localhost:3000',
       supabaseUrl: '',
