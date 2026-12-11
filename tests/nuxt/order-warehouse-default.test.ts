@@ -41,16 +41,13 @@ afterEach(() => {
 })
 
 describe('almacén de los pedidos', () => {
-  it('un pedido nuevo de mostrador sale del almacén por omisión sin poder cambiarlo', async () => {
+  it('mostrador no ve el selector de almacén', async () => {
     auth.role = 'mostrador'
     wrapper = await mountSuspended(OrderEditor, { props: { mode: 'order', saleType: 'delivery' } })
-    const picker = wrapper.findComponent(InventoryWarehousePicker)
-    await vi.waitFor(() => {
-      expect(picker.props('modelValue')).toBe(COUNTER)
-      expect(wrapper!.find('[data-testid="warehouse-readonly"]').text()).toBe('2 · Mostrador')
-    })
-    expect(picker.props('readonly')).toBe(true)
-    expect(wrapper.text()).toContain('Solo administración puede cambiar el almacén del pedido.')
+    await vi.waitFor(() => expect(wrapper!.text()).toContain('Cliente'))
+    expect(wrapper.findComponent(InventoryWarehousePicker).exists()).toBe(false)
+    expect(wrapper.find('[data-testid="warehouse-readonly"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Solo administración puede cambiar el almacén del pedido.')
   })
 
   it('administración ve el selector con el almacén por omisión ya elegido', async () => {
