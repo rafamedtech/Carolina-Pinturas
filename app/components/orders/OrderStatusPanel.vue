@@ -17,8 +17,6 @@ const statusOptions = computed(() => props.statuses.map(status => ({
   label: status.label,
   value: status.key
 })))
-
-const historyModalOpen = shallowRef(false)
 </script>
 
 <template>
@@ -73,33 +71,10 @@ const historyModalOpen = shallowRef(false)
         </div>
       </div>
 
-      <div :class="{ 'border-t border-default pt-4': editable }">
-        <div class="mb-3 flex items-center justify-between gap-2">
-          <h3 class="text-sm font-medium text-muted">
-            Historial del pedido
-          </h3>
-          <UButton
-            label="Ver todos"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            @click="historyModalOpen = true"
-          />
-        </div>
-
-        <OrdersOrderHistoryList :entries="entries" :collapse-after="2" />
-      </div>
+      <OrdersOrderHistoryPanel
+        :entries="entries"
+        :class="{ 'border-t border-default pt-4': editable }"
+      />
     </div>
-
-    <UModal
-      v-model:open="historyModalOpen"
-      title="Historial del pedido"
-      description="Estados, ediciones, partidas, pagos y documentos del pedido."
-      :ui="{ content: 'sm:max-w-2xl' }"
-    >
-      <template #body>
-        <OrdersOrderHistoryList :entries="entries" filterable />
-      </template>
-    </UModal>
   </UCard>
 </template>

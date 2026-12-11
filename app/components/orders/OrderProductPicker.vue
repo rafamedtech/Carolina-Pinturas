@@ -44,17 +44,15 @@ function addProduct() {
   emit('add', selectedProduct.value, quantity.value)
   selectedProductId.value = ''
   quantity.value = 1
+  // Deja el foco en la búsqueda para agregar el siguiente producto.
+  nextTick(() => {
+    productPickerBody.value?.querySelector<HTMLElement>('[data-product-select-trigger]')?.focus()
+  })
 }
 </script>
 
 <template>
-  <UCard>
-    <template #header>
-      <h2 class="font-semibold text-primary">
-        Agregar producto
-      </h2>
-    </template>
-
+  <div>
     <div
       ref="productPickerBody"
       class="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_8rem_auto] sm:items-end"
@@ -98,5 +96,5 @@ function addProduct() {
       :product="selectedProduct"
       class="mt-5"
     />
-  </UCard>
+  </div>
 </template>

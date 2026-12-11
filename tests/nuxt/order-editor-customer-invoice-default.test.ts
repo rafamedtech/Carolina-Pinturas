@@ -5,7 +5,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { readBody } from 'h3'
 import OrderEditor from '~/components/orders/OrderEditor.vue'
 import OrderCustomerFields from '~/components/orders/OrderCustomerFields.vue'
-import OrderProductPicker from '~/components/orders/OrderProductPicker.vue'
+import OrderProductAddModal from '~/components/orders/OrderProductAddModal.vue'
 import NewOrderPage from '~/pages/ventas/nuevo-pedido.vue'
 import type { SiigoCustomer } from '~/types/siigo'
 import { createOrderSchema } from '../../server/utils/order-validation'
@@ -111,7 +111,7 @@ describe('OrderEditor · preferencia de factura del cliente', () => {
 
     fields.vm.$emit('update:repartidorId', 'delivery-driver')
     fields.vm.$emit('update:observations', 'Conservar esta nota')
-    wrapper.findComponent(OrderProductPicker).vm.$emit('add', {
+    wrapper.findComponent(OrderProductAddModal).vm.$emit('add', {
       id: 'paint-product', code: 'PINTURA', name: 'Pintura de prueba', unit: 'Pieza'
     }, 2)
     const customer = { ...regularCustomer, name: ['MOSTRADOR', '.'] }
@@ -176,7 +176,7 @@ it('guarda como cotización desde el pedido nuevo con una solicitud válida', as
 
   fields.vm.$emit('update:customerId', regularCustomer.id)
   fields.vm.$emit('update:repartidorId', 'ec6c626e-8d6a-4b7d-93e3-eb5aa36a6c73')
-  wrapper.findComponent(OrderProductPicker).vm.$emit('add', {
+  wrapper.findComponent(OrderProductAddModal).vm.$emit('add', {
     id: 'a5f82d29-09b5-43e9-a771-064a6e148172', code: 'PINTURA', name: 'Pintura de prueba', unit: 'Pieza'
   }, 2)
   await nextTick()

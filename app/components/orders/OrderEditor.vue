@@ -200,6 +200,7 @@ onMounted(() => {
   isHydrated.value = true
 })
 const summaryOpen = shallowRef(false)
+const productModalOpen = shallowRef(false)
 const pendingSubmission = shallowRef<Schema | null>(null)
 const modalPhase = shallowRef<'review' | 'sending' | 'done'>('review')
 const createdOrder = shallowRef<SalesOrderDetail | null>(null)
@@ -591,7 +592,20 @@ async function addSelectedProduct(product: SiigoProduct, quantity: number) {
       sum + (Number(tax.percentage) || 0), 0),
     taxPercentages: (product.taxes || []).map(tax => Number(tax.percentage) || 0)
   })
+  if (productModalOpen.value) {
+    toast.add({
+      title: 'Producto agregado',
+      description: product.name,
+      color: 'success',
+      icon: 'i-lucide-circle-check'
+    })
+  }
 }
+
+// Si el formulario se bloquea (guardando, error de catálogos), no dejes el modal inerte abierto.
+watch(formDisabled, (disabled) => {
+  if (disabled) productModalOpen.value = false
+})
 
 function reviewOrder(event: FormSubmitEvent<Schema>) {
   if (reviewDisabled.value) return
@@ -816,11 +830,12 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
             </template>
           </OrdersOrderCustomerFields>
 
-          <OrdersOrderProductPicker
-            :products="products?.results || []"
-            :loading="isHydrated && productStatus === 'pending'"
-            :disabled="formDisabled"
-            @add="addSelectedProduct"
+          <OrdersOrderHistoryPanel
+            variant="card"
+            :entries="existingOrder?.timeline ?? []"
+            :empty-text="isEditing
+              ? undefined
+              : `El historial aparecerá cuando guardes ${documentWithArticle}.`"
           />
         </div>
 
@@ -833,11 +848,22 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
           :grand-total="grandTotal"
           :quote-mode="isQuoteMode"
           :editable-prices="mayEditLinePrices"
+          :add-disabled="formDisabled"
+          @add-product="productModalOpen = true"
           @remove="removeProduct"
           @observations="setObservations"
           @quantity="setQuantity"
           @price="setPrice"
           @discount="setDiscount"
+        />
+
+        <OrdersOrderProductAddModal
+          v-model:open="productModalOpen"
+          :products="products?.results || []"
+          :loading="isHydrated && productStatus === 'pending'"
+          :disabled="formDisabled"
+          :quote-mode="isQuoteMode"
+          @add="addSelectedProduct"
         />
 
         <OrdersOrderFormActions
