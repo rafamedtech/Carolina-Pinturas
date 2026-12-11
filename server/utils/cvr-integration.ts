@@ -1,13 +1,16 @@
 import * as z from 'zod'
 
 /**
- * Cliente de solo lectura hacia CVR (CVR-21): órdenes de trabajo de Carrocería.
+ * Cliente hacia CVR (CVR-21): órdenes de trabajo de Carrocería (solo lectura) y, desde CVR-23,
+ * el aviso de que un pedido de Carrocería cambió para que CVR ajuste el gasto de la orden.
  * URL y token viven solo en el servidor (`NUXT_CVR_INTEGRATION_URL`, `NUXT_CVR_INTEGRATION_TOKEN`).
  * La URL base es fija; el usuario solo aporta el texto de búsqueda (query) y un UUID validado.
  */
 
 const CVR_TIMEOUT_MS = 10_000
 const SEARCH_PATH = '/api/integrations/carolina/service-orders'
+const SALES_ORDER_SYNC_PATH = '/api/integrations/carolina/sales-orders'
+const CVR_NOTIFY_TIMEOUT_MS = 5_000
 
 export const cvrServiceOrderSchema = z.object({
   id: z.string().uuid(),
@@ -120,4 +123,30 @@ export async function getCvrServiceOrder(id: string): Promise<CvrServiceOrder | 
   // Defensa adicional: la respuesta debe ser la orden pedida y de Carrocería.
   if (parsed.data.id !== parsedId.data || parsed.data.workshop.slug !== 'carroceria') return null
   return parsed.data
+}
+
+/**
+ * CVR-23 · Avisa a CVR que un pedido cambió. CVR relee el pedido en la base de Carolina y crea,
+ * actualiza o quita el gasto de la orden de trabajo. No envía importes.
+ * Nunca falla: si CVR no responde, el pedido ya está guardado y la reconciliación diaria de CVR
+ * corrige el gasto. Devuelve si CVR confirmó el aviso.
+ */
+export async function notifyCvrSalesOrderChanged(orderId: string): Promise<boolean> {
+  const parsedId = z.string().uuid().safeParse(orderId)
+  if (!parsedId.success || !cvrIntegrationConfigured()) return false
+  try {
+    const { url, token } = requireCvrConfig()
+    await $fetch(`${SALES_ORDER_SYNC_PATH}/${encodeURIComponent(parsedId.data)}/sync`, {
+      baseURL: url,
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      timeout: CVR_NOTIFY_TIMEOUT_MS,
+      retry: 0,
+      redirect: 'manual'
+    })
+    return true
+  } catch (error) {
+    console.warn(`[cvr-gastos] CVR no confirmó el aviso del pedido ${parsedId.data} (estado ${statusOf(error) ?? 'sin respuesta'}). La reconciliación diaria lo corrige.`)
+    return false
+  }
 }

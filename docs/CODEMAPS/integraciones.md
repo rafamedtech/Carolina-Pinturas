@@ -24,14 +24,14 @@ Auth (cookies SSR, `/auth/callback`), Storage (bucket de imágenes de producto),
 Red: `server/utils/ticket-printer.ts` (direcciones permitidas) · Bluetooth/navegador: `useBluetoothPrinter`, `shared/utils/ticketEscpos.ts`.
 
 ## CVRTRANSPORT lee esta base (solo SELECT, clave secreta)
-- sales_orders: id, order_date, total, tax_total, customer_id, customer_name_snapshot, status_key
+- sales_orders: id, folio, order_date, total, tax_total, currency_code, customer_id, customer_name_snapshot, status_key, cvr_service_order_id (las dos últimas también para el gasto de la orden de Carrocería, CVR-23)
 - sales_order_items: id, order_id, product_name_snapshot, total, tax_amount, quantity, product_id
 - sales_order_payments: id, order_id, payment_date, payment_method, amount, currency_code, reference, receipt_id, voided_at
 - sales_order_receipts: id, date, payment_method, amount, currency_code, reference, customer_name_snapshot, voided_at (cobro multi-pedido = un movimiento de tesorería, CVR-08.1)
 - siigo_customers: is_internal_order_customer · siigo_products: account_group_name, unit_cost, cost_currency
 - expenses: id, expense_date, category, amount, exchange_rate, provider_name_snapshot, purchase_payment_id
 - inventory_warehouses: id, code, name · inventory_balances: warehouse_id, product_id, quantity
-Fuente: `CVRTRANSPORT/server/utils/carolina-{reports,inventory,treasury}.ts`. Contrato verificado en CI: `tests/contracts/cvr-carolina.json` + `tests/unit/cvr-carolina-contract.test.ts`.
+Fuente: `CVRTRANSPORT/server/utils/carolina-{reports,inventory,treasury,order-expenses}.ts`. Contrato verificado en CI: `tests/contracts/cvr-carolina.json` + `tests/unit/cvr-carolina-contract.test.ts`.
 
 ## CVR → órdenes de Carrocería (CVR-21, solo lectura)
 `server/utils/cvr-integration.ts` consulta `CVRTRANSPORT /api/integrations/carolina/service-orders` (búsqueda y `/[id]`) con `Authorization: Bearer NUXT_CVR_INTEGRATION_TOKEN`, URL fija `NUXT_CVR_INTEGRATION_URL`, timeout 10 s, sin reintentos; valida la respuesta con Zod. CVR solo devuelve órdenes de talleres BODY_SHOP y sin importes. El pedido guarda `cvr_service_order_id` y una copia del folio; el vínculo no se infiere ni cambia automáticamente. Local: `scripts/local-stack-env.mjs` apunta a `http://localhost:3000` con el token fijo de desarrollo.
@@ -41,3 +41,7 @@ Componentes Detail*/List*/Reports*/Auth*/App*, catálogo Siigo México (`2/4` en
 
 ## Despliegue
 Vercel. CI: `.github/workflows/ci.yml` (lint + typecheck), `db-migrate.yml` (migraciones Supabase).
+
+## Aviso a CVR: gasto de la orden de Carrocería (CVR-23)
+`server/plugins/cvr-order-expense-sync.ts` (hook `beforeResponse`) detecta respuestas exitosas que cambian total, estado o vínculo de un pedido (`server/utils/cvr-order-expense-sync.ts`: alta, edición, `status`, `cvr-order`, borrar partida, cantidad, precio) y, si el pedido tiene orden vinculada o su cliente es Carrocería, llama `notifyCvrSalesOrderChanged` → `POST CVRTRANSPORT /api/integrations/carolina/sales-orders/[id]/sync` con el mismo token, timeout 5 s, sin cuerpo ni importes. Nunca falla la petición: si CVR no responde, su cron diario reconcilia. No renombres ni cambies el significado de `cvr_service_order_id`, `status_key`, `total`, `currency_code`, `order_date` o `folio` sin coordinar con CVR.
+

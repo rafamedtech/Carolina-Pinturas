@@ -7,7 +7,7 @@
     "sales_order_items": ["id", "order_id", "product_name_snapshot", "quantity", "tax_amount", "total"],
     "sales_order_payments": ["amount", "currency_code", "id", "order_id", "payment_date", "payment_method", "receipt_id", "reference", "voided_at"],
     "sales_order_receipts": ["amount", "currency_code", "customer_name_snapshot", "date", "id", "payment_method", "reference", "voided_at"],
-    "sales_orders": ["customer_id", "customer_name_snapshot", "folio", "id", "order_date", "status_key", "tax_total", "total"],
+    "sales_orders": ["currency_code", "customer_id", "customer_name_snapshot", "cvr_service_order_id", "folio", "id", "order_date", "status_key", "tax_total", "total"],
     "siigo_customers": ["is_internal_order_customer"],
     "siigo_products": ["account_group_name", "cost_currency", "unit_cost"]
   },
