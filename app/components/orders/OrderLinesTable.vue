@@ -18,9 +18,11 @@ const props = defineProps<{
   grandTotal: number
   quoteMode?: boolean
   editablePrices?: boolean
+  addDisabled?: boolean
 }>()
 
 const emit = defineEmits<{
+  'add-product': []
   'remove': [productId: string]
   'observations': [productId: string, value: string]
   'quantity': [productId: string, value: number]
@@ -191,10 +193,13 @@ const columns: TableColumn<DraftOrderLine>[] = [{
             {{ lines.length }} {{ lines.length === 1 ? 'producto agregado' : 'productos agregados' }}
           </p>
         </div>
-        <p class="text-right text-sm text-muted">
-          Total
-          <span class="ms-2 text-base font-semibold text-primary">{{ currency.format(grandTotal) }}</span>
-        </p>
+        <UButton
+          label="Agregar producto"
+          icon="i-lucide-plus"
+          class="shrink-0"
+          :disabled="addDisabled"
+          @click="emit('add-product')"
+        />
       </div>
     </template>
 

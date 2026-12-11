@@ -6,6 +6,7 @@ const props = defineProps<{
   entries: readonly SalesOrderTimelineItem[]
   collapseAfter?: number
   filterable?: boolean
+  emptyText?: string
 }>()
 
 const CATEGORY_META: Record<OrderTimelineCategory, { label: string, icon: string, color: string }> = {
@@ -103,7 +104,7 @@ function visibleChanges(entry: SalesOrderTimelineItem) {
     </div>
 
     <p v-if="!entries.length" class="text-sm text-muted">
-      Sin cambios registrados.
+      {{ emptyText ?? 'Sin cambios registrados.' }}
     </p>
     <p v-else-if="!visibleEntries.length" class="text-sm text-muted">
       Sin movimientos en esta categoría.

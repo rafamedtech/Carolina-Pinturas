@@ -5,7 +5,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { readBody } from 'h3'
 import CvrServiceOrderPicker from '~/components/orders/CvrServiceOrderPicker.vue'
 import OrderCustomerFields from '~/components/orders/OrderCustomerFields.vue'
-import OrderProductPicker from '~/components/orders/OrderProductPicker.vue'
+import OrderProductAddModal from '~/components/orders/OrderProductAddModal.vue'
 import NewOrderPage from '~/pages/ventas/nuevo-pedido.vue'
 import type { SiigoCustomer } from '~/types/siigo'
 import type { CvrServiceOrderOption } from '~/utils/cvrServiceOrder'
@@ -120,7 +120,7 @@ describe('Nuevo pedido · Carrocería', () => {
     expect(cardText).not.toContain('Método de pago')
 
     wrapper.findComponent(CvrServiceOrderPicker).vm.$emit('update:modelValue', serviceOrder)
-    wrapper.findComponent(OrderProductPicker).vm.$emit('add', {
+    wrapper.findComponent(OrderProductAddModal).vm.$emit('add', {
       id: 'a5f82d29-09b5-43e9-a771-064a6e148172', code: 'PINTURA', name: 'Pintura de prueba', unit: 'Pieza'
     }, 1)
     await nextTick()
