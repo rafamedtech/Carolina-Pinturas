@@ -29,6 +29,8 @@ export const SIIGO_LOCAL_ACCESS_KEY = 'simulador-local'
 // CVR-21: CVR local (:3000) y el mismo token fijo de desarrollo que genera CVRTRANSPORT.
 export const CVR_LOCAL_URL = 'http://localhost:3000'
 export const CVR_LOCAL_INTEGRATION_TOKEN = 'cvr-local-integration-token-solo-desarrollo'
+// CVR-23.1: token del aviso de pedidos (CAROLINA_SYNC_TOKEN en CVRTRANSPORT).
+export const CVR_LOCAL_SYNC_TOKEN = 'cvr-local-sync-token-solo-desarrollo-0000'
 
 // Variables del shell que, si existen, se impondrían al archivo generado y
 // romperían el aislamiento (Nuxt da prioridad a process.env).
@@ -47,7 +49,8 @@ export const FORBIDDEN_SHELL_VARS = [
   'DATABASE_URL',
   'DIRECT_URL',
   'NUXT_CVR_INTEGRATION_URL',
-  'NUXT_CVR_INTEGRATION_TOKEN'
+  'NUXT_CVR_INTEGRATION_TOKEN',
+  'NUXT_CVR_SYNC_TOKEN'
 ]
 
 export function parseStatusEnv(text) {
@@ -131,6 +134,7 @@ export function buildEnv(status) {
     '# CVR local (solo lectura de órdenes de Carrocería, CVR-21).',
     `NUXT_CVR_INTEGRATION_URL=${CVR_LOCAL_URL}`,
     `NUXT_CVR_INTEGRATION_TOKEN=${CVR_LOCAL_INTEGRATION_TOKEN}`,
+    `NUXT_CVR_SYNC_TOKEN=${CVR_LOCAL_SYNC_TOKEN}`,
     ''
   ].join('\n')
 }

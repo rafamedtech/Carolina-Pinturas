@@ -8,6 +8,7 @@ NUXT_SIIGO_API_URL, NUXT_SIIGO_USERNAME, NUXT_SIIGO_ACCESS_KEY, NUXT_SIIGO_APPLI
 NUXT_SIIGO_INVOICE_WRITES_ENABLED, NUXT_SIIGO_FISCAL_WRITES_ENABLED — interruptores de escrituras fiscales
 DATABASE_URL (pooler 6543), DIRECT_URL (5432)
 NUXT_CVR_INTEGRATION_URL, NUXT_CVR_INTEGRATION_TOKEN — servidor; consulta de órdenes de Carrocería en CVR (CVR-21)
+NUXT_CVR_SYNC_TOKEN — servidor; token del aviso de pedidos a CVR, mismo valor que `CAROLINA_SYNC_TOKEN` de CVR (CVR-23.1)
 NUXT_SHARED_LOCAL — solo desarrollo: usa ../nuxt-shared como capa (`scripts/nuxt-shared-layer.mjs`); falla con CI/VERCEL
 
 ## Siigo México API
@@ -43,5 +44,5 @@ Componentes Detail*/List*/Reports*/Auth*/App*, catálogo Siigo México (`2/4` en
 Vercel. CI: `.github/workflows/ci.yml` (lint + typecheck), `db-migrate.yml` (migraciones Supabase).
 
 ## Aviso a CVR: gasto de la orden de Carrocería (CVR-23)
-`server/plugins/cvr-order-expense-sync.ts` (hook `beforeResponse`) detecta respuestas exitosas que cambian total, estado o vínculo de un pedido (`server/utils/cvr-order-expense-sync.ts`: alta, edición, `status`, `cvr-order`, borrar partida, cantidad, precio) y, si el pedido tiene orden vinculada o su cliente es Carrocería, llama `notifyCvrSalesOrderChanged` → `POST CVRTRANSPORT /api/integrations/carolina/sales-orders/[id]/sync` con el mismo token, timeout 5 s, sin cuerpo ni importes. Nunca falla la petición: si CVR no responde, su cron diario reconcilia. No renombres ni cambies el significado de `cvr_service_order_id`, `status_key`, `total`, `currency_code`, `order_date` o `folio` sin coordinar con CVR.
+`server/plugins/cvr-order-expense-sync.ts` (hook `beforeResponse`) detecta respuestas exitosas que cambian total, estado o vínculo de un pedido (`server/utils/cvr-order-expense-sync.ts`: alta, edición, `status`, `cvr-order`, borrar partida, cantidad, precio) y, si cambió el vínculo (`cvr-order` avisa siempre), el pedido tiene orden vinculada o su cliente es Carrocería, llama `notifyCvrSalesOrderChanged` → `POST CVRTRANSPORT /api/integrations/carolina/sales-orders/[id]/sync` con `NUXT_CVR_SYNC_TOKEN` (si falta, el de consulta), timeout 5 s, sin cuerpo ni importes. Nunca falla la petición: si CVR no responde, su cron diario reconcilia. No renombres ni cambies el significado de `cvr_service_order_id`, `status_key`, `total`, `currency_code`, `order_date` o `folio` sin coordinar con CVR.
 

@@ -3,7 +3,8 @@ import * as z from 'zod'
 /**
  * Cliente hacia CVR (CVR-21): órdenes de trabajo de Carrocería (solo lectura) y, desde CVR-23,
  * el aviso de que un pedido de Carrocería cambió para que CVR ajuste el gasto de la orden.
- * URL y token viven solo en el servidor (`NUXT_CVR_INTEGRATION_URL`, `NUXT_CVR_INTEGRATION_TOKEN`).
+ * URL y tokens viven solo en el servidor: `NUXT_CVR_INTEGRATION_URL`, `NUXT_CVR_INTEGRATION_TOKEN`
+ * (consulta) y `NUXT_CVR_SYNC_TOKEN` (aviso, que modifica gastos en CVR; CVR-23.1).
  * La URL base es fija; el usuario solo aporta el texto de búsqueda (query) y un UUID validado.
  */
 
@@ -38,6 +39,11 @@ function cvrConfig() {
   const url = String(cvrIntegration?.url ?? '').trim().replace(/\/+$/, '')
   const token = String(cvrIntegration?.token ?? '').trim()
   return { url, token }
+}
+
+/** Token del aviso. Transición (CVR-23.1): sin token propio usa el de consulta, que CVR aún acepta. */
+function cvrSyncToken(fallback: string) {
+  return String(useRuntimeConfig().cvrSyncToken ?? '').trim() || fallback
 }
 
 export function cvrIntegrationConfigured() {
@@ -139,7 +145,7 @@ export async function notifyCvrSalesOrderChanged(orderId: string): Promise<boole
     await $fetch(`${SALES_ORDER_SYNC_PATH}/${encodeURIComponent(parsedId.data)}/sync`, {
       baseURL: url,
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${cvrSyncToken(token)}` },
       timeout: CVR_NOTIFY_TIMEOUT_MS,
       retry: 0,
       redirect: 'manual'
