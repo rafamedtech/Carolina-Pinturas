@@ -34,35 +34,25 @@ export const cvrServiceOrderSearchSchema = z.object({
   search: z.string().trim().max(60).optional().default('')
 })
 
-function cvrConfig() {
-  const { cvrIntegration } = useRuntimeConfig()
-  const url = String(cvrIntegration?.url ?? '').trim().replace(/\/+$/, '')
-  const token = String(cvrIntegration?.token ?? '').trim()
-  return { url, token }
-}
-
-/** Token del aviso. Transición (CVR-23.1): sin token propio usa el de consulta, que CVR aún acepta. */
-function cvrSyncToken(fallback: string) {
-  return String(useRuntimeConfig().cvrSyncToken ?? '').trim() || fallback
-}
-
-export function cvrIntegrationConfigured() {
-  const { url, token } = cvrConfig()
-  return Boolean(url && token)
-}
-
 function isLocalHttp(url: URL) {
   return url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)
 }
 
-function requireCvrConfig() {
-  const config = cvrConfig()
-  if (!config.url || !config.token) {
-    throw createError({ statusCode: 503, statusMessage: 'La integración con CVR no está configurada.' })
-  }
+/** URL base de CVR, común a la consulta y al aviso. Cada uno exige además su propio token. */
+function cvrBaseUrl() {
+  return String(useRuntimeConfig().cvrIntegration?.url ?? '').trim().replace(/\/+$/, '')
+}
+
+function notConfigured(): never {
+  throw createError({ statusCode: 503, statusMessage: 'La integración con CVR no está configurada.' })
+}
+
+function requireCvrUrl() {
+  const url = cvrBaseUrl()
+  if (!url) return notConfigured()
   let parsed: URL
   try {
-    parsed = new URL(config.url)
+    parsed = new URL(url)
   } catch {
     throw createError({ statusCode: 503, statusMessage: 'La URL de CVR no es válida.' })
   }
@@ -70,7 +60,14 @@ function requireCvrConfig() {
   if (parsed.protocol !== 'https:' && !isLocalHttp(parsed)) {
     throw createError({ statusCode: 503, statusMessage: 'La URL de CVR debe usar HTTPS.' })
   }
-  return config
+  return url
+}
+
+/** Configuración de la consulta de órdenes (solo lectura): URL y token de consulta. */
+function requireCvrQueryConfig() {
+  const token = String(useRuntimeConfig().cvrIntegration?.token ?? '').trim()
+  if (!token) return notConfigured()
+  return { url: requireCvrUrl(), token }
 }
 
 function statusOf(error: unknown) {
@@ -97,7 +94,7 @@ async function cvrGet({ url, token }: { url: string, token: string }, path: stri
 }
 
 export async function searchCvrServiceOrders(search: string): Promise<CvrServiceOrder[]> {
-  const config = requireCvrConfig()
+  const config = requireCvrQueryConfig()
   let response: unknown
   try {
     response = await cvrGet(config, SEARCH_PATH, search ? { search } : undefined)
@@ -116,7 +113,7 @@ export async function searchCvrServiceOrders(search: string): Promise<CvrService
 export async function getCvrServiceOrder(id: string): Promise<CvrServiceOrder | null> {
   const parsedId = z.string().uuid().safeParse(id)
   if (!parsedId.success) return null
-  const config = requireCvrConfig()
+  const config = requireCvrQueryConfig()
   let response: unknown
   try {
     response = await cvrGet(config, `${SEARCH_PATH}/${encodeURIComponent(parsedId.data)}`)
@@ -139,13 +136,20 @@ export async function getCvrServiceOrder(id: string): Promise<CvrServiceOrder | 
  */
 export async function notifyCvrSalesOrderChanged(orderId: string): Promise<boolean> {
   const parsedId = z.string().uuid().safeParse(orderId)
-  if (!parsedId.success || !cvrIntegrationConfigured()) return false
+  // Sin URL la integración está apagada (opcional en desarrollo): no hay a quién avisar.
+  if (!parsedId.success || !cvrBaseUrl()) return false
+  // CVR-23.2: el aviso modifica gastos; nunca usa el token de consulta como respaldo.
+  const token = String(useRuntimeConfig().cvrSyncToken ?? '').trim()
+  if (!token) {
+    console.warn(`[cvr-gastos] Falta NUXT_CVR_SYNC_TOKEN: no se avisó a CVR del pedido ${parsedId.data}. La reconciliación diaria lo corrige.`)
+    return false
+  }
   try {
-    const { url, token } = requireCvrConfig()
+    const url = requireCvrUrl()
     await $fetch(`${SALES_ORDER_SYNC_PATH}/${encodeURIComponent(parsedId.data)}/sync`, {
       baseURL: url,
       method: 'POST',
-      headers: { Authorization: `Bearer ${cvrSyncToken(token)}` },
+      headers: { Authorization: `Bearer ${token}` },
       timeout: CVR_NOTIFY_TIMEOUT_MS,
       retry: 0,
       redirect: 'manual'

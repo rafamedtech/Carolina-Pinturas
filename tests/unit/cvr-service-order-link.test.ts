@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.stubGlobal('createError', createError)
 vi.stubGlobal('$fetch', mocks.fetch)
-vi.mock('#app/nuxt', async importOriginal => ({ ...(await importOriginal<object>()), useRuntimeConfig: () => ({ cvrIntegration: mocks.config }) }))
+vi.mock('#app/nuxt', async importOriginal => ({ ...(await importOriginal<object>()), useRuntimeConfig: () => ({ cvrIntegration: mocks.config, cvrSyncToken: 's'.repeat(40) }) }))
 vi.mock('../../server/utils/prisma', () => ({
   usePrisma: () => ({
     salesOrder: { findFirst: mocks.findFirst, updateMany: mocks.updateMany },
@@ -70,6 +70,9 @@ describe('cliente de CVR', () => {
 
   it('sin configuración responde 503 sin llamar a CVR', async () => {
     mocks.config = { url: '', token: '' }
+    await expect(searchCvrServiceOrders('')).rejects.toMatchObject({ statusCode: 503 })
+    // CVR-23.2: tener el token de sync no habilita la consulta.
+    mocks.config = { url: 'https://cvr.example.test', token: '' }
     await expect(searchCvrServiceOrders('')).rejects.toMatchObject({ statusCode: 503 })
     expect(mocks.fetch).not.toHaveBeenCalled()
   })
