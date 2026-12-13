@@ -29,7 +29,7 @@ beforeEach(() => {
   mocks.config.url = 'https://cvr.example.test'
   mocks.config.token = 't'.repeat(40)
   mocks.syncToken.value = 's'.repeat(40)
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.spyOn(console, 'warn').mockReset().mockImplementation(() => {})
 })
 
 describe('cvrExpenseSyncRequest', () => {
@@ -89,19 +89,33 @@ describe('syncCvrOrderExpense', () => {
 })
 
 describe('notifyCvrSalesOrderChanged', () => {
-  it('sin token de sync usa el de consulta (transición)', async () => {
-    mocks.syncToken.value = ''
-    mocks.fetch.mockResolvedValue({ result: 'unchanged' })
-    await expect(notifyCvrSalesOrderChanged(orderId)).resolves.toBe(true)
-    expect(mocks.fetch.mock.calls[0]![1].headers).toEqual({ Authorization: `Bearer ${'t'.repeat(40)}` })
+  it('sin token de sync no avisa, no usa el de consulta y lo deja en el log', async () => {
+    mocks.syncToken.value = ' '
+    await expect(notifyCvrSalesOrderChanged(orderId)).resolves.toBe(false)
+    expect(mocks.fetch).not.toHaveBeenCalled()
+    expect(console.warn).toHaveBeenCalledTimes(1)
+    const message = vi.mocked(console.warn).mock.calls[0]!.join(' ')
+    expect(message).toContain('NUXT_CVR_SYNC_TOKEN')
+    expect(message).not.toContain('t'.repeat(40))
   })
 
-  it('si CVR falla o no está configurado, no lanza error', async () => {
+  it('avisa con el token de sync aunque falte el de consulta', async () => {
+    mocks.config.token = ''
+    mocks.fetch.mockResolvedValue({ result: 'unchanged' })
+    await expect(notifyCvrSalesOrderChanged(orderId)).resolves.toBe(true)
+    expect(mocks.fetch.mock.calls[0]![1].headers).toEqual({ Authorization: `Bearer ${'s'.repeat(40)}` })
+  })
+
+  it('sin URL la integración está apagada: no avisa ni registra', async () => {
+    mocks.config.url = ''
+    await expect(notifyCvrSalesOrderChanged(orderId)).resolves.toBe(false)
+    expect(mocks.fetch).not.toHaveBeenCalled()
+    expect(console.warn).not.toHaveBeenCalled()
+  })
+
+  it('si CVR falla o la URL no usa HTTPS, no lanza error', async () => {
     mocks.fetch.mockRejectedValue(Object.assign(new Error('caído'), { statusCode: 502 }))
     await expect(notifyCvrSalesOrderChanged(orderId)).resolves.toBe(false)
-    mocks.config.token = ''
-    await expect(notifyCvrSalesOrderChanged(orderId)).resolves.toBe(false)
-    mocks.config.token = 't'.repeat(40)
     mocks.config.url = 'http://cvr.example.test'
     await expect(notifyCvrSalesOrderChanged(orderId)).resolves.toBe(false)
     expect(mocks.fetch).toHaveBeenCalledTimes(1)
