@@ -69,12 +69,12 @@ async function create() {
     error-title="No se pudieron cargar los estados de cuenta."
     @refresh="refresh()"
   >
-    <template #actions>
+    <template #actions="{ close }">
       <UButton
         v-if="canWrite"
         label="Nuevo estado de cuenta"
         icon="i-lucide-file-plus"
-        @click="creating = true"
+        @click="creating = true; close()"
       />
       <UButton
         to="/compras/cuentas-por-pagar"

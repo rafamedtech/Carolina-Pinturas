@@ -425,7 +425,7 @@ async function convertToPedido() {
 <template>
   <UDashboardPanel id="order-detail">
     <template #header>
-      <DashboardNavbar :title="detailTitle">
+      <DashboardNavbar :title="detailTitle" :actions-menu="false">
         <template #leading>
           <UButton
             :to="backPath"

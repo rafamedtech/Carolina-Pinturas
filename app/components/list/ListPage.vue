@@ -19,7 +19,7 @@ const [DefineContent, ReuseContent] = createReusableTemplate()
 const emit = defineEmits<{ refresh: [] }>()
 
 defineSlots<{
-  actions(): unknown
+  actions(props: { inMenu: boolean, close: () => void }): unknown
   toolbar(): unknown
   views(): unknown
   default(): unknown
@@ -61,7 +61,7 @@ defineSlots<{
         {{ title }}
       </h2>
       <div class="flex items-center gap-2">
-        <slot name="actions" />
+        <slot name="actions" :in-menu="false" :close="() => {}" />
         <UButton
           v-if="showRefresh"
           label="Actualizar"
@@ -90,8 +90,8 @@ defineSlots<{
         :show-refresh="showRefresh"
         @refresh="emit('refresh')"
       >
-        <template #actions>
-          <slot name="actions" />
+        <template v-if="$slots.actions" #actions="scope">
+          <slot name="actions" v-bind="scope" />
         </template>
       </DetailHeader>
     </template>

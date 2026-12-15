@@ -134,14 +134,14 @@ function clear() {
     @refresh="refresh()"
     @clear="clear"
   >
-    <template #actions>
+    <template #actions="{ close }">
       <UButton
         v-if="mayRegisterReceipts"
         label="Registrar cobro"
         icon="i-lucide-banknote"
         aria-label="Registrar cobro"
         :ui="{ label: 'hidden sm:inline' }"
-        @click="receiptOpen = true"
+        @click="receiptOpen = true; close()"
       />
       <AppCsvExportButton
         :filename="`cobranza-${currency}-${effectiveAsOf}`"

@@ -219,7 +219,7 @@ useSeoMeta({ title: () => fullName.value })
 <template>
   <UDashboardPanel id="customer-detail">
     <template #header>
-      <DashboardNavbar :title="`Detalle del ${entityLabelLower}`">
+      <DashboardNavbar :title="`Detalle del ${entityLabelLower}`" :actions-menu="false">
         <template #leading>
           <UButton
             :to="backPath"
@@ -236,6 +236,8 @@ useSeoMeta({ title: () => fullName.value })
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
+            aria-label="Actualizar"
+            :ui="{ label: 'hidden sm:inline' }"
             :loading="['idle', 'pending'].includes(status)"
             @click="() => refresh()"
           />
