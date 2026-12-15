@@ -86,7 +86,7 @@ watch(voidOpen, (value) => {
             variant="subtle"
           />
         </template>
-        <template #right>
+        <template #right="{ close }">
           <UButton
             label="Actualizar"
             icon="i-lucide-refresh-cw"
@@ -103,7 +103,7 @@ watch(voidOpen, (value) => {
             color="error"
             variant="ghost"
             :ui="{ label: 'hidden sm:inline' }"
-            @click="voidOpen = true"
+            @click="voidOpen = true; close()"
           />
         </template>
       </DashboardNavbar>

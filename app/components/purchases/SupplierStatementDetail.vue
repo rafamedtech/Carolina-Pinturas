@@ -122,7 +122,7 @@ function print() {
             variant="subtle"
           />
         </template>
-        <template #right>
+        <template #right="{ close }">
           <AppCsvExportButton
             v-if="statement"
             :filename="`estado-de-cuenta-${statement.statementDate}`"
@@ -146,7 +146,7 @@ function print() {
             variant="ghost"
             :ui="{ label: 'hidden sm:inline' }"
             :disabled="busy"
-            @click="openModal({ kind: 'void' })"
+            @click="openModal({ kind: 'void' }); close()"
           />
         </template>
       </DashboardNavbar>

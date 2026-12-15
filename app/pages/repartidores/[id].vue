@@ -51,7 +51,7 @@ const deliveryConfig: ListLayoutConfig = { id: 'driver-deliveries', title: 'Pedi
 <template>
   <UDashboardPanel id="repartidor-detail">
     <template #header>
-      <DashboardNavbar :title="repartidor?.nombre || 'Detalle del repartidor'">
+      <DashboardNavbar :title="repartidor?.nombre || 'Detalle del repartidor'" :actions-menu="false">
         <template #leading>
           <UButton
             :to="backPath"
@@ -67,6 +67,8 @@ const deliveryConfig: ListLayoutConfig = { id: 'driver-deliveries', title: 'Pedi
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
+            aria-label="Actualizar"
+            :ui="{ label: 'hidden sm:inline' }"
             :loading="['idle', 'pending'].includes(status)"
             @click="() => refresh()"
           />

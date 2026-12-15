@@ -56,7 +56,7 @@ function applyFilters(value: ListFilterValues) {
 }
 
 defineSlots<{
-  'actions'(): unknown
+  'actions'(props: { inMenu: boolean, close: () => void }): unknown
   'toolbar-actions'(): unknown
   'mobile'(props: { rows: T[] }): unknown
   'record'(props: { row: T }): unknown
@@ -80,8 +80,8 @@ defineSlots<{
     :error-message="errorMessage"
     @refresh="emit('refresh')"
   >
-    <template #actions>
-      <slot name="actions" />
+    <template v-if="$slots.actions" #actions="scope">
+      <slot name="actions" v-bind="scope" />
     </template>
     <template #toolbar>
       <slot name="before" />

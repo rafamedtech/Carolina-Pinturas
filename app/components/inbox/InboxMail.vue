@@ -47,7 +47,12 @@ function onSubmit() {
 
 <template>
   <UDashboardPanel id="inbox-2">
-    <DashboardNavbar :title="mail.subject" :toggle="false" :title-icon="false">
+    <DashboardNavbar
+      :title="mail.subject"
+      :toggle="false"
+      :title-icon="false"
+      :actions-menu="false"
+    >
       <template #leading>
         <UButton
           icon="i-lucide-x"

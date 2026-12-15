@@ -5,7 +5,7 @@ useSeoMeta({ title: 'Inicio' })
 <template>
   <UDashboardPanel id="home">
     <template #header>
-      <DashboardNavbar title="Inicio">
+      <DashboardNavbar title="Inicio" :actions-menu="false">
         <template #right>
           <UBadge
             label="Semana en curso"

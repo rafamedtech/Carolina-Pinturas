@@ -28,7 +28,7 @@ const month = computed(() => selectedMonth.value.toString().slice(0, 7))
 <template>
   <UDashboardPanel id="reports">
     <template #header>
-      <DetailHeader :title="title" :show-refresh="false">
+      <DetailHeader :title="title" :show-refresh="false" :actions-menu="false">
         <template #actions>
           <ReportsPeriodControls v-model:month="selectedMonth" v-model:view="view" />
         </template>

@@ -118,12 +118,12 @@ watch(status, (value) => {
     @refresh="refresh()"
     @clear="clear"
   >
-    <template #actions>
+    <template #actions="{ close }">
       <UButton
         v-if="canWrite"
         label="Registrar abono"
         icon="i-lucide-banknote"
-        @click="payProvider()"
+        @click="payProvider(); close()"
       />
       <UButton
         v-if="canWrite"
@@ -131,7 +131,7 @@ watch(status, (value) => {
         icon="i-lucide-file-plus"
         color="neutral"
         variant="outline"
-        @click="creatingOpening = true"
+        @click="creatingOpening = true; close()"
       />
       <UButton
         to="/compras/estados-de-cuenta"
