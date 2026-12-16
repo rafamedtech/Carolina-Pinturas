@@ -26,6 +26,8 @@ export const INVENTORY_READ_ROLES = ['admin', 'mostrador', 'vendedor'] as const
 export function assertOrderReturnable(statusKey: string | undefined) {
   inventoryAssert(statusKey === 'entregado' || statusKey === 'cancelado', 'Solo puedes registrar una devolución desde un pedido entregado o cancelado.')
 }
+/** Movimientos que solo se corrigen desde su documento (pedido, recepción o gasto interno). */
+export const INVENTORY_DOCUMENT_TYPES = ['surtido', 'recepcion', 'consumo_interno'] as const
 export const INVENTORY_WRITE_ROLES = ['admin', 'mostrador'] as const
 export async function inventorySettings(tx: Tx, exclusive = false) {
   if (exclusive) await tx.$queryRaw`SELECT id FROM inventory_settings WHERE id = 1 FOR UPDATE`
@@ -43,7 +45,7 @@ export async function lockInventoryBalances(tx: Tx, pairs: Array<{
   const keys = Prisma.join(sorted.map(p => Prisma.sql`(${p.warehouseId}::uuid, ${p.productId}::uuid)`))
   await tx.$queryRaw(Prisma.sql`SELECT b.product_id FROM inventory_balances b JOIN (VALUES ${keys}) AS wanted(warehouse_id, product_id) ON b.warehouse_id = wanted.warehouse_id AND b.product_id = wanted.product_id ORDER BY b.warehouse_id, b.product_id FOR UPDATE OF b`)
 }
-async function controlled(tx: Tx, productId: string) {
+export async function controlled(tx: Tx, productId: string) {
   await lockCompositions(tx)
   const product = await tx.siigoProduct.findUniqueOrThrow({ where: { id: productId } })
   await assertNoPendingProductWrites(tx, [product])
@@ -181,11 +183,11 @@ export async function receiveInventory(tx: Tx, receiptId: string, warehouseId: s
   await tx.purchaseReceipt.update({ where: { id: receiptId }, data: { warehouseId } })
   await postInventoryMovement(tx, { type: 'recepcion', originKey: `receipt:${receiptId}`, date: receipt.date.toISOString().slice(0, 10), reason: 'Recepción de compra', receiptId }, deltas, user)
 }
-async function reverseMovement(tx: Tx, movementId: string, businessDate: string, reason: string, originKey: string, user: AppUser, automatic = false) {
+export async function reverseMovement(tx: Tx, movementId: string, businessDate: string, reason: string, originKey: string, user: AppUser, automatic = false) {
   await tx.$queryRaw`SELECT id FROM inventory_movements WHERE id = ${movementId}::uuid FOR UPDATE`
   const original = await tx.inventoryMovement.findUnique({ where: { id: movementId }, include: { lines: true, reversal: true, returns: { include: { reversal: true } } } })
   inventoryAssert(original && !original.reversal && !original.reversalOfId, 'El movimiento no existe, ya fue revertido o es una reversión.')
-  inventoryAssert(automatic || !['surtido', 'recepcion'].includes(original.type), 'Corrige el movimiento desde su documento de origen.')
+  inventoryAssert(automatic || !INVENTORY_DOCUMENT_TYPES.includes(original.type as typeof INVENTORY_DOCUMENT_TYPES[number]), 'Corrige el movimiento desde su documento de origen.')
   inventoryAssert(!original.returns.some(r => !r.reversal), 'Revierte primero las devoluciones vinculadas.')
   return postInventoryMovement(tx, { type: 'reversion', originKey, date: businessDate, reason, reversalOfId: original.id, orderId: original.orderId ?? undefined, receiptId: original.receiptId ?? undefined }, original.lines.map(l => ({ ...l, delta: d(l.delta.toString()).negated().toString() })), user)
 }

@@ -9,7 +9,7 @@ export const inventoryCost = inventoryPositive.refine(s => Number(s) <= 999_999_
 const costFields = { unitCost: inventoryCost.optional(), costCurrency: z.enum(['MXN', 'USD']).optional() }
 const line = z.object({ productId: z.uuid(), quantity: inventoryPositive, ...costFields })
 const lines = z.array(line).min(1).max(100).refine(v => new Set(v.map(i => i.productId)).size === v.length, 'No repitas productos.')
-export const inventoryTypes = ['inicial', 'entrada', 'salida', 'traspaso', 'devolucion_cliente', 'devolucion_proveedor', 'ajuste', 'surtido', 'recepcion', 'reversion'] as const
+export const inventoryTypes = ['inicial', 'entrada', 'salida', 'traspaso', 'devolucion_cliente', 'devolucion_proveedor', 'ajuste', 'surtido', 'recepcion', 'reversion', 'consumo_interno'] as const
 const trackingState = z.enum(['enabled', 'disabled'])
 const trackingFilters = z.object({ search: z.string().trim().max(200).default(''), productId: z.uuid().optional(), tracking: trackingState.optional() })
   .refine(v => Boolean(v.search || v.productId || v.tracking), 'Aplica una búsqueda o un filtro de producto antes de cambiar el control interno.')

@@ -2,6 +2,7 @@ import { addReportGroup, rankReportAmounts } from '@rafamedtech/nuxt-shared/util
 import type { Prisma } from '../../../generated/prisma/client'
 import type {
   BusinessReportSummary,
+  ReportExpenseDetail,
   ReportBreakdownItem,
   ReportRankingItem
 } from '~/types/reports'
@@ -22,6 +23,7 @@ import {
   reportPercentageChange
 } from '../../utils/reports'
 import { ACTIVE_ORDER_PAYMENT } from '../../utils/order-payments'
+import { INTERNAL_EXPENSE_CATEGORY, reclassifyInternalExpenses } from '../../../shared/utils/internalExpense'
 
 const EXCLUDED_SALES_STATUSES = ['borrador', 'cancelado']
 
@@ -56,7 +58,7 @@ export default eventHandler(async (event) => {
     orderDate: { gte: start, lt: cutoff }
   } satisfies Prisma.SalesOrderWhereInput
 
-  const [orders, previousSalesResult, collections, previousCollectionsResult, expenses, previousExpenses, purchaseInvoices] = await Promise.all([
+  const [orders, previousSalesResult, collections, previousCollectionsResult, expenses, previousExpenses, purchaseInvoices, internalExpenses, previousInternalExpensesResult] = await Promise.all([
     prisma.salesOrder.findMany({
       where: salesWhere,
       select: {
@@ -120,6 +122,20 @@ export default eventHandler(async (event) => {
       },
       // Las facturas de apertura no tienen orden: son saldo inicial, no compras del periodo.
       select: { date: true, amount: true, currencyCode: true }
+    }),
+    // Autoconsumo vigente: material del inventario propio que se reclasifica a gasto operativo.
+    prisma.internalExpense.findMany({
+      where: { voidedAt: null, expenseDate: { gte: start, lt: cutoff } },
+      orderBy: [{ expenseDate: 'desc' }, { folio: 'desc' }],
+      select: {
+        id: true, folio: true, expenseDate: true, reason: true, notes: true, totalCost: true,
+        warehouse: { select: { name: true } },
+        items: { select: { productName: true }, orderBy: { position: 'asc' } }
+      }
+    }),
+    prisma.internalExpense.aggregate({
+      where: { voidedAt: null, expenseDate: { gte: previousStart, lt: start } },
+      _sum: { totalCost: true }
     })
   ] as const)
 
@@ -128,12 +144,20 @@ export default eventHandler(async (event) => {
   const previousSales = previousSalesResult.reduce((sum, order) => sum + reportSalesBeforeTax(order), 0)
   const materialExpenses = expenses.filter(isMaterialPurchase)
   const operatingExpenseEntries = expenses.filter(expense => !isMaterialPurchase(expense))
-  const materialPurchases = materialExpenses.reduce((sum, expense) => sum + expenseAmount(expense), 0)
-  const previousMaterialPurchases = previousExpenses.filter(isMaterialPurchase)
+  const internalExpensesAmount = internalExpenses.reduce((sum, expense) => sum + reportNumeric(expense.totalCost), 0)
+  const previousInternalExpenses = reportNumeric(previousInternalExpensesResult._sum.totalCost ?? 0)
+  const cashMaterialPurchases = materialExpenses.reduce((sum, expense) => sum + expenseAmount(expense), 0)
+  const previousCashMaterialPurchases = previousExpenses.filter(isMaterialPurchase)
     .reduce((sum, expense) => sum + expenseAmount(expense), 0)
-  const operatingExpenses = operatingExpenseEntries.reduce((sum, expense) => sum + expenseAmount(expense), 0)
-  const previousOperatingExpenses = previousExpenses.filter(expense => !isMaterialPurchase(expense))
+  const cashOperatingExpenses = operatingExpenseEntries.reduce((sum, expense) => sum + expenseAmount(expense), 0)
+  const previousCashOperatingExpenses = previousExpenses.filter(expense => !isMaterialPurchase(expense))
     .reduce((sum, expense) => sum + expenseAmount(expense), 0)
+  const { materialPurchases, operatingExpenses } = reclassifyInternalExpenses({
+    materialPurchases: cashMaterialPurchases, operatingExpenses: cashOperatingExpenses, internalExpenses: internalExpensesAmount
+  })
+  const { materialPurchases: previousMaterialPurchases, operatingExpenses: previousOperatingExpenses } = reclassifyInternalExpenses({
+    materialPurchases: previousCashMaterialPurchases, operatingExpenses: previousCashOperatingExpenses, internalExpenses: previousInternalExpenses
+  })
   const purchaseInvoiceTotals = ['MXN', 'USD'].map((currencyCode) => {
     const invoices = purchaseInvoices.filter(invoice => invoice.currencyCode === currencyCode)
     const amount = invoices.filter(invoice => invoice.date >= start)
@@ -165,6 +189,7 @@ export default eventHandler(async (event) => {
   const dailyCollections = new Map<string, number>()
   const dailyExpenses = new Map<string, number>()
   const dailyMaterialPurchases = new Map<string, number>()
+  const dailyInternalExpenses = new Map<string, number>()
 
   for (const order of orders) {
     const key = reportDateOnly(order.orderDate)
@@ -194,13 +219,19 @@ export default eventHandler(async (event) => {
     }
   }
 
+  for (const expense of internalExpenses) {
+    const key = reportDateOnly(expense.expenseDate)
+    dailyInternalExpenses.set(key, (dailyInternalExpenses.get(key) ?? 0) + reportNumeric(expense.totalCost))
+  }
+
   const dailyMovements = Array.from({ length: elapsedDays }, (_, index) => {
     const date = new Date(start.getTime() + index * dayInMs)
     const key = reportDateOnly(date)
     const dayCollections = dailyCollections.get(key) ?? 0
     const dayExpenses = dailyExpenses.get(key) ?? 0
     const daySales = dailySales.get(key) ?? 0
-    const dayMaterialPurchases = dailyMaterialPurchases.get(key) ?? 0
+    const dayInternalExpenses = dailyInternalExpenses.get(key) ?? 0
+    const dayMaterialPurchases = (dailyMaterialPurchases.get(key) ?? 0) - dayInternalExpenses
     const dayOperatingExpenses = dayExpenses - dayMaterialPurchases
 
     return {
@@ -328,6 +359,9 @@ export default eventHandler(async (event) => {
       materialPurchases,
       previousMaterialPurchases,
       materialPurchasesChangePercentage: reportPercentageChange(materialPurchases, previousMaterialPurchases),
+      internalExpenses: internalExpensesAmount,
+      previousInternalExpenses,
+      internalExpensesChangePercentage: reportPercentageChange(internalExpensesAmount, previousInternalExpenses),
       grossProfit,
       previousGrossProfit,
       grossProfitChangePercentage: reportPercentageChange(grossProfit, previousGrossProfit),
@@ -367,11 +401,11 @@ export default eventHandler(async (event) => {
       const amount = channelOrders.reduce((sum, order) => sum + reportSalesBeforeTax(order), 0)
       return { key, label: key === 'counter' ? 'Mostrador' : key === 'seller' ? 'Vendedor' : 'Clientes internos', amount, count: channelOrders.length, percentage: reportPercentage(amount, sales) }
     }),
-    expenseDetails: expenses.map(expense => ({
+    expenseDetails: expenses.map((expense): ReportExpenseDetail => ({
       id: expense.id,
       date: reportDateOnly(expense.expenseDate),
       category: expense.category,
-      kind: isMaterialPurchase(expense) ? 'material' : 'operating',
+      kind: isMaterialPurchase(expense) ? 'material' as const : 'operating' as const,
       description: expense.description,
       provider: expense.providerNameSnapshot,
       paymentMethod: paymentMethodLabel(expense.paymentMethod),
@@ -380,7 +414,20 @@ export default eventHandler(async (event) => {
       exchangeRate: reportNumeric(expense.exchangeRate),
       amount: expenseAmount(expense),
       notes: expense.notes
-    })),
+    })).concat(internalExpenses.map(expense => ({
+      id: expense.id,
+      date: reportDateOnly(expense.expenseDate),
+      category: INTERNAL_EXPENSE_CATEGORY,
+      kind: 'internal' as const,
+      description: `GI-${expense.folio} · ${expense.reason} (${expense.items.map(item => item.productName).join(', ')})`,
+      provider: expense.warehouse.name,
+      paymentMethod: 'Inventario propio',
+      currencyCode: 'MXN',
+      originalAmount: reportNumeric(expense.totalCost),
+      exchangeRate: 1,
+      amount: reportNumeric(expense.totalCost),
+      notes: expense.notes
+    }) satisfies ReportExpenseDetail)).sort((a, b) => b.date.localeCompare(a.date)),
     dailyMovements,
     paymentMethods,
     expenseCategories: breakdown(
@@ -390,12 +437,15 @@ export default eventHandler(async (event) => {
       expensesAmount
     ),
     operatingExpenseCategories: breakdown(
-      operatingExpenseEntries,
+      [
+        ...operatingExpenseEntries.map(expense => ({ category: expense.category, amount: expenseAmount(expense) })),
+        ...internalExpenses.map(expense => ({ category: INTERNAL_EXPENSE_CATEGORY, amount: reportNumeric(expense.totalCost) }))
+      ],
       expense => expense.category,
-      expenseAmount,
+      expense => expense.amount,
       operatingExpenses
     ),
-    topMaterialProviders: ranking(materialProviders, materialPurchases),
+    topMaterialProviders: ranking(materialProviders, cashMaterialPurchases),
     topDebtors: reportTopDebtors(orders),
     topCustomers: ranking(customers, sales),
     topProducts: ranking(products, sales),

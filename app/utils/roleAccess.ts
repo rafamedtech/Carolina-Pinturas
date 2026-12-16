@@ -172,7 +172,7 @@ export function canWriteData(role: UserRole | undefined) {
 export const USER_ROLE_OPTIONS = [
   { value: 'consulta', label: 'Solo consulta', description: 'Puede consultar la información de todos los módulos. No puede agregar, modificar ni eliminar registros.' },
   { value: 'mostrador', label: 'Mostrador', description: 'Gestiona pedidos, cobros, clientes, gastos, operaciones de inventario y recepciones de compra.' },
-  { value: 'vendedor', label: 'Vendedor', description: 'Gestiona pedidos, cobros, clientes y gastos. Consulta inventario.' },
+  { value: 'vendedor', label: 'Vendedor', description: 'Gestiona pedidos, cobros, clientes y gastos, incluido el autoconsumo de material. Consulta inventario.' },
   { value: 'repartidor', label: 'Repartidor', description: 'Accede a pedidos y actualiza las entregas asignadas.' },
   { value: 'igualaciones', label: 'Igualaciones', description: 'Consulta la cola de igualaciones y actualiza su preparación.' }
 ] as const

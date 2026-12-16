@@ -26,9 +26,10 @@ SalesOrderSiigoInvoice — vínculo a factura Siigo
 PurchaseOrder → provider (SiigoCustomer), items, receipts, invoices, events
 PurchaseItem (único orderId+position) · PurchaseReceipt (→ warehouse?, inventoryMovements) · PurchaseReceiptItem · PurchaseInvoice (order? — sin orden = apertura `opening`; provider, currency_code) → applications · PurchasePayment (provider, currency_code, `request_id` idempotencia; invoice_id solo legado/abono a una factura) → applications, expense? · PurchasePaymentApplication (payment+invoice, importe aplicado) · SupplierStatement → checks (match|difference por factura/abono), extras (partidas solo del PDF) · PurchaseEvent (`request_id` idempotencia)
 Expense (expenses) → provider, product?, purchasePayment?, createdByUser
+InternalExpense (internal_expenses) — autoconsumo, folio `GI-n`, almacén, `total_cost` a costo, `inventory_movement_id` (tipo `consumo_interno`), `reversal_movement_id` al anular; inmutable salvo anulación (trigger `private.internal_expenses_guard`) → InternalExpenseItem (internal_expense_items, foto de código/nombre/unidad/costo; inmutable). CVR no lo lee
 
 ## Inventario interno (independiente de Siigo)
-InventorySettings (activación, `defaultOrderWarehouse?` = almacén por omisión de pedidos) · InventoryWarehouse · InventoryProduct (control interno) · InventoryBalance (warehouse+product) · InventoryReservation · InventoryMovement (origin_key, reversión, devoluciones) → InventoryMovementLine · InventoryCount → InventoryCountLine · InventoryEvent
+InventorySettings (activación, `defaultOrderWarehouse?` = almacén por omisión de pedidos) · InventoryWarehouse · InventoryProduct (control interno) · InventoryBalance (warehouse+product) · InventoryReservation · InventoryMovement (origin_key, reversión, devoluciones; tipos de documento `surtido`, `recepcion`, `consumo_interno` no se revierten a mano) → InventoryMovementLine · InventoryCount → InventoryCountLine · InventoryEvent
 Salida de stock al pasar pedido a `entregado`; `confirmado`, `surtido` y `en_camino` reservan (`inventory.syncOrderInventory`). El almacén del pedido lo resuelve `order-warehouse.resolveOrderWarehouse`: por omisión el de `inventory_settings`; solo admin elige otro.
 
 ## Bitácora

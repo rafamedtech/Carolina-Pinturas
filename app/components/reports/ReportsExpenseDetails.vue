@@ -11,14 +11,15 @@ const kind = shallowRef('all')
 const page = shallowRef(1)
 useTableQuery([
   tableQueryField('expenses_search', search, tableQueryText()),
-  tableQueryField('expenses_kind', kind, tableQueryText('all', ['all', 'material', 'operating'])),
+  tableQueryField('expenses_kind', kind, tableQueryText('all', ['all', 'material', 'operating', 'internal'])),
   tableQueryField('expenses_page', page, tableQueryPage)
 ], { page, resetOn: [search, kind] })
 const kinds = computed(() => [
   { label: 'Todos', value: 'all', count: props.expenses.length },
   { label: 'Material', value: 'material', count: props.expenses.filter(expense => expense.kind === 'material').length },
-  { label: 'Operativos', value: 'operating', count: props.expenses.filter(expense => expense.kind === 'operating').length }
-])
+  { label: 'Operativos', value: 'operating', count: props.expenses.filter(expense => expense.kind === 'operating').length },
+  { label: 'Autoconsumo', value: 'internal', count: props.expenses.filter(expense => expense.kind === 'internal').length }
+].filter(item => item.value !== 'internal' || item.count > 0 || kind.value === 'internal'))
 const columns: TableColumn<ReportExpenseDetail>[] = [
   { accessorKey: 'date', header: 'Fecha', meta: { class: { td: 'whitespace-nowrap text-muted' } } },
   { accessorKey: 'description', header: 'Concepto / categoría', meta: { class: { td: 'min-w-48' } } },
@@ -31,7 +32,11 @@ const filtered = computed(() => {
   const term = search.value.trim().toLocaleLowerCase('es-MX')
   return props.expenses.filter(expense => kind.value === 'all' || expense.kind === kind.value).filter(expense => [expense.description, expense.provider, expense.category, expense.notes].join(' ').toLocaleLowerCase('es-MX').includes(term))
 })
-const total = computed(() => filtered.value.reduce((sum, expense) => sum + expense.amount, 0))
+// El autoconsumo no es salida de efectivo: se muestra aparte para que el total cuadre con los egresos del periodo.
+const total = computed(() => filtered.value.filter(expense => expense.kind !== 'internal').reduce((sum, expense) => sum + expense.amount, 0))
+const internalTotal = computed(() => filtered.value.filter(expense => expense.kind === 'internal').reduce((sum, expense) => sum + expense.amount, 0))
+const hasInternal = computed(() => filtered.value.some(expense => expense.kind === 'internal'))
+const onlyInternal = computed(() => hasInternal.value && filtered.value.every(expense => expense.kind === 'internal'))
 const visible = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
 const pages = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)))
 watch(pages, (total) => {
@@ -42,7 +47,7 @@ watch(pages, (total) => {
 <template>
   <UModal
     title="Egresos a detalle"
-    :description="`${periodLabel} · compras de material y gastos operativos en MXN.`"
+    :description="`${periodLabel} · compras de material, gastos operativos y autoconsumo en MXN. El autoconsumo es material del inventario propio a costo, sin salida de efectivo.`"
     fullscreen
     :ui="{ header: 'shrink-0 pr-16', body: 'min-h-0', footer: 'shrink-0' }"
   >
@@ -57,7 +62,11 @@ watch(pages, (total) => {
       <div class="mb-4 flex flex-wrap items-center justify-between gap-4">
         <div>
           <p class="mt-1 text-sm text-muted tabular-nums">
-            {{ filtered.length }} {{ filtered.length === 1 ? 'registro' : 'registros' }} · {{ reportCurrency.format(total) }} MXN{{ search || kind !== 'all' ? ' en resultados' : ' en el periodo' }}
+            {{ filtered.length }} {{ filtered.length === 1 ? 'registro' : 'registros' }}<template v-if="!onlyInternal">
+              · {{ reportCurrency.format(total) }} MXN{{ search || kind !== 'all' ? ' en resultados' : ' en el periodo' }}
+            </template><template v-if="hasInternal">
+              · {{ reportCurrency.format(internalTotal) }} MXN de autoconsumo a costo, sin salida de efectivo
+            </template>
           </p>
         </div>
         <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -99,7 +108,7 @@ watch(pages, (total) => {
             {{ row.original.description }}
           </p>
           <p class="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <span class="size-1.5 rounded-full" :class="row.original.kind === 'material' ? 'bg-violet-500' : 'bg-warning'" />
+            <span class="size-1.5 rounded-full" :class="row.original.kind === 'material' ? 'bg-violet-500' : row.original.kind === 'internal' ? 'bg-info' : 'bg-warning'" />
             {{ row.original.category }}
           </p>
           <p v-if="row.original.notes" class="mt-1 max-w-sm text-xs text-muted">

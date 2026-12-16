@@ -28,6 +28,7 @@ const { persistProductCatalog } = await import('../../server/utils/product-catal
 const { saveManagedProduct, recoverProductWrite, retryProductWrite, reviewProductWrite } = await import('../../server/utils/managed-products')
 const { attachProductCompositions, validateComposition } = await import('../../server/utils/product-compositions')
 const { productMutationInput } = await import('../../app/utils/siigoProductMutation')
+const { createInternalExpense, voidInternalExpense } = await import('../../server/utils/internal-expenses')
 const url = process.env.INVENTORY_TEST_DATABASE_URL
 const suite = url ? describe : describe.skip
 suite('inventario: PostgreSQL aislado, sin conexión Siigo', () => {
@@ -91,6 +92,8 @@ suite('inventario: PostgreSQL aislado, sin conexión Siigo', () => {
       await setup.query(readFileSync('supabase/migrations/20261020160134_internal_product_availability.sql', 'utf8'))
       await setup.query('ALTER TABLE inventory_settings DROP COLUMN default_order_warehouse_id;')
       await setup.query(readFileSync('supabase/migrations/20261208173000_default_order_warehouse.sql', 'utf8'))
+      await setup.query('DROP TABLE internal_expense_items, internal_expenses;')
+      await setup.query(readFileSync('supabase/migrations/20261216200000_internal_expenses.sql', 'utf8'))
     } finally { await setup.end() }
     db = new PrismaClient({ adapter: new PrismaPg({ connectionString: target.toString(), max: 8 }) })
     mocks.db.mockReturnValue(db)
@@ -1196,6 +1199,35 @@ suite('inventario: PostgreSQL aislado, sin conexión Siigo', () => {
     for (const order of [byCounter, bySeller, byAdmin, legacyEdit, legacyConfirm]) await transition(order.id, 'cancelado')
     await db.inventorySettings.update({ where: { id: 1 }, data: { defaultOrderWarehouseId: null } })
   })
+  it('gastos internos: descuentan a costo, son idempotentes, se anulan con reversa y son inmutables', async () => {
+    const productId = await product()
+    await command({ action: 'move', type: 'entrada', warehouseId: a, date: today, reason: 'Entrada con costo', lines: [{ productId, quantity: '10', unitCost: '12.345', costCurrency: 'MXN' }] })
+    const noCost = await product()
+    await entry(noCost, '5')
+    const before = await balance(productId)
+    const input = { requestId: randomUUID(), date: today, warehouseId: a, reason: 'Material para igualaciones', notes: '', lines: [{ productId, quantity: '3' }] }
+    const created = await createInternalExpense(input, user)
+    expect(created).toMatchObject({ status: 'vigente', totalCost: 37.04, items: [{ quantity: '3', unitCost: 12.345, total: 37.04 }] })
+    expect(new Decimal((await balance(productId)).quantity.toString()).eq(new Decimal(before.quantity.toString()).minus(3))).toBe(true)
+    const movement = await db.inventoryMovement.findUniqueOrThrow({ where: { originKey: `internal-expense:${created.id}` } })
+    expect(movement.type).toBe('consumo_interno')
+    // Reintento con la misma solicitud: no descuenta otra vez.
+    expect((await createInternalExpense(input, user)).id).toBe(created.id)
+    expect(await db.internalExpense.count({ where: { id: created.id } })).toBe(1)
+    await expect(createInternalExpense({ ...input, requestId: randomUUID(), lines: [{ productId: noCost, quantity: '1' }] }, user)).rejects.toMatchObject({ statusMessage: expect.stringContaining('no tiene costo') })
+    await expect(createInternalExpense({ ...input, requestId: randomUUID(), lines: [{ productId, quantity: '1000' }] }, user)).rejects.toMatchObject({ statusMessage: expect.stringContaining('Existencias insuficientes') })
+    // El movimiento solo se corrige desde el gasto interno.
+    await expect(command({ action: 'reverse', movementId: movement.id, date: today, reason: 'Reversa directa' })).rejects.toMatchObject({ statusMessage: expect.stringContaining('documento de origen') })
+    await expect(db.$executeRawUnsafe(`UPDATE internal_expenses SET reason = 'otro' WHERE id = '${created.id}'`)).rejects.toThrow('inmutables')
+    await expect(db.$executeRawUnsafe(`DELETE FROM internal_expense_items WHERE expense_id = '${created.id}'`)).rejects.toThrow('inmutables')
+    const voided = await voidInternalExpense(created.id, { requestId: randomUUID(), reason: 'Capturado por error' }, user)
+    expect(voided).toMatchObject({ status: 'anulado', voided: { reason: 'Capturado por error' } })
+    expect(new Decimal((await balance(productId)).quantity.toString()).eq(before.quantity.toString())).toBe(true)
+    await expect(voidInternalExpense(created.id, { requestId: randomUUID(), reason: 'Otra vez' }, user)).rejects.toMatchObject({ statusMessage: expect.stringContaining('ya fue anulado') })
+    await expect(db.$executeRawUnsafe(`UPDATE internal_expenses SET void_reason = 'cambio' WHERE id = '${created.id}'`)).rejects.toThrow('inmutables')
+    expect(await db.auditEvent.count({ where: { entityType: 'internal_expense', entityId: created.id, action: 'void' } })).toBe(1)
+  })
+
   it('el kardex reconstruye existencias y las reservas coinciden; SQL protege historial y acceso directo', async () => {
     const balances = await db.inventoryBalance.findMany()
     for (const row of balances) {

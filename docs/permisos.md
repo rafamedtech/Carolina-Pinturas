@@ -15,6 +15,7 @@ C = consulta · R = registra · A = autoriza o revierte · — = sin acceso
 | Anular pagos y cobros (con motivo) | A | — | — | — | — | — |
 | Crédito del pedido y cobros a varios pedidos (`/cobranza`) | R/A | — | — | — | — | C |
 | Gastos (sin abono de compra) | R/A | R | R | — | — | C |
+| Gastos internos (autoconsumo): registrar y anular | R/A | R/A (sin costos) | R/A (sin costos) | — | — | C |
 | Compras: crear, editar, confirmar, cancelar | R/A | — | — | — | — | C |
 | Compras: consultar y **registrar recepciones** | R | R (sin costos ni facturas) | — | — | — | C |
 | Compras: anular recepción | A | — | — | — | — | — |
@@ -25,6 +26,8 @@ C = consulta · R = registra · A = autoriza o revierte · — = sin acceso
 | Almacén de un pedido y almacén por omisión | R/A | — (sale del almacén por omisión) | — (sale del almacén por omisión) | — | — | C |
 | Catálogo de productos y precios | R/A | — | — | — | — | C |
 | Corte de caja | Pendiente CVR-09 | | | | | |
+
+Vendedor no opera inventario, salvo el autoconsumo: como gestiona los gastos, registra y anula gastos internos, que descuentan o devuelven existencias (decisión de negocio, mismo alcance que los gastos operativos).
 
 Mostrador ve las compras con cantidades, recibido y recepciones; el servidor envía costos, totales, saldos, facturas y abonos en cero o vacíos (`purchaseViewForRole` en `server/utils/purchase-visibility.ts`). Es el mismo criterio que oculta a los roles operativos los gastos vinculados a abonos de compra.
 
@@ -48,6 +51,7 @@ Cada cambio que afecta saldo o inventario debe poder seguirse hasta su documento
 | Cobros a varios pedidos | `sales_order_receipts` (quién, `request_id`) y, al anular, `audit_events` (`entity_type = sales_order_receipt`) |
 | Créditos de pedido | `sales_order_credits` (creó, editó) y `audit_events` (`entity_type = sales_order_credit`) |
 | Gastos editados o eliminados | `audit_events` (`entity_type = expense`) con la foto previa y, al editar, el resultado |
+| Gastos internos anulados | `internal_expenses` (`voided_*`, `reversal_movement_id`) y `audit_events` (`entity_type = internal_expense`) |
 
 `audit_events` es de solo inserción (trigger `private.audit_events_immutable`), con RLS activo y sin acceso para `anon`/`authenticated`. Se escribe en la misma transacción que el cambio con `recordAuditEvent` (`server/utils/audit.ts`). Cuando el administrador general opera como otro usuario («Cambiar usuario» en el menú de usuario), el actor es el perfil elegido y `switched_from_id` guarda la cuenta real; los historiales con nombre del actor (`sales_order_events`, `created_by_*`) registran el perfil elegido. `sales_order_events` sigue la misma regla (trigger `private.sales_order_events_immutable`, salvo el borrado en cascada del pedido) y se escribe con `recordOrderEvent` (`server/utils/order-events.ts`).
 

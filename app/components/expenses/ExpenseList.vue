@@ -6,7 +6,12 @@ import { tableQueryField, tableQueryText, tableQueryPage, tableQueryRange } from
 import type { OrderDateRange } from '~/types/orders'
 import type { CreateExpenseInput, ExpenseListResponse, ExpenseRecord } from '~/types/expenses'
 import type { CsvColumn } from '@rafamedtech/nuxt-shared/utils'
-import { canViewExpenseCategory, visibleExpenseCategories } from '~/utils/expense'
+import type { ExpenseCreateRequest, ExpenseKind } from '~/utils/expense'
+import { canViewExpenseCategory, EXPENSE_TABS, expenseCreateItems, visibleExpenseCategories } from '~/utils/expense'
+
+const tab = defineModel<string>('tab', { required: true })
+const createRequest = defineModel<ExpenseCreateRequest | null>('createRequest', { default: null })
+const emit = defineEmits<{ create: [kind: ExpenseKind] }>()
 
 const { user, canWrite } = useAuth()
 const categories = computed(() => user.value
@@ -118,6 +123,12 @@ watch(modalOpen, (isOpen) => {
   if (isOpen) submitError.value = ''
 })
 
+watch(createRequest, (request) => {
+  if (request?.kind !== 'operativos') return
+  createRequest.value = null
+  openExpense()
+}, { immediate: true })
+
 function openExpense(expense: ExpenseRecord | null = null) {
   if (!canWrite.value) return
   if (expense?.purchasePaymentId) {
@@ -185,7 +196,9 @@ const listConfig = computed<ListLayoutConfig>(() => ({
     { key: 'category', label: 'Categoría', type: 'select', defaultValue: 'all', items: [{ label: 'Todas las categorías', value: 'all' }, ...categories.value.map(value => ({ label: value, value }))] },
     { key: 'paymentMethod', label: 'Método de pago', type: 'select', defaultValue: 'all', items: [{ label: 'Todos los métodos', value: 'all' }, ...PAYMENT_METHODS.map(item => ({ label: item.label, value: item.key }))] }
   ],
-  create: canWrite.value ? { label: 'Agregar gasto' } : undefined,
+  tabs: EXPENSE_TABS,
+  tabsLabel: 'Tipo de gasto',
+  create: canWrite.value ? { label: 'Agregar gasto', items: expenseCreateItems(kind => emit('create', kind)) } : undefined,
   pagination: { mode: 'server', label: 'gastos', totalLabel: 'Total gastado:', pageSize }
 }))
 </script>
@@ -197,6 +210,7 @@ const listConfig = computed<ListLayoutConfig>(() => ({
     v-model:filters="filterValues"
     v-model:page="page"
     v-model:sorting="sorting"
+    v-model:tab="tab"
     :config="listConfig"
     :data="expenseCatalog.results"
     :columns="columns"
@@ -208,7 +222,6 @@ const listConfig = computed<ListLayoutConfig>(() => ({
     :filtered-total="expenseCatalog.filteredTotal"
     :on-select="canWrite ? (_event, row) => openExpense(row.original) : undefined"
     @refresh="refreshExpenses()"
-    @create="openExpense()"
   >
     <template #actions>
       <AppCsvExportButton

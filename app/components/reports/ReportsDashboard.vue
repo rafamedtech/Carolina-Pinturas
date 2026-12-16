@@ -136,6 +136,9 @@ function plural(count: number, singular: string, pluralLabel: string) {
           :amount="data.metrics.materialPurchases"
           :ui="sectionHeadingUi"
         />
+        <p v-if="data.metrics.internalExpenses" class="text-sm text-muted">
+          Neto de {{ reportCurrency.format(data.metrics.internalExpenses) }} en autoconsumo, que se reclasifica a gastos operativos como «Gastos internos». La utilidad neta no cambia.
+        </p>
         <div class="grid gap-4 xl:grid-cols-3">
           <ReportsRankingCard
             :ui="{ title: 'text-base' }"
@@ -164,7 +167,7 @@ function plural(count: number, singular: string, pluralLabel: string) {
         <ReportsBreakdownCard
           :ui="{ title: 'text-base' }"
           title="Gastos operativos por categoría"
-          description="Renta, nómina, servicios y demás costos de operar, sin compras de material."
+          description="Renta, nómina, servicios, autoconsumo y demás costos de operar, sin compras de material."
           icon="i-lucide-chart-pie"
           color="warning"
           :items="data.operatingExpenseCategories"
