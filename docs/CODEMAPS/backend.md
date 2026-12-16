@@ -5,7 +5,7 @@ Nitro (`server/`). Sesión: `server/middleware/supabase-session.ts` renueva cook
 
 ## Autorización
 - `requireUser(event)` — usuario activo con rol válido.
-- `requireRole(event, roles)` — admin siempre pasa. `consulta` pasa en GET/HEAD bajo `/api/(orders|purchases|reports|inventory|siigo|payments|products|dashboard|repartidores|expenses|receivables)`.
+- `requireRole(event, roles)` — admin siempre pasa. `consulta` pasa en GET/HEAD bajo `/api/(orders|purchases|reports|inventory|siigo|payments|products|dashboard|repartidores|expenses|internal-expenses|receivables)`.
 - Roles: admin, mostrador, vendedor, repartidor, igualaciones, consulta (`app/types/siigo.ts#UserRole`).
 - Conjuntos (`app/utils/roleAccess.ts`, fuente única de permisos de UI y estados por rol):
   ENT = ORDER_ENTRY_ROLES (admin, mostrador, vendedor, repartidor)
@@ -83,9 +83,10 @@ GET  /api/inventory/valuation → admin → inventoryValuation
 
 ### Gastos, repartidores, reportes
 GET|POST /api/expenses · PUT|DELETE /api/expenses/[id] → LOG → expenses
+GET|POST /api/internal-expenses · POST /api/internal-expenses/[id]/void → LOG → internal-expenses (autoconsumo: salida `consumo_interno` a costo; anular = reversa automática). Costos solo con `canViewPurchaseFinancials`. Ver `docs/gastos-internos.md`
 GET  /api/repartidores → ENT · POST, GET /[id] → LOG → repartidores
 GET  /api/dashboard/summary → LOG → dashboard-period
-GET  /api/reports/summary → admin → reports (sales_orders, payments, expenses, purchase_invoices)
+GET  /api/reports/summary → admin → reports (sales_orders, payments, expenses, purchase_invoices, internal_expenses: reclasifica autoconsumo de material a operativos)
 
 ## server/utils (agrupado)
 Siigo API: siigo.ts (OAuth en memoria, `siigoRequest`), siigo-errors, siigo-catalog (caché), siigo-products, siigo-product-sat, siigo-product-sync, siigo-persistence (upsert local), siigo-customers*, siigo-order-customer, siigo-invoices, siigo-invoice-reconciliation, siigo-vouchers
@@ -94,7 +95,7 @@ Productos: managed-products, stored-products, product-catalog-persistence, produ
 Compras/inventario: purchases, payables, supplier-statements, purchase-domain, purchase-history, inventory, inventoryValuation
 Bitácora: audit (`recordAuditEvent` → `audit_events`, misma transacción; anulación de pagos y cobros, créditos, edición/borrado de gastos). Matriz: `docs/permisos.md`
 Historial del pedido: order-events (`recordOrderEvent` → `sales_order_events` en la transacción de cada cambio; `diffOrderSnapshots` para la edición completa; `buildOrderTimeline` arma `timeline` en `getOrder`, con pagos/cobros/factura/crédito solo para LOG + consulta)
-Otros: expenses, repartidores, repartidor-validation, reports, dashboard-period, ticket-printer, prisma, supabase, auth
+Otros: expenses, internal-expenses, repartidores, repartidor-validation, reports, dashboard-period, ticket-printer, prisma, supabase, auth
 
 ## shared/
 schemas/{inventory,product,purchase}.ts (Zod) · types/{inventory,ticket,customerBalance,product-activity,receivables} · utils/receivables (antigüedad, `paymentCountsAsOf`) · utils/{datetime (MEXICO_TIME_ZONE), orderAmounts, paymentMethods (SAT), purchaseTotals, siigoReceiptDates, ticketEscpos, businessInfo}

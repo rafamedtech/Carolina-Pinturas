@@ -34,6 +34,8 @@ export interface ListLayoutConfig {
   dateFilter?: { subject: string }
   filters?: ListFilterDefinition[]
   tabs?: Array<{ label: string, value: string, icon?: string }>
+  /** Nombre accesible de las pestañas; por omisión «Filtrar <título> por estado». */
+  tabsLabel?: string
   create?: ListCreateAction
   pagination?: {
     mode: 'client' | 'server' | 'external'

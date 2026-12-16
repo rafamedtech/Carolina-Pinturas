@@ -19,7 +19,8 @@ const movementTypes: Record<string, { label: string, color: BadgeProps['color'] 
   ajuste: { label: 'Ajuste', color: 'warning' },
   surtido: { label: 'Surtido', color: 'error' },
   recepcion: { label: 'Recepción', color: 'success' },
-  reversion: { label: 'Reversión', color: 'warning' }
+  reversion: { label: 'Reversión', color: 'warning' },
+  consumo_interno: { label: 'Consumo interno', color: 'error' }
 }
 function movementType(type: string) {
   return movementTypes[type] ?? { label: type.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase()), color: 'neutral' as const }
@@ -87,7 +88,7 @@ const lineColumns: TableColumn<InventoryMovement['lines'][number]>[] = [
                 @click="emit('return', row)"
               />
               <AppButton
-                v-if="!kardex && !row.reversal && admin && !row.reversalOfId && !['surtido', 'recepcion'].includes(row.type)"
+                v-if="!kardex && !row.reversal && admin && !row.reversalOfId && !['surtido', 'recepcion', 'consumo_interno'].includes(row.type)"
                 label="Revertir"
                 intent="danger"
                 color="error"

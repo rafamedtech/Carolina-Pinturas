@@ -11,6 +11,10 @@ export interface ReportMetrics {
   materialPurchases: number
   previousMaterialPurchases: number
   materialPurchasesChangePercentage: number | null
+  /** Autoconsumo a costo; ya está restado de materialPurchases y sumado a operatingExpenses. */
+  internalExpenses: number
+  previousInternalExpenses: number
+  internalExpensesChangePercentage: number | null
   grossProfit: number
   previousGrossProfit: number
   grossProfitChangePercentage: number | null
@@ -78,7 +82,7 @@ export interface ReportExpenseDetail {
   id: string
   date: string
   category: string
-  kind: 'material' | 'operating'
+  kind: 'material' | 'operating' | 'internal'
   description: string
   provider: string
   paymentMethod: string

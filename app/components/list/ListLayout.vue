@@ -129,7 +129,7 @@ defineSlots<{
         :items="config.tabs"
         :variant="tabsVariant"
         :full-width="tabsFullWidth"
-        :label="`Filtrar ${config.title.toLowerCase()} por estado`"
+        :label="config.tabsLabel ?? `Filtrar ${config.title.toLowerCase()} por estado`"
       />
     </template>
     <ListLoading v-if="loading" />

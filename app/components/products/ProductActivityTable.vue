@@ -51,6 +51,7 @@ const statusLabels: Record<string, string> = {
   ajuste: 'Ajuste',
   surtido: 'Surtido',
   recepcion: 'Recepción',
+  consumo_interno: 'Consumo interno',
   reversion: 'Reversión',
   borrador: 'Borrador',
   pendiente: 'Pendiente',

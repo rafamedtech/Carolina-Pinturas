@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reportDailyAverage, reportWeeks } from '../../app/utils/reportPeriods'
 
 const mocks = vi.hoisted(() => ({
-  orders: vi.fn(), expenses: vi.fn(), invoices: vi.fn(), payments: vi.fn(), previousPayments: vi.fn(), warehouses: vi.fn()
+  orders: vi.fn(), expenses: vi.fn(), invoices: vi.fn(), payments: vi.fn(), previousPayments: vi.fn(), warehouses: vi.fn(),
+  internalExpenses: vi.fn(), previousInternalExpenses: vi.fn()
 }))
 vi.mock('../../server/utils/auth', () => ({ requireRole: vi.fn() }))
 vi.mock('../../server/utils/prisma', () => ({
@@ -10,6 +11,7 @@ vi.mock('../../server/utils/prisma', () => ({
     salesOrder: { findMany: mocks.orders },
     expense: { findMany: mocks.expenses },
     purchaseInvoice: { findMany: mocks.invoices },
+    internalExpense: { findMany: mocks.internalExpenses, aggregate: mocks.previousInternalExpenses },
     inventoryWarehouse: { findMany: mocks.warehouses },
     salesOrderPayment: { findMany: mocks.payments, aggregate: mocks.previousPayments }
   })
@@ -31,6 +33,8 @@ beforeEach(() => {
   mocks.warehouses.mockResolvedValue([])
   mocks.payments.mockResolvedValue([])
   mocks.previousPayments.mockResolvedValue({ _sum: { amount: null } })
+  mocks.internalExpenses.mockResolvedValue([])
+  mocks.previousInternalExpenses.mockResolvedValue({ _sum: { totalCost: null } })
 })
 afterEach(() => vi.useRealTimers())
 
@@ -196,6 +200,35 @@ describe('report summary cards', () => {
     expect(result.expenseDetails.map(item => item.kind)).toEqual(['material', 'material', 'operating'])
     expect(result.dailyMovements[0]).toMatchObject({ sales: 1000, netProfit: 1000 })
     expect(result.dailyMovements[1]).toMatchObject({ materialPurchases: 400, operatingExpenses: 200, netProfit: -600 })
+  })
+
+  it('reclassifies internal consumption from material purchases to operating expenses without changing net profit or cash flow', async () => {
+    const sale = { id: 's', orderDate: new Date('2026-10-01'), total: 1160, taxTotal: 160, discountTotal: 0,
+      customerId: 'c', customerNameSnapshot: 'Cliente', customer: { isInternalOrderCustomer: false },
+      vendedorEmail: 'seller', vendedorNombre: 'Vendedor', payments: [], items: [] }
+    const expense = { expenseDate: new Date('2026-10-01'), description: '', paymentMethod: 'efectivo', currencyCode: 'MXN', exchangeRate: 1, notes: null, purchasePaymentId: null }
+    mocks.orders.mockResolvedValueOnce([sale]).mockResolvedValueOnce([])
+    mocks.expenses.mockResolvedValueOnce([
+      { ...expense, id: 'm', providerId: 'p', providerNameSnapshot: 'Comex', category: 'Compra de materiales', amount: 300 },
+      { ...expense, id: 'o', providerId: 'q', providerNameSnapshot: 'CFE', category: 'Servicios', amount: 200 }
+    ]).mockResolvedValueOnce([])
+    mocks.internalExpenses.mockResolvedValueOnce([{
+      id: 'i', folio: 7, expenseDate: new Date('2026-10-01'), reason: 'Igualaciones', notes: null, totalCost: 50,
+      warehouse: { name: 'Matriz' }, items: [{ productName: 'Thinner' }, { productName: 'Tape' }]
+    }])
+    mocks.previousInternalExpenses.mockResolvedValueOnce({ _sum: { totalCost: 20 } })
+    const result = await summary(event)
+    expect(result.metrics).toMatchObject({
+      materialPurchases: 250, operatingExpenses: 250, internalExpenses: 50, previousInternalExpenses: 20,
+      previousMaterialPurchases: -20, previousOperatingExpenses: 20,
+      grossProfit: 750, netProfit: 500, expenses: 500, netCashFlow: -500
+    })
+    expect(result.operatingExpenseCategories.map(item => [item.label, item.amount])).toEqual([['Servicios', 200], ['Gastos internos (autoconsumo)', 50]])
+    expect(result.expenseDetails.find(item => item.kind === 'internal')).toMatchObject({
+      category: 'Gastos internos (autoconsumo)', description: 'GI-7 · Igualaciones (Thinner, Tape)', provider: 'Matriz', amount: 50
+    })
+    expect(result.dailyMovements[0]).toMatchObject({ materialPurchases: 250, operatingExpenses: 250, netProfit: 500, expenses: 500 })
+    expect(mocks.internalExpenses).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ voidedAt: null }) }))
   })
 
   it('reports no margin when the month has no sales', async () => {

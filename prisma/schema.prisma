@@ -18,6 +18,7 @@ model AppUser {
 
   repartidor    Repartidor?
   expenses      Expense[]
+  internalExpenses InternalExpense[]
   productImages ProductImage[]
   authorizedCredits SalesOrderCredit[] @relation("SalesOrderCreditAuthorizedBy")
   collectedCredits  SalesOrderCredit[] @relation("SalesOrderCreditCollector")
@@ -72,6 +73,7 @@ model SiigoProduct {
   availableForSale Boolean @default(true) @map("available_for_sale")
   availableForExpense Boolean @default(true) @map("available_for_expense")
   expenses Expense[]
+  internalExpenseItems InternalExpenseItem[]
   compositionVersion Int      @default(1) @map("composition_version")
   stockControl      Boolean?  @map("stock_control")
   active            Boolean?
@@ -398,6 +400,61 @@ model Expense {
   @@index([providerId, expenseDate])
   @@index([createdByUserId])
   @@map("expenses")
+}
+
+/// Gasto interno (autoconsumo): material tomado del inventario propio. Inmutable; se anula con reversa.
+model InternalExpense {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  folio               Int       @unique @default(autoincrement())
+  expenseDate         DateTime  @map("expense_date") @db.Date
+  warehouseId         String    @map("warehouse_id") @db.Uuid
+  reason              String    @db.VarChar(250)
+  notes               String?
+  totalCost           Decimal   @map("total_cost") @db.Decimal(20, 2)
+  inventoryMovementId String    @unique @map("inventory_movement_id") @db.Uuid
+  reversalMovementId  String?   @unique @map("reversal_movement_id") @db.Uuid
+  voidedAt            DateTime? @map("voided_at") @db.Timestamptz(6)
+  voidReason          String?   @map("void_reason")
+  voidedByName        String?   @map("voided_by_name")
+  voidedByEmail       String?   @map("voided_by_email")
+  createdByUserId     String?   @map("created_by_user_id") @db.Uuid
+  createdByName       String    @map("created_by_name")
+  createdByEmail      String    @map("created_by_email")
+  createdByRole       String    @map("created_by_role") @db.VarChar(32)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  warehouse         InventoryWarehouse    @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  inventoryMovement InventoryMovement     @relation("internal_expense_movement", fields: [inventoryMovementId], references: [id], onDelete: Restrict)
+  reversalMovement  InventoryMovement?    @relation("internal_expense_reversal", fields: [reversalMovementId], references: [id], onDelete: Restrict)
+  createdByUser     AppUser?              @relation(fields: [createdByUserId], references: [userId], onDelete: SetNull)
+  items             InternalExpenseItem[]
+
+  @@index([expenseDate, createdAt])
+  @@index([warehouseId])
+  @@index([createdByUserId])
+  @@map("internal_expenses")
+}
+
+model InternalExpenseItem {
+  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  expenseId   String  @map("expense_id") @db.Uuid
+  position    Int
+  productId   String  @map("product_id") @db.Uuid
+  productCode String  @map("product_code")
+  productName String  @map("product_name")
+  unitName    String? @map("unit_name")
+  quantity    Decimal @db.Decimal(20, 6)
+  unitCost    Decimal @map("unit_cost") @db.Decimal(20, 6)
+  total       Decimal @db.Decimal(20, 2)
+
+  expense InternalExpense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  product SiigoProduct    @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([expenseId, position])
+  @@unique([expenseId, productId])
+  @@index([productId])
+  @@map("internal_expense_items")
 }
 
 /// Términos del crédito de un pedido (CVR-08.1): quién autorizó, quién sigue el cobro y vencimiento.
@@ -871,6 +928,7 @@ model InventoryWarehouse {
   orders       SalesOrder[]
   receipts     PurchaseReceipt[]
   defaultFor   InventorySettings[]
+  internalExpenses InternalExpense[]
 
   @@map("inventory_warehouses")
 }
@@ -938,6 +996,8 @@ model InventoryMovement {
   returns          InventoryMovement[]     @relation("inventory_returns")
   lines            InventoryMovementLine[]
   counts           InventoryCount[]
+  internalExpense  InternalExpense?        @relation("internal_expense_movement")
+  internalExpenseReversal InternalExpense? @relation("internal_expense_reversal")
 
   @@index([orderId])
   @@index([receiptId])
