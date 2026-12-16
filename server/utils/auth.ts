@@ -31,9 +31,15 @@ export function isValidProfileId(value: unknown): value is string {
   return typeof value === 'string' && UUID_PATTERN.test(value)
 }
 
-/** Solo el administrador general (mismo criterio que CVR) puede operar como otro usuario. */
+/** Cuentas que pueden operar como otro usuario (además deben tener rol `admin`). */
+const USER_SWITCH_EMAILS: readonly string[] = [
+  'rafamed.tech@gmail.com',
+  'carolinapinturas@cvrtransportinc.com'
+]
+
+/** Solo un administrador de la lista puede operar como otro usuario. */
 export function canSwitchUsers(user: Pick<AppUser, 'role' | 'email'>) {
-  return user.role === 'admin' && user.email?.toLowerCase() === 'rafamed.tech@gmail.com'
+  return user.role === 'admin' && USER_SWITCH_EMAILS.includes(user.email?.trim().toLowerCase() ?? '')
 }
 
 async function findProfile(userId: string) {

@@ -56,8 +56,10 @@ beforeEach(() => {
 })
 
 describe('cambiar usuario en Pinturas', () => {
-  it('solo autoriza al administrador general', () => {
+  it('solo autoriza a los administradores de la lista', () => {
     expect(canSwitchUsers({ role: 'admin', email: 'RAFAMED.TECH@gmail.com' })).toBe(true)
+    expect(canSwitchUsers({ role: 'admin', email: 'CarolinaPinturas@cvrtransportinc.com' })).toBe(true)
+    expect(canSwitchUsers({ role: 'vendedor', email: 'carolinapinturas@cvrtransportinc.com' })).toBe(false)
     expect(canSwitchUsers({ role: 'admin', email: 'otro@example.test' })).toBe(false)
     expect(canSwitchUsers({ role: 'mostrador', email: 'rafamed.tech@gmail.com' })).toBe(false)
   })

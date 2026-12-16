@@ -1,7 +1,7 @@
 <!-- Generado: 2026-11-27 | commit: aa2a705 | archivos: 89 rutas + 44 utils + 15 shared -->
 # Backend — siigo-pinturas
 
-Nitro (`server/`). Sesión: `server/middleware/supabase-session.ts` renueva cookies; `server/utils/supabase.ts#getVerifiedSupabaseClaims` verifica JWT; `server/utils/auth.ts#getAppSession` mapea `claims.sub` → `app_users`; si la cuenta puede cambiar de usuario (`canSwitchUsers`: admin general, mismo criterio que CVR) aplica el perfil de la cookie httpOnly `pinturas-user-switch` y expone la cuenta real en `userSwitch`. Callback de Auth: `server/routes/callback.get.ts`.
+Nitro (`server/`). Sesión: `server/middleware/supabase-session.ts` renueva cookies; `server/utils/supabase.ts#getVerifiedSupabaseClaims` verifica JWT; `server/utils/auth.ts#getAppSession` mapea `claims.sub` → `app_users`; si la cuenta puede cambiar de usuario (`canSwitchUsers`: rol admin y correo en `USER_SWITCH_EMAILS`) aplica el perfil de la cookie httpOnly `pinturas-user-switch` y expone la cuenta real en `userSwitch`. Callback de Auth: `server/routes/callback.get.ts`.
 
 ## Autorización
 - `requireUser(event)` — usuario activo con rol válido.
