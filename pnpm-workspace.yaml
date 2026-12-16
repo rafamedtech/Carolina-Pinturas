@@ -9,4 +9,4 @@ allowBuilds:
   unrs-resolver: false
   vue-demi: false
 minimumReleaseAgeExclude:
-  - '@rafamedtech/nuxt-shared@0.12.1'
+  - '@rafamedtech/nuxt-shared@0.13.0'

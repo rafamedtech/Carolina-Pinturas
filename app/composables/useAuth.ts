@@ -138,7 +138,8 @@ export function useAuth() {
         return
       }
 
-      if (event === 'SIGNED_IN' && session?.user.id === user.value?.id) return
+      // Con «Cambiar usuario» el perfil activo no es la cuenta autenticada: compara con la cuenta real.
+      if (event === 'SIGNED_IN' && session?.user.id === (user.value?.userSwitch?.id ?? user.value?.id)) return
       if (event === 'SIGNED_IN' && user.value) cancelPendingSession()
 
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {

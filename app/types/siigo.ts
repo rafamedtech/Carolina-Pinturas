@@ -9,6 +9,8 @@ export interface AppUser {
   email: string
   role: UserRole
   repartidorId: string | null
+  /** Cuenta real que puede cambiar de usuario (presente aunque no haya cambiado). */
+  userSwitch?: { id: string, name: string }
 }
 
 export interface SiigoProduct {

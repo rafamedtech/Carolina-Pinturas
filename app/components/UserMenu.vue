@@ -8,6 +8,12 @@ defineProps<{
 const colorMode = useColorMode()
 const router = useRouter()
 const { user, logout } = useAuth()
+const { switchItems, loadUsers, switching } = useUserSwitchMenu({
+  actor: () => user.value?.userSwitch ?? null,
+  currentId: () => user.value?.id,
+  usersUrl: '/api/auth/session-users',
+  switchUrl: '/api/auth/session-user'
+})
 
 async function signOut() {
   await logout()
@@ -15,6 +21,7 @@ async function signOut() {
 }
 
 const items = computed<DropdownMenuItem[][]>(() => [
+  ...(switchItems.value.length ? [switchItems.value] : []),
   ...(user.value?.role === 'admin'
     ? [[{
         label: 'Configuración',
@@ -61,5 +68,7 @@ const items = computed<DropdownMenuItem[][]>(() => [
     :collapsed="collapsed"
     icon="i-lucide-circle-user-round"
     :button-ui="{ trailingIcon: 'text-dimmed' }"
+    :loading="switching"
+    @update:open="loadUsers"
   />
 </template>

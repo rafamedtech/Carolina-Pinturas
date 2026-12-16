@@ -1025,6 +1025,7 @@ model AuditEvent {
   actorId       String?   @map("actor_id") @db.Uuid
   actorEmail    String    @map("actor_email")
   actorRole     String    @map("actor_role") @db.VarChar(32)
+  switchedFromId String?  @map("switched_from_id") @db.Uuid
   reason        String?
   effectiveDate DateTime? @map("effective_date") @db.Date
   sourceType    String?   @map("source_type") @db.VarChar(64)
