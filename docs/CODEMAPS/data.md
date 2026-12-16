@@ -32,7 +32,7 @@ InventorySettings (activación, `defaultOrderWarehouse?` = almacén por omisión
 Salida de stock al pasar pedido a `entregado`; `confirmado`, `surtido` y `en_camino` reservan (`inventory.syncOrderInventory`). El almacén del pedido lo resuelve `order-warehouse.resolveOrderWarehouse`: por omisión el de `inventory_settings`; solo admin elige otro.
 
 ## Bitácora
-AuditEvent (audit_events) — solo inserción (trigger inmutable), RLS sin acceso público: entidad, acción, actor (id, email, rol), motivo, fecha efectiva, origen, foto previa y cambios. Ver `docs/permisos.md`.
+AuditEvent (audit_events) — solo inserción (trigger inmutable), RLS sin acceso público: entidad, acción, actor (id, email, rol), cuenta real si se usó «Cambiar usuario» (`switched_from_id`), motivo, fecha efectiva, origen, foto previa y cambios. Ver `docs/permisos.md`.
 
 ## Tablas leídas por CVR (contrato)
 sales_orders, sales_order_items, sales_order_payments, sales_order_receipts, siigo_customers, siigo_products, expenses, inventory_balances, inventory_warehouses — columnas en `integraciones.md`. Cualquier migración que las renombre/elimine requiere cambio coordinado en CVRTRANSPORT. Contrato exacto en `tests/contracts/cvr-carolina.json` (copia del canónico de CVRTRANSPORT); `tests/unit/cvr-carolina-contract.test.ts` lo valida contra `prisma/schema.prisma` y corre en CI.

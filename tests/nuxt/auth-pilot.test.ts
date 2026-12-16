@@ -47,6 +47,12 @@ describe('piloto de acceso de Pinturas', () => {
       expect(event.defaultPrevented).toBe(true)
       expect(colorMode.preference).toBe('light')
 
+      expect(groups.flat()).not.toContainEqual(expect.objectContaining({ label: 'Cambiar usuario' }))
+      user.value = { id: 'b', name: 'Beto', role: 'mostrador', userSwitch: { id: 'a', name: 'Ana' } } as never
+      await flushPromises()
+      const switchGroup = menu.props('items')[1]
+      expect(switchGroup?.map(item => item.label)).toEqual(['Volver a Ana', 'Cambiar usuario'])
+
       user.value = { name: 'Ana', role: 'consulta' }
       await flushPromises()
       expect(menu.props('items').flat()).not.toContainEqual(expect.objectContaining({ to: '/configuracion' }))

@@ -50,7 +50,7 @@ export async function lockForAudit<T>(
  * Registra un cambio en la bitácora dentro de la misma transacción que lo produce.
  * La tabla es de solo inserción (trigger en la migración 20261127220000).
  */
-export async function recordAuditEvent(tx: Prisma.TransactionClient, user: Pick<AppUser, 'id' | 'email' | 'role'>, input: AuditInput) {
+export async function recordAuditEvent(tx: Prisma.TransactionClient, user: Pick<AppUser, 'id' | 'email' | 'role' | 'userSwitch'>, input: AuditInput) {
   await tx.auditEvent.create({
     data: {
       entityType: input.entityType,
@@ -59,6 +59,7 @@ export async function recordAuditEvent(tx: Prisma.TransactionClient, user: Pick<
       actorId: user.id,
       actorEmail: user.email,
       actorRole: user.role,
+      switchedFromId: user.userSwitch && user.userSwitch.id !== user.id ? user.userSwitch.id : null,
       reason: input.reason?.trim() || null,
       effectiveDate: input.effectiveDate ?? null,
       sourceType: input.source?.type ?? null,
