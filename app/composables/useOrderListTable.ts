@@ -97,16 +97,9 @@ export function useOrderListTable(options: { returnTo: MaybeRefOrGetter<string>,
     }
   }, {
     id: 'cvrVehicle',
-    accessorFn: row => [row.cvrServiceOrder?.vehicle, row.cvrServiceOrder?.plate].filter(Boolean).join(' '),
+    accessorFn: row => row.cvrServiceOrder?.vehicle ?? '',
     header: sortableHeader('Vehículo'),
-    cell: ({ row }) => {
-      const serviceOrder = row.original.cvrServiceOrder
-      if (!serviceOrder?.vehicle && !serviceOrder?.plate) return muted('—')
-      return h('div', { class: 'flex flex-col' }, [
-        h('span', serviceOrder.vehicle || '—'),
-        serviceOrder.plate ? h('span', { class: 'text-sm text-muted' }, serviceOrder.plate) : null
-      ])
-    }
+    cell: ({ row }) => row.original.cvrServiceOrder?.vehicle || muted('—')
   }, {
     id: 'cvrCustomer',
     accessorFn: row => row.cvrServiceOrder?.customerName ?? '',

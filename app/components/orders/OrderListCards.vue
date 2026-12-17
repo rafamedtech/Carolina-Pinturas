@@ -26,7 +26,6 @@ function cardFields(order: SalesOrderListItem, internal: boolean) {
   if (!internal || !serviceOrder) return [{ label: 'Cliente', value: order.customer.name, fullWidth: true }]
   return [
     { label: 'Orden de trabajo', value: serviceOrder.folio },
-    { label: 'Placas', value: serviceOrder.plate || '—' },
     { label: 'Vehículo', value: serviceOrder.vehicle || '—', fullWidth: true },
     { label: 'Cliente del taller', value: serviceOrder.customerName || '—', fullWidth: true }
   ]
