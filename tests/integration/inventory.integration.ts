@@ -1004,7 +1004,7 @@ suite('inventario: PostgreSQL aislado, sin conexión Siigo', () => {
     const base = await product()
     await entry(base)
     const local = await db.siigoProduct.findUniqueOrThrow({ where: { id: base } })
-    const remote: SiigoProduct = { id: base, code: local.code, name: local.name, type: 'Product', active: true, stock_control: false }
+    const remote: SiigoProduct = { id: base, code: local.code, name: local.name, type: 'Product', active: true, stock_control: false, unit: { code: 'H87' }, key: { code: '31211500' }, account_group: { id: 10 } }
     mocks.product.mockResolvedValue(remote)
     const mutationCalls = mocks.mutation.mock.calls.length
     const saved = await saveManagedProduct({ ...productMutationInput(remote), availability: { purchase: false, sale: false, expense: true } }, base)
@@ -1037,8 +1037,10 @@ suite('inventario: PostgreSQL aislado, sin conexión Siigo', () => {
       operationId = (error as { data: { operationId: string } }).data.operationId
     }
     expect(operationId).not.toBe('')
-    expect((await db.productWrite.findUniqueOrThrow({ where: { id: operationId } })).state).toBe('unknown')
-    await expect(saveManagedProduct(input)).rejects.toThrow('pendiente')
+    expect((await db.productWrite.findUniqueOrThrow({ where: { id: operationId } })).state).toBe('failed')
+    expect(await db.siigoProduct.findUnique({ where: { id } })).toBeNull()
+    await db.productWrite.update({ where: { id: operationId }, data: { state: 'unknown' } })
+    await expect(saveManagedProduct(input)).rejects.toThrow('otro guardado en curso')
     await persistProductCatalog(db, [remote])
     expect((await attachProductCompositions(db, [remote]))[0]?.internal?.syncPending).toBe(true)
     await expect(sale(id, 1, 'borrador')).rejects.toThrow('pendiente')
@@ -1054,6 +1056,30 @@ suite('inventario: PostgreSQL aislado, sin conexión Siigo', () => {
     await recoverProductWrite(operationId)
     expect((await db.siigoProduct.findUniqueOrThrow({ where: { id } })).compositionVersion).toBe(2)
   })
+  it('reintenta sin mutar Siigo cuando una alta fallida ya aparece confirmada en el catálogo', async () => {
+    const base = await product()
+    const id = randomUUID()
+    const remote: SiigoProduct = { id, code: `KIT-${id.slice(0, 8)}`, name: 'Kit confirmado', type: 'Product', active: true, stock_control: false, unit: { code: 'H87' }, key: { code: '31211500' }, account_group: { id: 10 } }
+    const input = { ...productMutationInput(remote), composition: { kind: 'composite' as const, version: 1, components: [{ productId: base, quantity: '0.25' }] } }
+    mocks.mutation.mockRejectedValueOnce(createError({ statusCode: 504, data: { ambiguous: true } }))
+    let failure: { data?: { ambiguous?: boolean, retryable?: boolean, operationId?: string } } | undefined
+    try {
+      await saveManagedProduct(input)
+    } catch (error) {
+      failure = error as typeof failure
+    }
+    expect(failure?.data).toMatchObject({ ambiguous: false, retryable: true })
+    const operationId = failure?.data?.operationId
+    expect(operationId).toBeTruthy()
+    expect(await db.siigoProduct.findUnique({ where: { id } })).toBeNull()
+    expect(await db.productWrite.count({ where: { id: operationId, state: { in: ['pending', 'unknown'] } } })).toBe(0)
+    mocks.list.mockResolvedValue({ results: [remote] })
+    mocks.product.mockResolvedValue(remote)
+    const mutationCalls = mocks.mutation.mock.calls.length
+    const saved = await saveManagedProduct(input)
+    expect(mocks.mutation.mock.calls.length).toBe(mutationCalls)
+    expect(saved.internal?.composition).toMatchObject({ kind: 'composite', components: [{ productId: base, quantity: '0.25' }] })
+  })
   it('dos reenvíos simultáneos reservan un único reemplazo y solo uno escribe en Siigo', async () => {
     const target = await product()
     const local = await db.siigoProduct.findUniqueOrThrow({ where: { id: target } })
@@ -1067,7 +1093,7 @@ suite('inventario: PostgreSQL aislado, sin conexión Siigo', () => {
     } catch (error) {
       operationId = (error as { data: { operationId: string } }).data.operationId
     }
-    await db.productWrite.update({ where: { id: operationId }, data: { updatedAt: new Date(Date.now() - 6 * 60_000) } })
+    await db.productWrite.update({ where: { id: operationId }, data: { state: 'unknown', updatedAt: new Date(Date.now() - 6 * 60_000) } })
     const mutationCalls = mocks.mutation.mock.calls.length
     mocks.mutation.mockImplementation(async () => {
       remote = { ...remote, name: input.name }
@@ -1097,10 +1123,11 @@ suite('inventario: PostgreSQL aislado, sin conexión Siigo', () => {
     await reviewProductWrite(pending.id)
     expect((await db.siigoProduct.findUniqueOrThrow({ where: { id: target } })).compositionVersion).toBe(2)
   })
-  it('un fallo del commit local después del alta Siigo mantiene el bloqueo y se puede conciliar después', async () => {
+  it('un fallo del commit local después del alta Siigo queda reintentable y se completa sin repetir la mutación', async () => {
     const base = await product(), id = randomUUID()
     const remote: SiigoProduct = { id, code: `REC-${id.slice(0, 8)}`, name: 'Resultado externo', type: 'Product', active: true, stock_control: false, unit: { code: 'H87' }, key: { code: '31211500' }, account_group: { id: 10 } }
     const input = { ...productMutationInput(remote), composition: { kind: 'composite' as const, version: 1, components: [{ productId: base, quantity: '0.5' }] } }
+    mocks.product.mockResolvedValue(remote)
     mocks.mutation.mockImplementationOnce(async () => {
       await db.inventoryProduct.update({ where: { productId: base }, data: { enabled: false } })
       return remote
@@ -1113,11 +1140,12 @@ suite('inventario: PostgreSQL aislado, sin conexión Siigo', () => {
     }
     expect(operationId).not.toBe('')
     expect(await db.siigoProduct.findUnique({ where: { id } })).toBeNull()
-    expect((await db.productWrite.findUniqueOrThrow({ where: { id: operationId } })).state).toBe('unknown')
+    expect((await db.productWrite.findUniqueOrThrow({ where: { id: operationId } })).state).toBe('failed')
     await db.inventoryProduct.update({ where: { productId: base }, data: { enabled: true } })
-    mocks.product.mockResolvedValue(remote)
-    const recovered = await recoverProductWrite(operationId)
+    const mutationCalls = mocks.mutation.mock.calls.length
+    const recovered = await saveManagedProduct(input)
     expect(recovered.internal?.composition?.kind).toBe('composite')
+    expect(mocks.mutation.mock.calls.length).toBe(mutationCalls)
   })
   it('permite cambiar tipo sin dependencias y rechaza versiones obsoletas, saldos y pedidos abiertos', async () => {
     const base = await product(), target = await product()
