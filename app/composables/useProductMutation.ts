@@ -18,12 +18,11 @@ export function useProductMutation() {
     saveFailureMessage.value = ''
     lookupCode.value = 'code' in input ? input.code : ''
     try {
-      const product = await $fetch<SiigoProduct>(id ? `/api/siigo/products/${encodeURIComponent(id)}${'code' in input ? '' : '/active'}` : '/api/siigo/products', {
+      // Callers decide what to refresh: refreshing here would reload the open
+      // editor and remount its form before it navigates away.
+      return await $fetch<SiigoProduct>(id ? `/api/siigo/products/${encodeURIComponent(id)}${'code' in input ? '' : '/active'}` : '/api/siigo/products', {
         method: id ? ('code' in input ? 'PUT' : 'PATCH') : 'POST', body: input, retry: 0
       })
-      // The mutation is already confirmed. A failed refresh must not invite a second write.
-      await refreshNuxtData().catch(() => undefined)
-      return product
     } catch (error: unknown) {
       const failure = error as { statusCode?: number, data?: { statusMessage?: string, data?: { ambiguous?: boolean, retryable?: boolean, operationId?: string, cause?: { message?: string } } } }
       const retryable = failure.data?.data?.retryable === true
@@ -51,7 +50,6 @@ export function useProductMutation() {
         operationId.value = ''
         errorMessage.value = ''
         saveFailureMessage.value = ''
-        await refreshNuxtData().catch(() => undefined)
         return product
       }
       lookupResults.value = id

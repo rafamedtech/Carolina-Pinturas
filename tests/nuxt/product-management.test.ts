@@ -5,12 +5,15 @@ import { defineComponent, h } from 'vue'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import ProductForm from '~/components/products/ProductForm.vue'
 import ProductEditor from '~/components/products/ProductEditor.vue'
+import ProductStatusAction from '~/components/products/ProductStatusAction.vue'
 import SatPicker from '~/components/products/SatPicker.vue'
 import ProductBrandField from '~/components/products/ProductBrandField.vue'
 import { useProductMutation } from '~/composables/useProductMutation'
 import type { SiigoProduct } from '~/types/siigo'
 import { productMutationInput } from '~/utils/siigoProductMutation'
 
+const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))
+mockNuxtImport('navigateTo', () => navigateToMock)
 mockNuxtImport('useAuth', () => () => ({ user: { value: { role: 'admin' } }, canWrite: { value: true } }))
 
 const id = '00000000-0000-4000-8000-000000000001'
@@ -25,7 +28,8 @@ const context = {
   priceLists: [{ id: 1, name: 'Público', active: true }, { id: 2, name: 'Mayoreo', active: true }]
 }
 registerEndpoint('/api/siigo/products/context', () => context)
-registerEndpoint(`/api/siigo/products/${id}`, () => product)
+const productRequests = vi.fn(() => product)
+registerEndpoint(`/api/siigo/products/${id}`, productRequests)
 let wrapper: VueWrapper | undefined
 registerEndpoint('/api/siigo/products', () => ({ results: [
   { ...product, additional_fields: { brand: 'MAX' } },
@@ -40,6 +44,7 @@ const baseId = '00000000-0000-4000-8000-000000000002'
 registerEndpoint('/api/inventory/products', () => ({ results: [{ id: baseId, code: 'BASE', name: 'Producto base', unit: 'Pieza', enabled: true, version: 1 }], pagination: { totalPages: 1 } }))
 afterEach(() => {
   wrapper?.unmount()
+  navigateToMock.mockReset()
 })
 
 describe('formulario de productos', () => {
@@ -213,6 +218,81 @@ describe('formulario de productos', () => {
 })
 
 describe('guardado cliente sin duplicados', () => {
+  it('conserva el formulario bloqueado y sin recargar hasta abrir el detalle', async () => {
+    wrapper = await mountSuspended(ProductEditor, { props: { productId: id } })
+    await vi.waitFor(() => expect(wrapper!.findComponent(ProductForm).exists()).toBe(true))
+    const name = wrapper.get('input[maxlength="100"]').element as HTMLInputElement
+    await wrapper.get('input[maxlength="100"]').setValue('Nombre nuevo')
+    productRequests.mockClear()
+    let finishNavigation!: (failure?: unknown) => void
+    navigateToMock.mockReturnValue(new Promise((resolve) => {
+      finishNavigation = resolve
+    }))
+    const originalFetch = globalThis.$fetch
+    const fetchMock = vi.fn().mockResolvedValue({ ...product, name: 'Nombre nuevo' })
+    globalThis.$fetch = fetchMock as unknown as typeof $fetch
+    try {
+      const form = wrapper.findComponent(ProductForm)
+      const draft = { ...productMutationInput(product), name: 'Nombre nuevo' }
+      form.vm.$emit('submit', draft)
+      await vi.waitFor(() => expect(navigateToMock).toHaveBeenCalledTimes(1))
+      await flushPromises()
+      expect(navigateToMock.mock.calls[0]?.[0]).toMatchObject({ path: `/productos/${id}` })
+      expect(wrapper.text()).not.toContain('Cargando producto…')
+      expect(wrapper.get('input[maxlength="100"]').element).toBe(name)
+      expect(name.value).toBe('Nombre nuevo')
+      expect(form.props('saving')).toBe(true)
+      form.vm.$emit('submit', draft)
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(productRequests).not.toHaveBeenCalled()
+      finishNavigation()
+      await flushPromises()
+      expect(form.props('saving')).toBe(true)
+    } finally { globalThis.$fetch = originalFetch }
+  })
+  it.each([
+    ['editar', { productId: id }, 'resolve'],
+    ['duplicar', { duplicateFrom: id }, 'resolve'],
+    ['editar', { productId: id }, 'reject']
+  ] as const)('no permite repetir un guardado confirmado si falla la navegación (%s, %s, %s)', async (_mode, props, outcome) => {
+    wrapper = await mountSuspended(ProductEditor, { props })
+    await vi.waitFor(() => expect(wrapper!.findComponent(ProductForm).exists()).toBe(true))
+    const failure = new Error('Navigation aborted')
+    if (outcome === 'reject') navigateToMock.mockRejectedValue(failure)
+    else navigateToMock.mockResolvedValue(failure)
+    const originalFetch = globalThis.$fetch
+    const fetchMock = vi.fn().mockResolvedValue(product)
+    globalThis.$fetch = fetchMock as unknown as typeof $fetch
+    try {
+      const form = wrapper.findComponent(ProductForm)
+      form.vm.$emit('submit', productMutationInput(product))
+      await vi.waitFor(() => expect(wrapper!.text()).toContain('no se pudo abrir el detalle'))
+      const link = wrapper.findAll('a').find(item => item.text() === 'Ver producto')
+      expect(link?.attributes('href')).toContain(`/productos/${id}?`)
+      expect(form.props('saving')).toBe(true)
+      form.vm.$emit('submit', productMutationInput(product))
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } finally { globalThis.$fetch = originalFetch }
+  })
+  it('actualiza los datos de la página al desactivar un producto', async () => {
+    const refreshed = vi.fn()
+    const stop = useNuxtApp().hook('app:data:refresh', refreshed)
+    wrapper = await mountSuspended(ProductStatusAction, { props: { product, open: true } })
+    const originalFetch = globalThis.$fetch
+    globalThis.$fetch = vi.fn().mockResolvedValue({ ...product, active: false }) as unknown as typeof $fetch
+    try {
+      const confirm = [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent?.trim() === 'Desactivar')
+      confirm!.click()
+      await vi.waitFor(() => expect(wrapper!.emitted('changed')).toHaveLength(1))
+      expect(refreshed).toHaveBeenCalledTimes(1)
+      expect(wrapper.emitted('update:open')).toEqual([[false]])
+    } finally {
+      globalThis.$fetch = originalFetch
+      stop()
+    }
+  })
   it.each([502, 504])('un fallo %s conserva los cambios del formulario y permite un nuevo intento manual', async (statusCode) => {
     wrapper = await mountSuspended(ProductEditor, { props: { productId: id } })
     await vi.waitFor(() => expect(wrapper!.findComponent(ProductForm).exists()).toBe(true))

@@ -10,6 +10,7 @@ const { user } = useAuth()
 const allowed = computed(() => canManageProducts(user.value?.role))
 const title = computed(() => props.productId ? 'Editar producto' : props.duplicateFrom ? 'Duplicar producto' : 'Nuevo producto')
 const route = useRoute()
+const toast = useToast()
 const returnTo = computed(() => tableReturnPath(route.query.returnTo, '/productos'))
 const sourceId = computed(() => props.productId || props.duplicateFrom)
 const back = computed(() => sourceId.value
@@ -30,7 +31,11 @@ const productImage = ref<ProductImage | null>(null)
 watch(product, (value) => {
   productImage.value = value?.internal?.image ?? null
 }, { immediate: true })
-const { saving, errorMessage, ambiguous, checking, operationId, save, check, clearPending } = useProductMutation()
+const { errorMessage, ambiguous, checking, operationId, save, check, clearPending } = useProductMutation()
+// A confirmed save keeps the form locked until the detail replaces this page,
+// so a failed navigation cannot invite a second write.
+const submitting = shallowRef(false)
+const savedDetail = shallowRef<{ path: string, query: { returnTo: string } }>()
 const discardedWriteIds = shallowRef<string[]>([])
 const formDraft = shallowRef<ProductInput>()
 const confirmedVersion = shallowRef<number>()
@@ -77,12 +82,18 @@ async function recover() {
   if (saved) await recovered(saved)
 }
 async function submit(input: ProductInput) {
+  if (submitting.value) return
+  submitting.value = true
   resolutionNotice.value = ''
   const saved = await save(input, props.productId)
-  if (saved) {
-    useToast().add({ title: props.productId ? 'Producto actualizado' : 'Producto creado', color: 'success' })
-    await navigateTo({ path: `/productos/${encodeURIComponent(saved.id)}`, query: { returnTo: returnTo.value } })
+  if (!saved) {
+    submitting.value = false
+    return
   }
+  toast.add({ title: props.productId ? 'Producto actualizado' : 'Producto creado', color: 'success' })
+  const detail = { path: `/productos/${encodeURIComponent(saved.id)}`, query: { returnTo: returnTo.value } }
+  const failure = await Promise.resolve(navigateTo(detail)).catch((error: unknown) => error)
+  if (failure) savedDetail.value = detail
 }
 useSeoMeta({ title })
 </script>
@@ -123,6 +134,14 @@ useSeoMeta({ title })
           variant="subtle"
         />
         <UAlert
+          v-if="savedDetail"
+          class="shrink-0"
+          title="El producto se guardó, pero no se pudo abrir el detalle."
+          color="warning"
+          variant="subtle"
+          :actions="[{ label: 'Ver producto', to: savedDetail }]"
+        />
+        <UAlert
           v-if="duplicateFrom"
           title="Revisa los datos de la copia e ingresa un código nuevo."
           description="El producto se creará al guardar. La imagen y las existencias del producto original no se copian."
@@ -154,7 +173,7 @@ useSeoMeta({ title })
           :confirmed-version="confirmedVersion"
           :duplicate="Boolean(duplicateFrom)"
           :context="context"
-          :saving="saving"
+          :saving="submitting"
           :blocked="ambiguous || hasPendingWrite || checking"
           @submit="submit"
           @cancel="navigateTo(back)"
