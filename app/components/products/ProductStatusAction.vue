@@ -6,11 +6,24 @@ const emit = defineEmits<{ changed: [] }>()
 const open = defineModel<boolean>('open', { default: false })
 const { saving, errorMessage, ambiguous, checking, lookupResults, save, check } = useProductMutation()
 const label = computed(() => props.product.active === false ? 'Activar' : 'Desactivar')
+const refreshing = shallowRef(false)
+const busy = computed(() => saving.value || refreshing.value)
+async function refreshPage() {
+  refreshing.value = true
+  // The change is already confirmed. A failed refresh must not invite a second write.
+  await refreshNuxtData().catch(() => undefined)
+  refreshing.value = false
+}
 async function confirm() {
+  if (busy.value) return
   if (await save({ active: props.product.active === false }, props.product.id)) {
+    await refreshPage()
     open.value = false
     emit('changed')
   }
+}
+async function checkResult() {
+  if (await check(props.product.id)) await refreshPage()
 }
 </script>
 
@@ -43,7 +56,7 @@ async function confirm() {
         <UAlert v-if="errorMessage" :title="errorMessage" color="error" />
         <template v-if="ambiguous">
           <AppButton :to="`/productos/${product.id}/editar`" label="Resolver guardado pendiente" />
-          <AppButton label="Consultar resultado en Siigo" :loading="checking" @click="check(product.id)" />
+          <AppButton label="Consultar resultado en Siigo" :loading="checking" @click="checkResult" />
           <p v-for="result in lookupResults" :key="result.id">
             Estado actual: {{ result.active ? 'Activo' : 'Inactivo' }}
           </p>
@@ -52,14 +65,14 @@ async function confirm() {
           <AppButton
             label="Cerrar"
             intent="secondary"
-            :disabled="saving"
+            :disabled="busy"
             @click="open = false"
           />
           <AppButton
             :label="label"
             :color="product.active === false ? 'primary' : 'error'"
-            :disabled="ambiguous || saving"
-            :loading="saving"
+            :disabled="ambiguous || busy"
+            :loading="busy"
             @click="confirm"
           />
         </div>
