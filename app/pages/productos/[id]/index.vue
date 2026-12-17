@@ -212,7 +212,6 @@ useSeoMeta({ title: () => productName.value })
                 v-model:open="statusOpen"
                 :product="product"
                 trigger-class="hidden sm:inline-flex"
-                @changed="refresh"
               />
               <AppButton
                 :to="{ path: `/productos/${productId}/editar`, query: { returnTo: backPath } }"

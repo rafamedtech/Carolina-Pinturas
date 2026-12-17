@@ -1,11 +1,14 @@
 // @vitest-environment nuxt
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended, registerEndpoint, mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { defineComponent, h } from 'vue'
+import { createError } from 'h3'
+import { defineComponent, h, shallowRef } from 'vue'
+import { clearNuxtData } from '#app'
+import { UDashboardGroup } from '#components'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import ProductForm from '~/components/products/ProductForm.vue'
 import ProductEditor from '~/components/products/ProductEditor.vue'
-import ProductStatusAction from '~/components/products/ProductStatusAction.vue'
+import ProductDetail from '~/pages/productos/[id]/index.vue'
 import SatPicker from '~/components/products/SatPicker.vue'
 import ProductBrandField from '~/components/products/ProductBrandField.vue'
 import { useProductMutation } from '~/composables/useProductMutation'
@@ -14,7 +17,9 @@ import { productMutationInput } from '~/utils/siigoProductMutation'
 
 const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))
 mockNuxtImport('navigateTo', () => navigateToMock)
-mockNuxtImport('useAuth', () => () => ({ user: { value: { role: 'admin' } }, canWrite: { value: true } }))
+mockNuxtImport('useAuth', () => () => ({
+  user: shallowRef({ role: 'admin' }), canWrite: shallowRef(true), disabled: { value: false }, fetchSession: async () => ({ role: 'admin' })
+}))
 
 const id = '00000000-0000-4000-8000-000000000001'
 const product: SiigoProduct = {
@@ -28,8 +33,12 @@ const context = {
   priceLists: [{ id: 1, name: 'Público', active: true }, { id: 2, name: 'Mayoreo', active: true }]
 }
 registerEndpoint('/api/siigo/products/context', () => context)
-const productRequests = vi.fn(() => product)
+const productRequests = vi.fn((): SiigoProduct => product)
 registerEndpoint(`/api/siigo/products/${id}`, productRequests)
+const statusRequests = vi.fn()
+registerEndpoint(`/api/siigo/products/${id}/active`, { method: 'PATCH', handler: () => statusRequests() })
+const recoverRequests = vi.fn()
+registerEndpoint('/api/siigo/products/recover', { method: 'POST', handler: () => recoverRequests() })
 let wrapper: VueWrapper | undefined
 registerEndpoint('/api/siigo/products', () => ({ results: [
   { ...product, additional_fields: { brand: 'MAX' } },
@@ -276,22 +285,134 @@ describe('guardado cliente sin duplicados', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1)
     } finally { globalThis.$fetch = originalFetch }
   })
-  it('actualiza los datos de la página al desactivar un producto', async () => {
-    const refreshed = vi.fn()
-    const stop = useNuxtApp().hook('app:data:refresh', refreshed)
-    wrapper = await mountSuspended(ProductStatusAction, { props: { product, open: true } })
-    const originalFetch = globalThis.$fetch
-    globalThis.$fetch = vi.fn().mockResolvedValue({ ...product, active: false }) as unknown as typeof $fetch
-    try {
-      const confirm = [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent?.trim() === 'Desactivar')
-      confirm!.click()
-      await vi.waitFor(() => expect(wrapper!.emitted('changed')).toHaveLength(1))
-      expect(refreshed).toHaveBeenCalledTimes(1)
-      expect(wrapper.emitted('update:open')).toEqual([[false]])
-    } finally {
-      globalThis.$fetch = originalFetch
-      stop()
+  describe('cambio de estado desde el detalle', () => {
+    const dialog = () => document.body.querySelector('[role="dialog"]')
+    const dialogButton = (text: string) => [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+      .find(button => button.textContent?.trim() === text)!
+    const detailButton = (text: string) => wrapper!.findAll('button').find(button => button.text() === text)
+    const productCalls = () => productRequests.mock.calls.length
+    async function openDialog() {
+      clearNuxtData()
+      wrapper = await mountSuspended(defineComponent({
+        setup: () => () => h(UDashboardGroup, {}, { default: () => h(ProductDetail) })
+      }), {
+        route: `/productos/${id}`,
+        global: { stubs: { InventoryProductStock: true, ProductsProductActivity: true, ProductsProductDetailFields: true } }
+      })
+      await vi.waitFor(() => expect(detailButton('Desactivar')).toBeDefined())
+      await detailButton('Desactivar')!.trigger('click')
+      await vi.waitFor(() => expect(dialog()).not.toBeNull())
+      productRequests.mockClear()
     }
+    function expectInactiveDetail() {
+      expect(detailButton('Activar')).toBeDefined()
+      expect(detailButton('Desactivar')).toBeUndefined()
+      expect(wrapper!.text()).toContain('Inactivo')
+    }
+    afterEach(() => {
+      productRequests.mockImplementation(() => product)
+      statusRequests.mockReset()
+      recoverRequests.mockReset()
+      clearNuxtData()
+    })
+
+    it('pide el producto una sola vez y muestra el estado nuevo', async () => {
+      await openDialog()
+      const inactive = { ...product, active: false }
+      statusRequests.mockImplementation(() => {
+        productRequests.mockImplementation(() => inactive)
+        return inactive
+      })
+      dialogButton('Desactivar').click()
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+      // Leaves time for a second request started after the dialog closes.
+      await new Promise(resolve => setTimeout(resolve, 50))
+      expectInactiveDetail()
+      expect(productCalls()).toBe(1)
+    })
+    it('sin operationId, la consulta actualiza el detalle sin dar el cambio por confirmado', async () => {
+      await openDialog()
+      statusRequests.mockImplementation(() => {
+        productRequests.mockImplementation(() => ({ ...product, active: false }))
+        throw createError({ statusCode: 504, statusMessage: 'Sin respuesta' })
+      })
+      dialogButton('Desactivar').click()
+      await vi.waitFor(() => expect(dialogButton('Consultar resultado en Siigo')).toBeDefined())
+      expect(detailButton('Desactivar')).toBeDefined()
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expectInactiveDetail())
+      expect(dialog()?.textContent).toContain('Estado actual: Inactivo')
+      expect(dialog()?.textContent).toContain('Desactivar producto')
+      expect(dialogButton('Desactivar').disabled).toBe(true)
+      expect(recoverRequests).not.toHaveBeenCalled()
+      // One lookup in Siigo and one reload of the detail.
+      expect(productCalls()).toBe(2)
+    })
+    it('con operationId, la consulta confirmada actualiza el detalle y cierra el diálogo', async () => {
+      await openDialog()
+      const inactive = { ...product, active: false }
+      statusRequests.mockImplementation(() => {
+        throw createError({ statusCode: 502, data: { ambiguous: true, operationId: id } })
+      })
+      recoverRequests.mockImplementation(() => {
+        productRequests.mockImplementation(() => inactive)
+        return inactive
+      })
+      dialogButton('Desactivar').click()
+      await vi.waitFor(() => expect(dialogButton('Consultar resultado en Siigo')).toBeDefined())
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+      expectInactiveDetail()
+      expect(recoverRequests).toHaveBeenCalledTimes(1)
+      expect(productCalls()).toBe(1)
+    })
+    it('si la consulta encuentra un guardado pendiente, ofrece resolverlo y no reabre el diálogo después', async () => {
+      await openDialog()
+      statusRequests.mockImplementation(() => {
+        throw createError({ statusCode: 504, statusMessage: 'Sin respuesta' })
+      })
+      dialogButton('Desactivar').click()
+      await vi.waitFor(() => expect(dialogButton('Consultar resultado en Siigo')).toBeDefined())
+      productRequests.mockImplementation(() => ({ ...product, internal: { syncPending: true, pendingWriteId: id } }))
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expect(wrapper!.text()).toContain('Guardado pendiente de conciliación'))
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+      productRequests.mockImplementation(() => product)
+      await refreshNuxtData()
+      await vi.waitFor(() => expect(detailButton('Desactivar')).toBeDefined())
+      await flushPromises()
+      expect(dialog()).toBeNull()
+    })
+    it('si la consulta falla, no recarga el detalle ni conserva un resultado anterior', async () => {
+      await openDialog()
+      statusRequests.mockImplementation(() => {
+        throw createError({ statusCode: 504, statusMessage: 'Sin respuesta' })
+      })
+      dialogButton('Desactivar').click()
+      await vi.waitFor(() => expect(dialogButton('Consultar resultado en Siigo')).toBeDefined())
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expect(dialog()?.textContent).toContain('Estado actual: Activo'))
+      await vi.waitFor(() => expect(productCalls()).toBe(2))
+      await vi.waitFor(() => expect(dialogButton('Consultar resultado en Siigo').disabled).toBe(false))
+      productRequests.mockClear()
+      productRequests.mockImplementation(() => {
+        throw createError({ statusCode: 400, statusMessage: 'Siigo no disponible' })
+      })
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expect(dialog()?.textContent).toContain('Siigo no disponible'))
+      expect(dialog()?.textContent).not.toContain('Estado actual')
+      expect(detailButton('Desactivar')).toBeDefined()
+      expect(productCalls()).toBe(1)
+    })
+  })
+  it('una consulta por id no se devuelve como guardado confirmado', async () => {
+    let mutation!: ReturnType<typeof useProductMutation>
+    wrapper = await mountSuspended(defineComponent({ setup() {
+      mutation = useProductMutation()
+      return () => h('div')
+    } }))
+    expect(await mutation.check(id)).toBeUndefined()
+    expect(mutation.lookupResults.value).toMatchObject([{ id }])
   })
   it.each([502, 504])('un fallo %s conserva los cambios del formulario y permite un nuevo intento manual', async (statusCode) => {
     wrapper = await mountSuspended(ProductEditor, { props: { productId: id } })

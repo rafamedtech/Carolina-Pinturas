@@ -42,6 +42,7 @@ export function useProductMutation() {
   }
   async function check(id?: string, pendingWriteId?: string) {
     checking.value = true
+    lookupResults.value = []
     try {
       if (operationId.value || pendingWriteId) {
         const product = await $fetch<SiigoProduct>('/api/siigo/products/recover', { method: 'POST', body: { operationId: operationId.value || pendingWriteId }, retry: 0 })
@@ -52,6 +53,7 @@ export function useProductMutation() {
         saveFailureMessage.value = ''
         return product
       }
+      // Returns nothing: a lookup shows the current data, it does not confirm the write.
       lookupResults.value = id
         ? [await $fetch<SiigoProduct>(`/api/siigo/products/${encodeURIComponent(id)}`, { query: { refresh: 'true' } })]
         : (await $fetch<{ results: SiigoProduct[] }>('/api/siigo/products', { query: { code: lookupCode.value, active: 'all', refresh: 'true' } })).results
