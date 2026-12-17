@@ -100,3 +100,15 @@ La revisión conserva los límites publicados: nombre 100, referencia 80, descri
 Las regresiones cubren límites de texto, símbolos, espacios y controles, envío intacto de `/` en POST/PUT simulados y envío del formulario al editar o duplicar.
 
 La ruta de activar/desactivar identifica ahora el intento como `statusOnly` exclusivamente desde el servidor. Compara y confirma únicamente `active`; si Siigo ya tiene el estado solicitado, sincroniza el snapshot sin PUT. El commit local de estado no depende de validar todos los datos comerciales ni reconstruye o modifica la composición. Al desactivar, desmarca las tres disponibilidades internas y aumenta la versión solo si esas disponibilidades cambian. Una edición comercial completa conserva su validación y comparación completas.
+
+## Cambio de estado sin confirmar (17/12/2026)
+
+Si se pierde la respuesta al activar o desactivar, el diálogo del detalle bloquea otro envío hasta usar **Consultar resultado en Siigo**. La consulta por ID sincroniza el producto y decide así:
+
+- **Guardado pendiente:** no se habilita otro envío; se enlaza a la edición para resolverlo.
+- **Estado pedido y, al desactivar, las tres disponibilidades apagadas:** el cambio está completo; se recarga el detalle y se cierra el diálogo.
+- **Siigo conserva el estado anterior:** se puede repetir la misma acción.
+- **Inactivo en Siigo con alguna disponibilidad activa en la aplicación:** se puede repetir Desactivar; el servidor completa la parte local sin otro PUT.
+- **Consulta fallida:** se conserva el bloqueo.
+
+El diálogo conserva la acción enviada mientras no se confirme, aunque se cierre y se vuelva a abrir. `check()` de `useProductMutation` no devuelve el producto consultado por ID, porque el editor interpreta un producto devuelto como guardado confirmado.

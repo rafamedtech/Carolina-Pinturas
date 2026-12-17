@@ -291,7 +291,7 @@ describe('guardado cliente sin duplicados', () => {
       .find(button => button.textContent?.trim() === text)!
     const detailButton = (text: string) => wrapper!.findAll('button').find(button => button.text() === text)
     const productCalls = () => productRequests.mock.calls.length
-    async function openDialog() {
+    async function openDialog(action = 'Desactivar') {
       clearNuxtData()
       wrapper = await mountSuspended(defineComponent({
         setup: () => () => h(UDashboardGroup, {}, { default: () => h(ProductDetail) })
@@ -299,8 +299,8 @@ describe('guardado cliente sin duplicados', () => {
         route: `/productos/${id}`,
         global: { stubs: { InventoryProductStock: true, ProductsProductActivity: true, ProductsProductDetailFields: true } }
       })
-      await vi.waitFor(() => expect(detailButton('Desactivar')).toBeDefined())
-      await detailButton('Desactivar')!.trigger('click')
+      await vi.waitFor(() => expect(detailButton(action)).toBeDefined())
+      await detailButton(action)!.trigger('click')
       await vi.waitFor(() => expect(dialog()).not.toBeNull())
       productRequests.mockClear()
     }
@@ -330,23 +330,125 @@ describe('guardado cliente sin duplicados', () => {
       expectInactiveDetail()
       expect(productCalls()).toBe(1)
     })
-    it('sin operationId, la consulta actualiza el detalle sin dar el cambio por confirmado', async () => {
-      await openDialog()
-      statusRequests.mockImplementation(() => {
-        productRequests.mockImplementation(() => ({ ...product, active: false }))
+    const unavailable = { purchase: false, sale: false, expense: false }
+    // The response is lost; `remote` is what later lookups find.
+    async function loseResponse(remote: SiigoProduct) {
+      const submit = dialogButton('Activar') ?? dialogButton('Desactivar')
+      statusRequests.mockImplementationOnce(() => {
+        productRequests.mockImplementation(() => remote)
         throw createError({ statusCode: 504, statusMessage: 'Sin respuesta' })
       })
-      dialogButton('Desactivar').click()
+      submit.click()
       await vi.waitFor(() => expect(dialogButton('Consultar resultado en Siigo')).toBeDefined())
+    }
+    it('sin operationId, si el cambio quedó completo cierra el diálogo y actualiza el detalle', async () => {
+      await openDialog()
+      await loseResponse({ ...product, active: false, internal: { syncPending: false, availability: unavailable } })
       expect(detailButton('Desactivar')).toBeDefined()
-      dialogButton('Consultar resultado en Siigo').click()
-      await vi.waitFor(() => expectInactiveDetail())
-      expect(dialog()?.textContent).toContain('Estado actual: Inactivo')
-      expect(dialog()?.textContent).toContain('Desactivar producto')
       expect(dialogButton('Desactivar').disabled).toBe(true)
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+      expectInactiveDetail()
+      expect(useToast().toasts.value.map(toast => toast.title)).toContain('Producto desactivado')
       expect(recoverRequests).not.toHaveBeenCalled()
+      expect(statusRequests).toHaveBeenCalledTimes(1)
       // One lookup in Siigo and one reload of the detail.
       expect(productCalls()).toBe(2)
+      // The next dialog starts unlocked with the opposite action.
+      await detailButton('Activar')!.trigger('click')
+      await vi.waitFor(() => expect(dialogButton('Activar')).toBeDefined())
+      expect(dialogButton('Activar').disabled).toBe(false)
+      expect(dialogButton('Consultar resultado en Siigo')).toBeUndefined()
+    })
+    it('sin operationId, si Siigo no aplicó el cambio permite repetir la misma acción', async () => {
+      await openDialog()
+      await loseResponse(product)
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expect(dialog()?.textContent).toContain('Siigo no aplicó el cambio. Puedes volver a intentarlo.'))
+      expect(dialogButton('Desactivar').disabled).toBe(false)
+      expect(dialogButton('Activar')).toBeUndefined()
+      // Losing the response again blocks the dialog without the earlier result.
+      await loseResponse(product)
+      expect(dialogButton('Desactivar').disabled).toBe(true)
+      expect(dialog()?.textContent).not.toContain('Estado actual')
+      expect(dialog()?.textContent).not.toContain('Siigo no aplicó el cambio')
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expect(dialogButton('Desactivar').disabled).toBe(false))
+      const inactive = { ...product, active: false, internal: { availability: unavailable } }
+      statusRequests.mockImplementation(() => {
+        productRequests.mockImplementation(() => inactive)
+        return inactive
+      })
+      dialogButton('Desactivar').click()
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+      expectInactiveDetail()
+      expect(statusRequests).toHaveBeenCalledTimes(3)
+    })
+    it('una desactivación a medias se puede completar con la misma acción', async () => {
+      await openDialog()
+      await loseResponse({ ...product, active: false, internal: { availability: { ...unavailable, sale: true } } })
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expect(dialog()?.textContent).toContain('sigue disponible en la aplicación'))
+      expectInactiveDetail()
+      expect(dialog()?.textContent).toContain('Desactivar producto')
+      expect(dialogButton('Desactivar').disabled).toBe(false)
+      expect(dialogButton('Activar')).toBeUndefined()
+      statusRequests.mockImplementation(() => ({ ...product, active: false, internal: { availability: unavailable } }))
+      dialogButton('Desactivar').click()
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+      expect(statusRequests).toHaveBeenCalledTimes(2)
+    })
+    it('si la consulta encuentra un guardado pendiente, mantiene el bloqueo aunque ya no aparezca al recargar', async () => {
+      await openDialog()
+      await loseResponse(product)
+      productRequests.mockImplementationOnce(() => ({ ...product, internal: { syncPending: true, pendingWriteId: id } }))
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expect(productCalls()).toBe(2))
+      await vi.waitFor(() => expect(dialogButton('Consultar resultado en Siigo').disabled).toBe(false))
+      await flushPromises()
+      expect(dialogButton('Desactivar').disabled).toBe(true)
+      expect(dialog()?.textContent).not.toContain('Siigo no aplicó el cambio')
+      expect(statusRequests).toHaveBeenCalledTimes(1)
+    })
+    it('si el guardado pendiente aparece al recargar el detalle, no desbloquea el diálogo', async () => {
+      await openDialog()
+      await loseResponse(product)
+      productRequests.mockImplementationOnce(() => product)
+      productRequests.mockImplementation(() => ({ ...product, internal: { syncPending: true, pendingWriteId: id } }))
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expect(wrapper!.text()).toContain('Guardado pendiente de conciliación'))
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+      productRequests.mockImplementation(() => product)
+      await refreshNuxtData()
+      await vi.waitFor(() => expect(detailButton('Desactivar')).toBeDefined())
+      await detailButton('Desactivar')!.trigger('click')
+      await vi.waitFor(() => expect(dialog()).not.toBeNull())
+      expect(dialogButton('Desactivar').disabled).toBe(true)
+      expect(dialogButton('Consultar resultado en Siigo')).toBeDefined()
+    })
+    it('una activación aplicada se confirma aunque las disponibilidades sigan apagadas', async () => {
+      const internal = { availability: unavailable }
+      productRequests.mockImplementation(() => ({ ...product, active: false, internal }))
+      await openDialog('Activar')
+      await loseResponse({ ...product, internal })
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+      expect(detailButton('Desactivar')).toBeDefined()
+    })
+    it('al reabrir el diálogo conserva la acción sin confirmar', async () => {
+      await openDialog()
+      await loseResponse({ ...product, active: false, internal: { availability: unavailable } })
+      dialogButton('Cerrar').click()
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+      await refreshNuxtData()
+      await vi.waitFor(() => expectInactiveDetail())
+      await detailButton('Activar')!.trigger('click')
+      await vi.waitFor(() => expect(dialog()).not.toBeNull())
+      expect(dialog()?.textContent).toContain('Desactivar producto')
+      expect(dialogButton('Desactivar').disabled).toBe(true)
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+      expect(statusRequests).toHaveBeenCalledTimes(1)
     })
     it('con operationId, la consulta confirmada actualiza el detalle y cierra el diálogo', async () => {
       await openDialog()
@@ -383,26 +485,24 @@ describe('guardado cliente sin duplicados', () => {
       await flushPromises()
       expect(dialog()).toBeNull()
     })
-    it('si la consulta falla, no recarga el detalle ni conserva un resultado anterior', async () => {
+    it('si la consulta falla, no recarga el detalle ni habilita otro envío hasta consultar con éxito', async () => {
       await openDialog()
-      statusRequests.mockImplementation(() => {
-        throw createError({ statusCode: 504, statusMessage: 'Sin respuesta' })
-      })
-      dialogButton('Desactivar').click()
-      await vi.waitFor(() => expect(dialogButton('Consultar resultado en Siigo')).toBeDefined())
-      dialogButton('Consultar resultado en Siigo').click()
-      await vi.waitFor(() => expect(dialog()?.textContent).toContain('Estado actual: Activo'))
-      await vi.waitFor(() => expect(productCalls()).toBe(2))
-      await vi.waitFor(() => expect(dialogButton('Consultar resultado en Siigo').disabled).toBe(false))
-      productRequests.mockClear()
+      await loseResponse(product)
       productRequests.mockImplementation(() => {
         throw createError({ statusCode: 400, statusMessage: 'Siigo no disponible' })
       })
       dialogButton('Consultar resultado en Siigo').click()
       await vi.waitFor(() => expect(dialog()?.textContent).toContain('Siigo no disponible'))
+      await vi.waitFor(() => expect(dialogButton('Consultar resultado en Siigo').disabled).toBe(false))
       expect(dialog()?.textContent).not.toContain('Estado actual')
+      expect(dialogButton('Desactivar').disabled).toBe(true)
       expect(detailButton('Desactivar')).toBeDefined()
       expect(productCalls()).toBe(1)
+      productRequests.mockImplementation(() => product)
+      dialogButton('Consultar resultado en Siigo').click()
+      await vi.waitFor(() => expect(dialogButton('Desactivar').disabled).toBe(false))
+      expect(dialog()?.textContent).not.toContain('Siigo no disponible')
+      expect(statusRequests).toHaveBeenCalledTimes(1)
     })
   })
   it('una consulta por id no se devuelve como guardado confirmado', async () => {
