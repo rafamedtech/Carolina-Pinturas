@@ -26,6 +26,40 @@ describe('OrderWorkshopJobCard', () => {
     expect(wrapper.text()).toContain('Sin orden de trabajo vinculada')
   })
 
+  it('sin vínculo, el selector dice «Seleccionar orden» y no hay Quitar', async () => {
+    const wrapper = await mountSuspended(OrderWorkshopJobCard, {
+      props: { orderId: 'pedido', version: 1, cvrWorkshop: 'carroceria', cvrServiceOrder: null, canEdit: true }
+    })
+    expect(wrapper.text()).toContain('Seleccionar orden')
+    expect(wrapper.text()).not.toContain('Quitar')
+  })
+
+  it('con vínculo y sin admin no hay selector ni Quitar', async () => {
+    const wrapper = await mountSuspended(OrderWorkshopJobCard, {
+      props: { orderId: 'pedido', version: 2, cvrWorkshop: 'carroceria', cvrServiceOrder: linked, canEdit: true }
+    })
+    expect(wrapper.text()).toContain('CAR-0007')
+    expect(wrapper.findComponent(USelectMenu).exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Quitar vínculo con CAR-0007"]').exists()).toBe(false)
+  })
+
+  it('con vínculo y admin muestra «Cambiar orden» y Quitar', async () => {
+    const wrapper = await mountSuspended(OrderWorkshopJobCard, {
+      props: { orderId: 'pedido', version: 2, cvrWorkshop: 'carroceria', cvrServiceOrder: linked, canEdit: true, canChangeLinkedOrder: true }
+    })
+    expect(wrapper.findComponent(USelectMenu).exists()).toBe(true)
+    expect(wrapper.text()).toContain('Cambiar orden')
+    expect(wrapper.find('button[aria-label="Quitar vínculo con CAR-0007"]').exists()).toBe(true)
+  })
+
+  it('no muestra «Vinculada» ni el correo de quien vinculó', async () => {
+    const wrapper = await mountSuspended(OrderWorkshopJobCard, {
+      props: { orderId: 'pedido', version: 2, cvrWorkshop: 'carroceria', cvrServiceOrder: linked, canEdit: true, canChangeLinkedOrder: true }
+    })
+    expect(wrapper.text()).not.toContain('Vinculada')
+    expect(wrapper.text()).not.toContain('mostrador@example.test')
+  })
+
   it('tras cambiar el cliente conserva el folio vinculado sin selector', async () => {
     const wrapper = await mountSuspended(OrderWorkshopJobCard, {
       props: { orderId: 'pedido', version: 2, cvrWorkshop: null, cvrServiceOrder: linked, canEdit: true }
@@ -53,7 +87,7 @@ describe('OrderWorkshopJobCard', () => {
       })
     })
     const wrapper = await mountSuspended(OrderWorkshopJobCard, {
-      props: { orderId: 'pedido', version: 4, cvrWorkshop: 'carroceria', cvrServiceOrder: linked, canEdit: true }
+      props: { orderId: 'pedido', version: 4, cvrWorkshop: 'carroceria', cvrServiceOrder: linked, canEdit: true, canChangeLinkedOrder: true }
     })
     const quitar = wrapper.find('button[aria-label="Quitar vínculo con CAR-0007"]')
     expect(quitar.exists()).toBe(true)

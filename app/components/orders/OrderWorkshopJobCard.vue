@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { formatDateTime } from '~/utils/datetime'
 import type { SalesOrderDetail } from '~/types/orders'
 
 /**
  * Trabajo del taller de un pedido interno de Carrocería: orden de trabajo de CVR vinculada y la copia
  * de vehículo y cliente guardada al vincularla (CVR-21). Las placas no se muestran aquí.
- * El selector aparece solo si el cliente del pedido representa a Carrocería;
- * un vínculo ya guardado se muestra siempre, aunque el cliente haya cambiado.
+ * El selector aparece solo si el cliente del pedido representa a Carrocería: sin vínculo, para los
+ * roles que vinculan; con vínculo («Cambiar orden» y «Quitar»), solo para admin.
+ * Un vínculo ya guardado se muestra siempre, aunque el cliente haya cambiado.
  */
 const props = withDefaults(defineProps<{
   orderId: string
@@ -14,10 +14,10 @@ const props = withDefaults(defineProps<{
   cvrWorkshop: SalesOrderDetail['cvrWorkshop']
   cvrServiceOrder: SalesOrderDetail['cvrServiceOrder']
   canEdit: boolean
-  /** Un pedido de Carrocería (no cotización) solo pierde su orden si lo hace admin. */
-  canUnlink?: boolean
+  /** Cambiar o quitar una orden ya vinculada es solo de admin (en cualquier estado). */
+  canChangeLinkedOrder?: boolean
 }>(), {
-  canUnlink: true
+  canChangeLinkedOrder: false
 })
 
 const emit = defineEmits<{
@@ -26,7 +26,9 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const saving = shallowRef(false)
-const selectable = computed(() => props.canEdit && props.cvrWorkshop === 'carroceria')
+const selectable = computed(() => props.canEdit
+  && props.cvrWorkshop === 'carroceria'
+  && (!props.cvrServiceOrder || props.canChangeLinkedOrder))
 const { searchTerm, menuOpen, loading, loadError, items, refresh } = useCvrServiceOrderSearch(selectable)
 
 async function link(serviceOrderId: string | null) {
@@ -91,15 +93,6 @@ async function link(serviceOrderId: string | null) {
           {{ cvrServiceOrder.customerName || '—' }}
         </dd>
       </div>
-      <div>
-        <dt class="text-sm text-muted">
-          Vinculada
-        </dt>
-        <dd class="mt-1 text-sm">
-          {{ formatDateTime(cvrServiceOrder.linkedAt) }}
-          <span class="block break-all text-muted">{{ cvrServiceOrder.linkedByEmail }}</span>
-        </dd>
-      </div>
     </dl>
     <p v-else class="text-sm text-muted">
       Sin orden de trabajo vinculada.
@@ -141,7 +134,7 @@ async function link(serviceOrderId: string | null) {
         </template>
       </USelectMenu>
       <UButton
-        v-if="cvrServiceOrder && canUnlink"
+        v-if="cvrServiceOrder"
         label="Quitar"
         :aria-label="`Quitar vínculo con ${cvrServiceOrder.folio}`"
         icon="i-lucide-unlink"
