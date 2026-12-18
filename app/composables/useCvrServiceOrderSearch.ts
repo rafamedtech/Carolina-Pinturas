@@ -1,5 +1,5 @@
 import { refDebounced } from '@vueuse/core'
-import { cvrServiceOrderStatusLabel, type CvrServiceOrderOption } from '~/utils/cvrServiceOrder'
+import type { CvrServiceOrderOption } from '~/utils/cvrServiceOrder'
 
 /**
  * Búsqueda de órdenes de trabajo de Carrocería en CVR (`GET /api/cvr/service-orders`).
@@ -29,7 +29,10 @@ export function useCvrServiceOrderSearch(enabled: MaybeRefOrGetter<boolean> = tr
   const items = computed(() => results.value.map(order => ({
     value: order.id,
     label: order.orderNumber,
-    description: cvrServiceOrderDescription(order)
+    // Partes sueltas para resaltar vehículo y cliente en las opciones del menú (slots del selector).
+    vehicle: `${order.vehicle.make} ${order.vehicle.model} ${order.vehicle.year}`,
+    plate: order.vehicle.licensePlate,
+    customerName: order.customerName
   })))
 
   return { searchTerm, menuOpen, loading, loadError, results, items, refresh }
@@ -39,7 +42,6 @@ export function cvrServiceOrderDescription(order: CvrServiceOrderOption) {
   return [
     `${order.vehicle.make} ${order.vehicle.model} ${order.vehicle.year}`,
     order.vehicle.licensePlate,
-    order.customerName,
-    cvrServiceOrderStatusLabel(order.status)
+    order.customerName
   ].filter(Boolean).join(' · ')
 }

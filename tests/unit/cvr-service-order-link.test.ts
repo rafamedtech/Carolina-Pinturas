@@ -69,6 +69,11 @@ describe('cliente de CVR', () => {
     }))
   })
 
+  it('excluye órdenes canceladas y liquidadas aunque CVR las devuelva', async () => {
+    mocks.fetch.mockResolvedValue([serviceOrder, { ...serviceOrder, status: 'CANCELLED' }, { ...serviceOrder, status: 'LIQUIDATED' }])
+    await expect(searchCvrServiceOrders('CAR')).resolves.toEqual([serviceOrder])
+  })
+
   it('sin configuración responde 503 sin llamar a CVR', async () => {
     mocks.config = { url: '', token: '' }
     await expect(searchCvrServiceOrders('')).rejects.toMatchObject({ statusCode: 503 })
@@ -138,7 +143,7 @@ describe('vínculo del pedido', () => {
     })
   })
 
-  it('rechaza órdenes que CVR no reconoce como de Carrocería o canceladas', async () => {
+  it('rechaza órdenes que CVR no reconoce como de Carrocería canceladas o liquidadas', async () => {
     mocks.findFirst.mockResolvedValue(bodyShopOrder)
     mocks.fetch.mockRejectedValueOnce(fetchError(404))
     await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: serviceOrderId, version: 3 }, mostrador))
@@ -146,6 +151,9 @@ describe('vínculo del pedido', () => {
     mocks.fetch.mockResolvedValueOnce({ ...serviceOrder, status: 'CANCELLED' })
     await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: serviceOrderId, version: 3 }, mostrador))
       .rejects.toMatchObject({ statusCode: 422 })
+    mocks.fetch.mockResolvedValueOnce({ ...serviceOrder, status: 'LIQUIDATED' })
+    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: serviceOrderId, version: 3 }, mostrador))
+      .rejects.toMatchObject({ statusCode: 422, statusMessage: 'La orden de CVR ya está liquidada.' })
     expect(mocks.updateMany).not.toHaveBeenCalled()
   })
 
@@ -304,12 +312,15 @@ describe('pedido interno de Carrocería nuevo', () => {
     expect(mocks.fetch).not.toHaveBeenCalled()
   })
 
-  it('orden inexistente, cancelada o CVR caído: error antes de crear el pedido', async () => {
+  it('orden inexistente, cancelada, liquidada o CVR caído: error antes de crear el pedido', async () => {
     mocks.findCustomer.mockResolvedValue(bodyShop)
     mocks.fetch.mockRejectedValueOnce(fetchError(404))
     await expect(resolveNewOrderCvrLink(withOrder, mostrador)).rejects.toMatchObject({ statusCode: 422 })
     mocks.fetch.mockResolvedValueOnce({ ...serviceOrder, status: 'CANCELLED' })
     await expect(resolveNewOrderCvrLink(withOrder, mostrador)).rejects.toMatchObject({ statusCode: 422 })
+    mocks.fetch.mockResolvedValueOnce({ ...serviceOrder, status: 'LIQUIDATED' })
+    await expect(resolveNewOrderCvrLink(withOrder, mostrador))
+      .rejects.toMatchObject({ statusCode: 422, statusMessage: 'La orden de CVR ya está liquidada.' })
     mocks.fetch.mockRejectedValueOnce(new Error('timeout'))
     await expect(resolveNewOrderCvrLink(withOrder, mostrador)).rejects.toMatchObject({ statusCode: 502 })
   })

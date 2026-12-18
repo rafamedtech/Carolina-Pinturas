@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { cvrServiceOrderStatusLabel, type CvrServiceOrderOption } from '~/utils/cvrServiceOrder'
+import type { CvrServiceOrderOption } from '~/utils/cvrServiceOrder'
 
 /**
  * Orden de trabajo de Carrocería (CVR) para un pedido interno nuevo. El pedido se vincula al
@@ -45,6 +45,14 @@ function select(serviceOrderId: string) {
         class="w-full"
         @update:model-value="(value: string) => select(value)"
       >
+        <template #item-label="{ item }">
+          <span class="font-semibold text-highlighted">{{ item.vehicle }}</span>
+          <span v-if="item.plate" class="text-muted"> · {{ item.plate }}</span>
+        </template>
+        <template #item-description="{ item }">
+          <span class="font-medium text-default">{{ item.customerName }}</span>
+          <span class="text-muted"> · {{ item.label }}</span>
+        </template>
         <template #empty>
           <div class="flex flex-col items-center gap-2 py-1" role="status">
             <span class="text-sm" :class="loadError ? 'text-error' : 'text-muted'">
@@ -71,35 +79,27 @@ function select(serviceOrderId: string) {
       >
         <div>
           <p class="text-sm text-muted">
-            Folio
-          </p>
-          <p class="font-semibold text-highlighted">
-            {{ selected.orderNumber }}
-          </p>
-        </div>
-        <div>
-          <p class="text-sm text-muted">
-            Estado en CVR
-          </p>
-          <p class="font-medium">
-            {{ cvrServiceOrderStatusLabel(selected.status) }}
-          </p>
-        </div>
-        <div>
-          <p class="text-sm text-muted">
             Vehículo
           </p>
-          <p class="font-medium">
+          <p class="font-semibold text-highlighted">
             {{ selected.vehicle.make }} {{ selected.vehicle.model }} {{ selected.vehicle.year }}
-            <span v-if="selected.vehicle.licensePlate" class="text-muted">· {{ selected.vehicle.licensePlate }}</span>
+            <span v-if="selected.vehicle.licensePlate" class="font-normal text-muted">· {{ selected.vehicle.licensePlate }}</span>
           </p>
         </div>
         <div>
           <p class="text-sm text-muted">
             Cliente del taller
           </p>
-          <p class="font-medium">
+          <p class="font-semibold text-highlighted">
             {{ selected.customerName }}
+          </p>
+        </div>
+        <div>
+          <p class="text-sm text-muted">
+            Folio
+          </p>
+          <p class="font-medium">
+            {{ selected.orderNumber }}
           </p>
         </div>
       </div>

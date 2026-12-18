@@ -24,12 +24,14 @@ describe('CvrServiceOrderPicker', () => {
     expect(wrapper.text()).toContain('Es obligatoria para guardar el pedido')
   })
 
-  it('con orden muestra folio, vehículo, placa y estado', async () => {
+  it('con orden muestra vehículo, placa, cliente y folio, sin estado', async () => {
     const wrapper = await mountSuspended(CvrServiceOrderPicker, { props: { modelValue: serviceOrder } })
     expect(wrapper.text()).toContain('CAR-0007')
     expect(wrapper.text()).toContain('Nissan Versa 2020')
     expect(wrapper.text()).toContain('ABC123')
-    expect(wrapper.text()).toContain('En proceso')
+    expect(wrapper.text()).toContain('Cliente Demo')
+    expect(wrapper.text()).not.toContain('Estado en CVR')
+    expect(wrapper.text()).not.toContain('En proceso')
   })
 })
 
