@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import type { ComponentPublicInstance } from 'vue'
-import { USelectMenu } from '#components'
+import { CustomerPicker, USelectMenu } from '#components'
 import OrderCustomerFields from '~/components/orders/OrderCustomerFields.vue'
 import OrderCustomerCreateModal from '~/components/orders/OrderCustomerCreateModal.vue'
 import OrderDatePicker from '~/components/orders/OrderDatePicker.vue'
@@ -143,6 +143,15 @@ describe('OrderCustomerFields', () => {
     expect(text).not.toContain('Método de pago')
     expect(text).not.toContain('Repartidor')
     expect(text).not.toContain('Requiere factura')
+  })
+
+  it('muestra el cliente de Carrocería fijo, con texto de reserva, sin selector', async () => {
+    const mounted = await mountFields({ bodyShop: true, customerId: '' })
+    await mounted.setProps({ fixedCustomerName: undefined })
+
+    expect(mounted.text()).toContain('Taller de Carrocería')
+    expect(mounted.findComponent(CustomerPicker).exists()).toBe(false)
+    expect(mounted.text()).not.toContain('Cambiar a Mostrador')
   })
 
   it('conserva teléfono, domicilio y método de pago fuera de Carrocería', async () => {

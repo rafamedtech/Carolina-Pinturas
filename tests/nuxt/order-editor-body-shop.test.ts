@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import { readBody } from 'h3'
+import { CustomerPicker } from '#components'
 import CvrServiceOrderPicker from '~/components/orders/CvrServiceOrderPicker.vue'
 import OrderCustomerFields from '~/components/orders/OrderCustomerFields.vue'
 import OrderProductAddModal from '~/components/orders/OrderProductAddModal.vue'
@@ -69,10 +70,13 @@ const serviceOrder: CvrServiceOrderOption = {
   vehicle: { make: 'Nissan', model: 'Versa', year: 2020, licensePlate: 'ABC-123' }
 }
 
-registerEndpoint('/api/siigo/customers', () => ({
+// Carrocería no descarga el catálogo de clientes: si el editor lo pidiera, esta ruta lo delataría.
+const customersCatalog = vi.fn(() => ({
   results: [bodyShopCustomer],
   pagination: { page: 1, page_size: 1, total_results: 1 }
 }))
+registerEndpoint('/api/siigo/customers', customersCatalog)
+registerEndpoint('/api/orders/body-shop-customer', () => bodyShopCustomer)
 registerEndpoint('/api/siigo/products', () => ({
   results: [],
   pagination: { page: 1, page_size: 0, total_results: 0 }
@@ -97,6 +101,7 @@ registerEndpoint('/api/orders', {
 let wrapper: VueWrapper | null = null
 
 afterEach(() => {
+  customersCatalog.mockClear()
   wrapper?.unmount()
   wrapper = null
   document.body.innerHTML = ''
@@ -110,6 +115,11 @@ describe('Nuevo pedido · Carrocería', () => {
     })
     const fields = wrapper.findComponent(OrderCustomerFields)
     await vi.waitFor(() => expect(fields.props('customerId')).toBe(bodyShopCustomer.id))
+
+    // Cliente fijo con su nombre, sin selector, y sin cargar el catálogo completo de Siigo.
+    await vi.waitFor(() => expect(fields.text()).toContain('CARROCERIA CVR'))
+    expect(fields.findComponent(CustomerPicker).exists()).toBe(false)
+    expect(customersCatalog).not.toHaveBeenCalled()
 
     // El selector de OT vive dentro de la tarjeta de información general.
     expect(fields.findComponent(CvrServiceOrderPicker).exists()).toBe(true)
