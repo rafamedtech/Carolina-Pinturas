@@ -47,6 +47,7 @@ const serviceOrder = {
   vehicle: { make: 'Nissan', model: 'Versa', year: 2020, licensePlate: 'ABC123' }
 }
 const mostrador = { role: 'mostrador', email: 'mostrador@example.test' } as never
+const admin = { role: 'admin', email: 'admin@example.test' } as never
 const fetchError = (status: number) => Object.assign(new Error('fetch'), { response: { status } })
 
 beforeEach(() => {
@@ -165,7 +166,7 @@ describe('vínculo del pedido', () => {
 
   it('quitar el vínculo no consulta CVR; versión vieja responde 409', async () => {
     mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'borrador', cvrServiceOrderId: serviceOrderId })
-    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, mostrador)
+    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, admin)
     expect(mocks.fetch).not.toHaveBeenCalled()
     expect(mocks.updateMany.mock.calls[0]![0].data).toMatchObject({
       cvrServiceOrderId: null,
@@ -174,33 +175,53 @@ describe('vínculo del pedido', () => {
       cvrVehiclePlate: null,
       cvrCustomerName: null
     })
-    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 2 }, mostrador))
+    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 2 }, admin))
       .rejects.toMatchObject({ statusCode: 409 })
   })
 
-  it('pedido entregado: admin y mostrador cambian el vínculo, vendedor no; cancelado: nadie', async () => {
+  it('pedido entregado: vendedor no vincula; admin cambia o quita; cancelado: nadie', async () => {
     mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'entregado' })
-    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role: 'vendedor', email: 'vendedor@example.test' } as never))
+    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: serviceOrderId, version: 3 }, { role: 'vendedor', email: 'vendedor@example.test' } as never))
       .rejects.toMatchObject({ statusCode: 403 })
+    // Sin vínculo, mostrador vincula en un pedido entregado.
+    mocks.fetch.mockResolvedValue(serviceOrder)
+    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: serviceOrderId, version: 3 }, mostrador)
     mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'entregado', cvrServiceOrderId: serviceOrderId })
     mocks.fetch.mockResolvedValue({ ...serviceOrder, id: otherServiceOrderId })
-    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: otherServiceOrderId, version: 3 }, mostrador)
-    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role: 'admin', email: 'admin@example.test' } as never)
-    expect(mocks.updateMany).toHaveBeenCalledTimes(2)
+    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: otherServiceOrderId, version: 3 }, admin)
+    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, admin)
+    expect(mocks.updateMany).toHaveBeenCalledTimes(3)
     mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'cancelado' })
-    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role: 'admin', email: 'admin@example.test' } as never))
+    await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, admin))
       .rejects.toMatchObject({ statusCode: 422 })
   })
 
-  it('fuera de cotización solo admin quita la orden; los demás la reemplazan', async () => {
-    mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, cvrServiceOrderId: serviceOrderId })
-    for (const role of ['mostrador', 'vendedor']) {
-      await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role, email: 'x' } as never))
-        .rejects.toMatchObject({ statusCode: 403 })
+  it('con OT vinculada, cambiarla o quitarla es solo de admin, también en cotización', async () => {
+    mocks.fetch.mockResolvedValue({ ...serviceOrder, id: otherServiceOrderId })
+    for (const statusKey of ['borrador', 'confirmado', 'entregado']) {
+      mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey, cvrServiceOrderId: serviceOrderId })
+      for (const role of ['mostrador', 'vendedor']) {
+        for (const cvrServiceOrderId of [null, otherServiceOrderId]) {
+          await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId, version: 3 }, { role, email: 'x' } as never))
+            .rejects.toMatchObject({ statusCode: 403 })
+        }
+      }
     }
     expect(mocks.updateMany).not.toHaveBeenCalled()
-    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, { role: 'admin', email: 'admin@example.test' } as never)
-    expect(mocks.updateMany).toHaveBeenCalledTimes(1)
+    expect(mocks.fetch).not.toHaveBeenCalled()
+    mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'borrador', cvrServiceOrderId: serviceOrderId })
+    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: otherServiceOrderId, version: 3 }, admin)
+    await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 3 }, admin)
+    expect(mocks.updateMany).toHaveBeenCalledTimes(2)
+  })
+
+  it('sin vínculo, vendedor y mostrador vinculan una OT nueva', async () => {
+    mocks.findFirst.mockResolvedValue({ ...bodyShopOrder, statusKey: 'borrador' })
+    mocks.fetch.mockResolvedValue(serviceOrder)
+    for (const role of ['mostrador', 'vendedor']) {
+      await updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: serviceOrderId, version: 3 }, { role, email: 'x' } as never)
+    }
+    expect(mocks.updateMany).toHaveBeenCalledTimes(2)
   })
 
   it('repartidor, igualaciones y consulta no vinculan', async () => {

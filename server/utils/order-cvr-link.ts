@@ -1,4 +1,4 @@
-import { canCreateInternalOrders, canLinkCvrServiceOrder, canLinkCvrServiceOrderOnDelivered, canUnlinkCvrServiceOrder } from '~/utils/roleAccess'
+import { canCreateInternalOrders, canLinkCvrServiceOrder, canLinkCvrServiceOrderOnDelivered, canChangeLinkedCvrServiceOrder } from '~/utils/roleAccess'
 import type { AppUser } from '~/types/siigo'
 import { getCvrServiceOrder, type CvrServiceOrder } from './cvr-integration'
 import { getOrder, orderVisibilityWhere } from './orders'
@@ -127,18 +127,14 @@ export async function updateOrderCvrServiceOrder(
       statusMessage: 'Solo los pedidos internos de Carrocería se vinculan con órdenes de CVR.'
     })
   }
+  // Cambiar o quitar una OT ya vinculada (también en cotización) es solo de administración.
+  if (order.cvrServiceOrderId && input.cvrServiceOrderId !== order.cvrServiceOrderId && !canChangeLinkedCvrServiceOrder(user.role)) {
+    throw createError({ statusCode: 403, statusMessage: 'Solo administración puede cambiar o quitar la orden de trabajo vinculada.' })
+  }
   if (input.cvrServiceOrderId === order.cvrServiceOrderId) return getOrder(id, user)
 
   let link: { [K in keyof OrderCvrLink]: OrderCvrLink[K] | null }
   if (input.cvrServiceOrderId === null) {
-    // Un pedido de Carrocería necesita su orden de trabajo: fuera de cotización solo admin la
-    // quita (para corregir); los demás la reemplazan por otra.
-    if (order.statusKey !== 'borrador' && !canUnlinkCvrServiceOrder(user.role, order.statusKey)) {
-      throw createError({
-        statusCode: 403,
-        statusMessage: 'Un pedido de Carrocería necesita orden de trabajo. Cámbiala por otra; solo administración puede quitarla.'
-      })
-    }
     link = {
       cvrServiceOrderId: null,
       cvrServiceOrderFolio: null,

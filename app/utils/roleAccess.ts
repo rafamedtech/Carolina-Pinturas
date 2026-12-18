@@ -72,9 +72,13 @@ export const INTERNAL_ORDER_CREATE_ROLES = [
   'mostrador'
 ] as const satisfies readonly UserRole[]
 
-/** Quitar la orden de trabajo de un pedido de Carrocería: libre en cotización; en pedido, solo admin. */
-export function canUnlinkCvrServiceOrder(role: UserRole | undefined, statusKey: string) {
-  return statusKey === 'borrador' || role === 'admin'
+/**
+ * Quitar o cambiar la orden de trabajo ya vinculada de un pedido de Carrocería: solo admin, en
+ * cualquier estado (cotización incluida). Vincular una OT cuando no hay vínculo sigue abierto a
+ * `CVR_SERVICE_ORDER_LINK_ROLES`.
+ */
+export function canChangeLinkedCvrServiceOrder(role: UserRole | undefined) {
+  return role === 'admin'
 }
 
 export function canCreateInternalOrders(role: UserRole | undefined) {
