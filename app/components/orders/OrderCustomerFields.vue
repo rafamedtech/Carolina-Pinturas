@@ -275,11 +275,12 @@ function selectCounterCustomer() {
         </div>
       </div>
 
-      <OrdersOrderCustomerCreateModal
+      <CustomersCustomerCreateModal
         v-if="!props.counterSale && !props.lockOrderFields && !props.fixedCustomerName && !props.internalCustomers"
         v-model:open="createCustomerOpen"
         :customers="props.customers"
         :initial-name="createCustomerName"
+        selected-in-order
         @created="onCustomerCreated"
       />
 

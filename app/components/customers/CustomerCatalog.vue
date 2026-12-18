@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { h } from 'vue'
+import { UBadge } from '#components'
 import type { ListLayoutConfig } from '~/types/list'
 import { tableQueryField, tableQueryText, tableQueryPage } from '~/utils/tableQuery'
 import type { TableColumn, TableRow } from '@nuxt/ui'
 import type { SiigoCustomer } from '~/types/siigo'
 import type { CsvColumn } from '@rafamedtech/nuxt-shared/utils'
-import { customerCatalogTabs, customerCatalogRoles, customerCatalogRoleLabel, filterCustomerCatalog } from '~/utils/customerCatalog'
+import { customerCatalogTabs, customerCatalogRoles, customerCatalogRoleLabel, addCustomerToCatalog, filterCustomerCatalog } from '~/utils/customerCatalog'
+import { customerTypology, customerTypologyLabel, CUSTOMER_TYPOLOGY_COLORS } from '~/utils/customerTypology'
 
 const filter = shallowRef('')
 const view = shallowRef('all')
@@ -17,6 +20,7 @@ const { returnTo } = useTableQuery([
 ], { page, resetOn: [filter, view] })
 const router = useRouter()
 const toast = useToast()
+const { canWrite } = useAuth()
 const {
   data,
   status,
@@ -25,13 +29,21 @@ const {
   refresh
 } = useCustomersCatalog()
 
+const createOpen = shallowRef(false)
+
+function onCustomerCreated(customer: SiigoCustomer) {
+  data.value = addCustomerToCatalog(data.value, customer)
+}
+
 const loading = computed(() => ['idle', 'pending'].includes(status.value))
 const records = computed(() => filterCustomerCatalog(data.value?.results || [], view.value, filter.value))
 
 const csvColumns: CsvColumn<SiigoCustomer>[] = [
   { key: 'rfc_id', label: 'RFC', value: row => row.rfc_id || '' },
   { key: 'name', label: 'Nombre', value: row => row.name?.filter(Boolean).join(' ') || '' },
-  { key: 'role', label: 'Tipo', value: customerCatalogRoleLabel },
+  { key: 'commercial_name', label: 'Alias', value: row => row.commercial_name || '' },
+  { key: 'role', label: 'Rol', value: customerCatalogRoleLabel },
+  { key: 'typology', label: 'Tipo', value: customerTypologyLabel },
   { key: 'requires_invoice', label: 'Requiere factura', value: row => row.internal?.requires_invoice === true ? 'Sí' : 'No' },
   { key: 'email', label: 'Correo', value: row => row.contacts?.[0]?.email || '' },
   { key: 'phone', label: 'Teléfono', value: row => row.phones?.map(phone => phone.number).filter(Boolean).join(', ') || '' },
@@ -48,15 +60,25 @@ const columns = computed<TableColumn<SiigoCustomer>[]>(() => [{
   header: 'Nombre',
   cell: ({ row }) => row.original.name?.filter(Boolean).join(' ') || '—'
 }, {
+  id: 'commercial_name',
+  accessorFn: row => row.commercial_name,
+  header: 'Alias',
+  cell: ({ row }) => row.original.commercial_name || '—'
+}, {
   id: 'role',
   accessorFn: customerCatalogRoleLabel,
-  header: 'Tipo',
+  header: 'Rol',
   cell: ({ row }) => customerCatalogRoleLabel(row.original)
 }, {
-  id: 'requires_invoice',
-  accessorFn: row => row.internal?.requires_invoice === true,
-  header: 'Requiere factura',
-  cell: ({ row }) => row.original.internal?.requires_invoice === true ? 'Sí' : 'No'
+  id: 'typology',
+  accessorFn: customerTypologyLabel,
+  header: 'Tipo',
+  cell: ({ row }) => {
+    const typology = customerTypology(row.original)
+    return typology
+      ? h(UBadge, { color: CUSTOMER_TYPOLOGY_COLORS[typology], variant: 'subtle' }, () => customerTypologyLabel(row.original))
+      : '—'
+  }
 }, {
   id: 'email',
   accessorFn: row => row.contacts?.[0]?.email,
@@ -106,15 +128,17 @@ async function reloadRecords() {
     })
   }
 }
-const listConfig: ListLayoutConfig = {
+const listConfig = computed<ListLayoutConfig>(() => ({
   id: 'customers',
   title: 'Clientes y proveedores',
   empty: 'No hay registros que coincidan con esta vista y búsqueda.',
   search: { placeholder: 'Buscar por nombre, RFC o correo' },
   tabs: customerCatalogTabs,
-  create: { label: 'Nuevo registro', icon: 'i-lucide-user-plus', disabled: true, reason: 'Se habilita tras validar la API de Siigo México.' },
+  create: canWrite.value
+    ? { label: 'Nuevo registro', icon: 'i-lucide-user-plus' }
+    : undefined,
   pagination: { mode: 'client', label: 'registros', pageSize }
-}
+}))
 </script>
 
 <template>
@@ -129,6 +153,7 @@ const listConfig: ListLayoutConfig = {
     :error="Boolean(error)"
     :error-message="message"
     @refresh="reloadRecords"
+    @create="createOpen = true"
     @select="openRecord"
   >
     <template #actions>
@@ -139,14 +164,22 @@ const listConfig: ListLayoutConfig = {
         :disabled="loading"
       />
     </template>
+    <template #overlays>
+      <CustomersCustomerCreateModal
+        v-model:open="createOpen"
+        :customers="data?.results"
+        @created="onCustomerCreated"
+      />
+    </template>
     <template #record="{ row }">
       <ListRecordCard
         :title="row.name?.filter(Boolean).join(' ') || '—'"
         :eyebrow="row.rfc_id || undefined"
         :to="recordPath(row)"
         :fields="[
-          { label: 'Tipo', value: customerCatalogRoleLabel(row) },
-          { label: 'Requiere factura', value: row.internal?.requires_invoice === true ? 'Sí' : 'No' },
+          { label: 'Alias', value: row.commercial_name, fullWidth: true },
+          { label: 'Rol', value: customerCatalogRoleLabel(row) },
+          { label: 'Tipo', value: customerTypologyLabel(row) },
           { label: 'Correo', value: row.contacts?.[0]?.email, fullWidth: true },
           { label: 'Teléfono', value: row.phones?.map(phone => phone.number).filter(Boolean).join(', '), fullWidth: true }
         ]"

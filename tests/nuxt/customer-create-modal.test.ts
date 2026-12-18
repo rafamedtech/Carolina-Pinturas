@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { createError, defineEventHandler, readBody } from 'h3'
 import type { VueWrapper } from '@vue/test-utils'
-import OrderCustomerCreateModal from '~/components/orders/OrderCustomerCreateModal.vue'
+import CustomerCreateModal from '~/components/customers/CustomerCreateModal.vue'
 import type { SiigoCustomer } from '~/types/siigo'
 
 const existingCustomer: SiigoCustomer = {
@@ -35,7 +35,7 @@ registerEndpoint('/api/siigo/customers', {
 let wrapper: VueWrapper | null = null
 
 async function mountModal() {
-  wrapper = await mountSuspended(OrderCustomerCreateModal, {
+  wrapper = await mountSuspended(CustomerCreateModal, {
     props: {
       open: false,
       customers: [existingCustomer],
@@ -49,11 +49,11 @@ async function mountModal() {
   return wrapper
 }
 
-function inputByLabel(text: string): HTMLInputElement {
+function inputByLabel(text: string): HTMLInputElement | HTMLTextAreaElement {
   const label = [...document.body.querySelectorAll('label')]
     .find(item => item.textContent?.trim().startsWith(text))
   const input = label && document.getElementById(label.htmlFor)
-  if (!(input instanceof HTMLInputElement)) {
+  if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) {
     throw new Error(`No se encontró el campo "${text}".`)
   }
   return input
@@ -65,15 +65,45 @@ function fillInput(label: string, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
+function selectRegime(mounted: VueWrapper, value: string) {
+  const select = mounted.findAllComponents({ name: 'USelectMenu' })
+    .find(component => component.props('placeholder') === 'Selecciona el régimen')
+  if (!select) throw new Error('No se encontró el selector de régimen fiscal.')
+  select.vm.$emit('update:modelValue', value)
+}
+
+async function enableInvoice() {
+  if (document.body.textContent?.includes('Dirección fiscal')) return
+  const toggle = document.body.querySelector('button[role="switch"]')
+  if (!(toggle instanceof HTMLElement)) throw new Error('No se encontró el interruptor de factura.')
+  toggle.click()
+  await nextTick()
+  await vi.waitFor(() => {
+    if (!document.body.textContent?.includes('Dirección fiscal')) throw new Error('Aún no aparecen los datos fiscales.')
+  })
+}
+
 async function submitForm() {
   const form = document.body.querySelector('form')!
   form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
 }
 
-async function fillAndSubmitValidForm() {
-  // "Nombres" llega prellenado desde initialName; se completa el resto.
+async function fillBasicAndSubmit() {
+  fillInput('Alias', 'Pinturas Maria')
+  fillInput('Teléfono', '664 123 4567')
+  fillInput('Domicilio', 'Calle 10 #123, Col. Centro')
+  await nextTick()
+  await submitForm()
+}
+
+async function fillAndSubmitValidForm(mounted: VueWrapper) {
+  // El nombre llega prellenado desde initialName; al pedir factura se reparte en nombres y apellidos.
+  await enableInvoice()
+  selectRegime(mounted, '616')
   fillInput('Apellidos', 'López')
   fillInput('RFC', 'LOMA850101AB1')
+  fillInput('Correo', 'contacto@pinturascentro.mx')
+  fillInput('Código postal', '22000')
   fillInput('Calle', 'Av. Reforma 123')
   await nextTick()
   await submitForm()
@@ -86,59 +116,93 @@ afterEach(() => {
   receivedBody = undefined
 })
 
-describe('OrderCustomerCreateModal', () => {
-  it('prellena el nombre buscado y crea el cliente seleccionándolo en el pedido', async () => {
-    const created: SiigoCustomer = { id: 'nuevo-id', name: ['María', 'López'] }
+describe('CustomerCreateModal', () => {
+  it('crea un cliente sin factura con solo la información básica', async () => {
+    const created: SiigoCustomer = { id: 'nuevo-id', name: ['MARÍA', '.'] }
     respond = () => created
 
     const mounted = await mountModal()
-    expect(inputByLabel('Nombres').value).toBe('María')
+    expect(inputByLabel('Nombre').value).toBe('María')
+    // Sin factura no se piden datos fiscales.
+    expect(document.body.textContent).not.toContain('Régimen fiscal')
+    expect(document.body.textContent).not.toContain('RFC')
 
-    await fillAndSubmitValidForm()
+    await fillBasicAndSubmit()
     await vi.waitFor(() => {
       if (!mounted.emitted('created')) throw new Error('Aún no se emite created.')
     })
 
     expect(mounted.emitted('created')).toEqual([[created]])
-    // El modal se cierra al terminar.
+    expect(mounted.emitted('update:open')?.at(-1)).toEqual([false])
+    expect(receivedBody).toEqual({
+      billingMode: 'basic',
+      name: 'María',
+      commercialName: 'Pinturas Maria',
+      phone: '6641234567',
+      domicilio: 'Calle 10 #123, Col. Centro'
+    })
+  })
+
+  it('exige el domicilio del cliente sin factura y no envía la petición', async () => {
+    const mounted = await mountModal()
+    await submitForm()
+
+    await vi.waitFor(() => {
+      if (!document.body.textContent?.includes('Escribe el domicilio.')) throw new Error('Aún no aparece el error.')
+    })
+
+    expect(receivedBody).toBeUndefined()
+    expect(mounted.emitted('created')).toBeUndefined()
+  })
+
+  it('con factura reparte el nombre, pide los datos fiscales y crea el cliente regular', async () => {
+    const created: SiigoCustomer = { id: 'nuevo-id', name: ['María', 'López'] }
+    respond = () => created
+
+    const mounted = await mountModal()
+    await enableInvoice()
+    expect(inputByLabel('Nombres').value).toBe('María')
+
+    await fillAndSubmitValidForm(mounted)
+    await vi.waitFor(() => {
+      if (!mounted.emitted('created')) throw new Error('Aún no se emite created.')
+    })
+
+    expect(mounted.emitted('created')).toEqual([[created]])
     expect(mounted.emitted('update:open')?.at(-1)).toEqual([false])
     // La ciudad se tomó de los clientes existentes y el payload usa el contrato interno.
     expect(receivedBody).toMatchObject({
+      billingMode: 'invoice',
       personType: 'Physical',
       name: ['MARÍA', 'LÓPEZ'],
       rfcId: 'LOMA850101AB1',
+      fiscalRegime: '616',
+      email: 'contacto@pinturascentro.mx',
+      internal: { requiresInvoice: true },
       address: {
         street: 'Av. Reforma 123',
+        postalCode: '22000',
         city: { countryCode: 'MX', stateCode: '9', cityCode: '1' }
       }
     })
   })
 
-  it('genera un correo genérico a partir del RFC cuando se deja vacío', async () => {
-    respond = body => ({ id: 'nuevo-id', ...(body as object) }) as SiigoCustomer
-
-    await mountModal()
-    await fillAndSubmitValidForm()
-
-    await vi.waitFor(() => {
-      if (!receivedBody) throw new Error('Aún no llega la petición.')
-    })
-
-    expect((receivedBody as { email?: string }).email).toBe('loma850101ab1@sincorreo.mx')
-  })
-
-  it('respeta el correo capturado cuando el usuario sí lo llena', async () => {
-    respond = body => ({ id: 'nuevo-id', ...(body as object) }) as SiigoCustomer
-
-    await mountModal()
-    fillInput('Correo', 'contacto@pinturascentro.mx')
-    await fillAndSubmitValidForm()
+  it('con factura exige el correo y no genera uno automático', async () => {
+    const mounted = await mountModal()
+    await enableInvoice()
+    selectRegime(mounted, '616')
+    fillInput('Apellidos', 'López')
+    fillInput('RFC', 'LOMA850101AB1')
+    fillInput('Código postal', '22000')
+    fillInput('Calle', 'Av. Reforma 123')
+    await nextTick()
+    await submitForm()
 
     await vi.waitFor(() => {
-      if (!receivedBody) throw new Error('Aún no llega la petición.')
+      if (!document.body.textContent?.includes('Escribe el correo del cliente.')) throw new Error('Aún no aparece el error.')
     })
 
-    expect((receivedBody as { email?: string }).email).toBe('contacto@pinturascentro.mx')
+    expect(receivedBody).toBeUndefined()
   })
 
   it('muestra el error de Siigo sin cerrar el modal ni perder lo capturado', async () => {
@@ -147,7 +211,7 @@ describe('OrderCustomerCreateModal', () => {
     }
 
     const mounted = await mountModal()
-    await fillAndSubmitValidForm()
+    await fillAndSubmitValidForm(mounted)
 
     await vi.waitFor(() => {
       if (!document.body.textContent?.includes('No se pudo crear el cliente')) {
