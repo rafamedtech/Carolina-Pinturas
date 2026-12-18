@@ -185,6 +185,8 @@ export interface SalesOrderDetail extends SalesOrderListItem {
   customer: SalesOrderListItem['customer'] & {
     phone: string | null
     address: string | null
+    /** Cliente de pedidos internos (incluye Carrocería): se ocultan datos de venta como el vendedor. */
+    isInternalOrderCustomer: boolean
   }
   observations: string | null
   remision: string | null

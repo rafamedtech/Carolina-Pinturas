@@ -39,7 +39,8 @@ const baseOrder = {
     name: 'Cliente fiscal',
     rfc: 'PIN900101AB1',
     phone: null,
-    address: null
+    address: null,
+    isInternalOrderCustomer: false
   },
   orderDate: '2026-08-18',
   promisedDate: null,
@@ -161,6 +162,31 @@ describe('OrderDetail · facturación', () => {
       expect(tabLink.text()).toBe('Cotización')
       expect(tabLink.get('[data-slot="linkLeadingIcon"]').classes()).toContain('i-lucide:file-text')
     })
+  })
+
+  it('muestra el vendedor en pedidos normales', async () => {
+    wrapper = await mountSuspended(OrderDetail, { props: { orderId: 'order-invoice' } })
+    await vi.waitFor(() => expect(wrapper?.text()).toContain(baseOrder.number))
+    expect(wrapper.text()).toContain('Vendedor')
+    expect(wrapper.text()).toContain(baseOrder.vendedor.name)
+  })
+
+  it('oculta el vendedor en pedidos de clientes internos', async () => {
+    currentOrder = { ...baseOrder, customer: { ...baseOrder.customer, isInternalOrderCustomer: true } }
+    wrapper = await mountSuspended(OrderDetail, { props: { orderId: 'order-invoice' } })
+    await vi.waitFor(() => expect(wrapper?.text()).toContain(baseOrder.number))
+    expect(wrapper.text()).not.toContain('Vendedor')
+  })
+
+  it('oculta el vendedor en pedidos de Carrocería', async () => {
+    currentOrder = {
+      ...baseOrder,
+      cvrWorkshop: 'carroceria',
+      customer: { ...baseOrder.customer, isInternalOrderCustomer: true }
+    }
+    wrapper = await mountSuspended(OrderDetail, { props: { orderId: 'order-invoice' } })
+    await vi.waitFor(() => expect(wrapper?.text()).toContain(baseOrder.number))
+    expect(wrapper.text()).not.toContain('Vendedor')
   })
 
   it('agrupa asignar factura e impresora en Admin y las retira de Opciones', async () => {
