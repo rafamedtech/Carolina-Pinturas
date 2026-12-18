@@ -270,16 +270,18 @@ const {
   default: () => null
 })
 // Carrocería siempre es el mismo cliente: consulta dedicada en vez del catálogo completo de Siigo.
+// Se pide en SSR y bloqueante (sin `lazy` ni `server: false`) para que el nombre real llegue con el
+// primer HTML en producción y no se vea la reserva «Taller de Carrocería» cambiar por el nombre.
+// A diferencia de los catálogos, aquí no hay spinner que alternar: el fetch termina en el servidor y
+// el cliente hidrata con el payload, así que `status` es `success` en ambos lados.
 const {
   data: bodyShopCustomerData,
   status: bodyShopCustomerStatus,
   error: bodyShopCustomerError,
   execute: loadBodyShopCustomer
 } = useFetch<SiigoCustomer | null>('/api/orders/body-shop-customer', {
-  lazy: true,
   key: 'body-shop-customer-request',
   immediate: isBodyShopOrder.value,
-  server: false,
   default: () => null
 })
 const {
