@@ -43,7 +43,8 @@ const baseOrder = {
     name: 'Cliente fiscal',
     rfc: 'PIN900101AB1',
     phone: null,
-    address: null
+    address: null,
+    isInternalOrderCustomer: false
   },
   orderDate: '2026-08-18',
   promisedDate: null,

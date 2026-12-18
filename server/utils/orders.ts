@@ -483,7 +483,11 @@ function detail(
 
   return {
     ...base,
-    customer: { ...base.customer, ...customerContact(order.customerPayload) },
+    customer: {
+      ...base.customer,
+      ...customerContact(order.customerPayload),
+      isInternalOrderCustomer: order.customer.isInternalOrderCustomer
+    },
     observations: order.observations,
     remision: order.remision,
     cvrWorkshop: order.customer.cvrWorkshopSlug === 'carroceria' ? 'carroceria' : null,

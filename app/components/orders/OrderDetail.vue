@@ -98,6 +98,7 @@ const orderIsDelivered = computed(() => order.value?.status.key === 'entregado')
 // Pedido interno de Carrocería: se surte a una OT de CVR, no se factura y se entrega en mostrador.
 // El pago se conserva para registrarlo cuando el cliente del taller liquide la OT.
 const isBodyShopOrder = computed(() => order.value?.cvrWorkshop === 'carroceria')
+const isInternalOrder = computed(() => Boolean(order.value?.customer.isInternalOrderCustomer))
 const showWorkshopJob = computed(() => Boolean(order.value && (order.value.cvrWorkshop || order.value.cvrServiceOrder)))
 const mayLinkCvrServiceOrder = computed(() => Boolean(
   user.value
@@ -674,7 +675,7 @@ async function convertToPedido() {
                     {{ formatDate(order.paymentDate) }}
                   </dd>
                 </div>
-                <div v-if="!isQuote">
+                <div v-if="!isQuote && !isInternalOrder">
                   <dt class="text-sm text-muted">
                     Vendedor
                   </dt>
