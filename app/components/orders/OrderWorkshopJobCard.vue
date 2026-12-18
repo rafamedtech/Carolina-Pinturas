@@ -4,7 +4,7 @@ import type { SalesOrderDetail } from '~/types/orders'
 
 /**
  * Trabajo del taller de un pedido interno de Carrocería: orden de trabajo de CVR vinculada y la copia
- * de vehículo, placas y cliente guardada al vincularla (CVR-21).
+ * de vehículo y cliente guardada al vincularla (CVR-21). Las placas no se muestran aquí.
  * El selector aparece solo si el cliente del pedido representa a Carrocería;
  * un vínculo ya guardado se muestra siempre, aunque el cliente haya cambiado.
  */
@@ -81,14 +81,6 @@ async function link(serviceOrderId: string | null) {
         </dt>
         <dd class="mt-1 font-medium">
           {{ cvrServiceOrder.vehicle || '—' }}
-        </dd>
-      </div>
-      <div>
-        <dt class="text-sm text-muted">
-          Placas
-        </dt>
-        <dd class="mt-1 font-medium">
-          {{ cvrServiceOrder.plate || '—' }}
         </dd>
       </div>
       <div>

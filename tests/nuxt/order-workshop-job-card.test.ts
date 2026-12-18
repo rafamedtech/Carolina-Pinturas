@@ -63,14 +63,15 @@ describe('OrderWorkshopJobCard', () => {
     expect(wrapper.emitted('saved')).toHaveLength(1)
   })
 
-  it('muestra vehículo, placas y cliente del taller; sin copia muestra guiones', async () => {
+  it('muestra vehículo y cliente del taller sin placas; sin copia muestra guiones', async () => {
     const wrapper = await mountSuspended(OrderWorkshopJobCard, {
       props: { orderId: 'pedido', version: 1, cvrWorkshop: 'carroceria', cvrServiceOrder: linked, canEdit: false }
     })
     expect(wrapper.text()).toContain('Trabajo del taller')
     expect(wrapper.text()).toContain('Nissan Versa 2020')
-    expect(wrapper.text()).toContain('ABC123')
     expect(wrapper.text()).toContain('Cliente Demo')
+    expect(wrapper.text()).not.toContain('Placas')
+    expect(wrapper.text()).not.toContain('ABC123')
 
     const legacy = await mountSuspended(OrderWorkshopJobCard, {
       props: { orderId: 'pedido', version: 1, cvrWorkshop: 'carroceria', cvrServiceOrder: { ...linked, vehicle: null, plate: null, customerName: null }, canEdit: false }
