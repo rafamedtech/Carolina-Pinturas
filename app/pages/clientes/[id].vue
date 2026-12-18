@@ -6,6 +6,13 @@ import { SAT_FISCAL_REGIMES } from '~/utils/satFiscalRegimes'
 import { siigoCustomerPhone, siigoCustomerAddress } from '~/utils/siigoCustomer'
 import { missingSiigoCustomerFields, siigoCustomerMutationInput } from '~/utils/siigoCustomerMutation'
 import { canManageOrderLogistics } from '~/utils/roleAccess'
+import {
+  basicCustomerName,
+  CUSTOMER_TYPOLOGY_COLORS,
+  CUSTOMER_TYPOLOGY_LABELS,
+  customerTypology,
+  missingInvoiceFiscalFields
+} from '~/utils/customerTypology'
 
 const route = useRoute()
 const toast = useToast()
@@ -32,7 +39,13 @@ const { data: customer, status, error, refresh } = useLazyFetch<SiigoCustomer>(
   { lazy: true, server: false, key: () => `siigo-customer-${customerId.value}` }
 )
 
-const fullName = computed(() => customer.value?.name?.filter(Boolean).join(' ') || entityLabel)
+// Tipología solo para clientes (los proveedores conservan todos sus datos fiscales).
+const typology = computed(() => customer.value && !isSupplierContext ? customerTypology(customer.value) : null)
+const isBasicCustomer = computed(() => typology.value === 'basic')
+const fullName = computed(() =>
+  (isBasicCustomer.value ? basicCustomerName(customer.value?.name) : customer.value?.name?.filter(Boolean).join(' '))
+  || entityLabel)
+const alias = computed(() => customer.value?.commercial_name?.trim() || '—')
 const isExpectedType = computed(() =>
   isSupplierContext
     ? customer.value?.internal?.roles?.supplier === true
@@ -74,8 +87,12 @@ const activeOverride = shallowRef<boolean | undefined>(undefined)
 const archiveOpen = shallowRef(false)
 const rolesSaving = shallowRef(false)
 const invoiceSaving = shallowRef(false)
+// Pasar un cliente sin factura a «Requiere factura» pide primero los datos fiscales.
+const activatingInvoice = shallowRef(false)
+const editBasic = computed(() => isBasicCustomer.value && !activatingInvoice.value)
 
-function startEditing(options: { active?: boolean, notice?: string } = {}) {
+function startEditing(options: { active?: boolean, notice?: string, activateInvoice?: boolean } = {}) {
+  activatingInvoice.value = options.activateInvoice ?? false
   activeOverride.value = options.active
   editNotice.value = options.notice || ''
   submitError.value = ''
@@ -84,6 +101,7 @@ function startEditing(options: { active?: boolean, notice?: string } = {}) {
 
 function cancelEditing() {
   editing.value = false
+  activatingInvoice.value = false
   activeOverride.value = undefined
   editNotice.value = ''
   submitError.value = ''
@@ -182,6 +200,19 @@ async function saveRoles(roles: { customer: boolean, supplier: boolean }) {
 
 async function saveInvoiceRequirement(requiresInvoice: boolean) {
   if (!customer.value?.internal || invoiceSaving.value) return
+
+  if (requiresInvoice && isBasicCustomer.value) {
+    const missing = missingInvoiceFiscalFields(customer.value)
+    if (missing.length) {
+      // Siigo guarda los datos fiscales y la bandera se persiste en la misma operación.
+      startEditing({
+        activateInvoice: true,
+        notice: `Para que este cliente requiera factura, completa sus datos fiscales: ${missing.join(', ')}.`
+      })
+      return
+    }
+  }
+
   invoiceSaving.value = true
 
   try {
@@ -279,9 +310,19 @@ useSeoMeta({ title: () => fullName.value })
               {{ fullName }}
             </h1>
           </div>
-          <UBadge :color="customer.active === false ? 'neutral' : 'success'" variant="subtle" size="lg">
-            {{ customer.active === false ? 'Inactivo' : 'Activo' }}
-          </UBadge>
+          <div class="flex flex-wrap items-center gap-2">
+            <UBadge
+              v-if="typology"
+              :color="CUSTOMER_TYPOLOGY_COLORS[typology]"
+              variant="subtle"
+              size="lg"
+            >
+              {{ CUSTOMER_TYPOLOGY_LABELS[typology] }}
+            </UBadge>
+            <UBadge :color="customer.active === false ? 'neutral' : 'success'" variant="subtle" size="lg">
+              {{ customer.active === false ? 'Inactivo' : 'Activo' }}
+            </UBadge>
+          </div>
         </div>
 
         <CustomersCustomerEditForm
@@ -291,6 +332,8 @@ useSeoMeta({ title: () => fullName.value })
           :error-message="submitError"
           :active-override="activeOverride"
           :notice="editNotice"
+          :basic-mode="editBasic"
+          :activate-invoice="activatingInvoice"
           @submit="saveCustomer"
           @cancel="cancelEditing"
         />
@@ -305,28 +348,64 @@ useSeoMeta({ title: () => fullName.value })
             <dl class="grid gap-4 sm:grid-cols-2">
               <div>
                 <dt class="text-sm text-muted">
-                  RFC
+                  Alias
                 </dt>
                 <dd class="mt-1 font-medium">
-                  {{ customer.rfc_id || '—' }}
+                  {{ alias }}
                 </dd>
               </div>
-              <div>
-                <dt class="text-sm text-muted">
-                  Tipo de cliente
-                </dt>
-                <dd class="mt-1 font-medium">
-                  {{ personTypeLabel }}
-                </dd>
-              </div>
-              <div>
-                <dt class="text-sm text-muted">
-                  Régimen fiscal
-                </dt>
-                <dd class="mt-1 font-medium">
-                  {{ fiscalRegimeLabel }}
-                </dd>
-              </div>
+              <template v-if="isBasicCustomer">
+                <div>
+                  <dt class="text-sm text-muted">
+                    Teléfono
+                  </dt>
+                  <dd class="mt-1 font-medium">
+                    {{ phone }}
+                  </dd>
+                </div>
+                <div class="sm:col-span-2">
+                  <dt class="text-sm text-muted">
+                    Domicilio
+                  </dt>
+                  <dd class="mt-1 font-medium">
+                    {{ address }}
+                  </dd>
+                </div>
+                <div class="sm:col-span-2">
+                  <dt class="text-sm text-muted">
+                    Datos fiscales
+                  </dt>
+                  <dd class="mt-1 font-medium text-muted">
+                    Sin datos de facturación
+                  </dd>
+                </div>
+              </template>
+              <template v-else>
+                <div>
+                  <dt class="text-sm text-muted">
+                    RFC
+                  </dt>
+                  <dd class="mt-1 font-medium">
+                    {{ customer.rfc_id || '—' }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-sm text-muted">
+                    Tipo de cliente
+                  </dt>
+                  <dd class="mt-1 font-medium">
+                    {{ personTypeLabel }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-sm text-muted">
+                    Régimen fiscal
+                  </dt>
+                  <dd class="mt-1 font-medium">
+                    {{ fiscalRegimeLabel }}
+                  </dd>
+                </div>
+              </template>
               <div>
                 <dt class="text-sm text-muted">
                   {{ entityLabel }} desde
@@ -352,7 +431,7 @@ useSeoMeta({ title: () => fullName.value })
             </dl>
           </UCard>
 
-          <UCard>
+          <UCard v-if="!isBasicCustomer">
             <template #header>
               <h2 class="font-semibold text-highlighted">
                 Contacto

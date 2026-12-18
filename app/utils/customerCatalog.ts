@@ -27,7 +27,7 @@ export function filterCustomerCatalog(customers: SiigoCustomer[], view: string, 
   return filterBySearchText(matchingView, search, (customer) => {
     const name = customer.name?.filter(Boolean).join(' ') || ''
     const email = customer.contacts?.[0]?.email || ''
-    return [`${customer.rfc_id || ''} ${name} ${email}`]
+    return [`${customer.rfc_id || ''} ${name} ${customer.commercial_name || ''} ${email}`]
   })
 }
 
@@ -49,11 +49,13 @@ export function addCustomerToCatalog(
     }
   }
 
-  catalog.results.unshift(customer)
-
-  if (catalog.pagination?.total_results != null) {
-    catalog.pagination.total_results += 1
+  // Devuelve un catálogo nuevo: `useFetch` guarda `data` en un shallowRef y una
+  // mutación en sitio no repinta la lista.
+  return {
+    ...catalog,
+    results: [customer, ...catalog.results],
+    pagination: catalog.pagination?.total_results != null
+      ? { ...catalog.pagination, total_results: catalog.pagination.total_results + 1 }
+      : catalog.pagination
   }
-
-  return catalog
 }

@@ -5,7 +5,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import type { ComponentPublicInstance } from 'vue'
 import { CustomerPicker, USelectMenu } from '#components'
 import OrderCustomerFields from '~/components/orders/OrderCustomerFields.vue'
-import OrderCustomerCreateModal from '~/components/orders/OrderCustomerCreateModal.vue'
+import CustomerCreateModal from '~/components/customers/CustomerCreateModal.vue'
 import OrderDatePicker from '~/components/orders/OrderDatePicker.vue'
 import type { SiigoCustomer } from '~/types/siigo'
 
@@ -125,7 +125,7 @@ describe('OrderCustomerFields', () => {
     expect(mounted.text()).not.toContain('Estado de pago')
     expect(mounted.text()).not.toContain('Requiere factura')
     expect(mounted.text()).not.toContain('Etiquetas')
-    expect(mounted.findComponent(OrderCustomerCreateModal).exists()).toBe(false)
+    expect(mounted.findComponent(CustomerCreateModal).exists()).toBe(false)
   })
 
   it('une la orden de trabajo e información general sin contacto ni método de pago en Carrocería', async () => {
@@ -201,7 +201,7 @@ describe('OrderCustomerFields', () => {
     const tagSelect = mounted.findAllComponents(USelectMenu)[1] as unknown as TagFieldWrapper
     expect(tagSelect?.props('disabled')).toBe(false)
     expect(tagSelect?.props('modelValue')).toEqual(['urgente'])
-    expect(mounted.findComponent(OrderCustomerCreateModal).exists()).toBe(false)
+    expect(mounted.findComponent(CustomerCreateModal).exists()).toBe(false)
     expect(mounted.text()).not.toContain('Cambiar a Mostrador')
   })
 
@@ -297,7 +297,7 @@ describe('OrderCustomerFields', () => {
     createOption!.dispatchEvent(new Event('click', { bubbles: true, cancelable: true }))
     await nextTick()
 
-    const modal = mounted.findComponent(OrderCustomerCreateModal)
+    const modal = mounted.findComponent(CustomerCreateModal)
     expect(modal.props('open')).toBe(true)
     expect(modal.props('initialName')).toBe('PINTURAS')
   })
@@ -308,7 +308,7 @@ describe('OrderCustomerFields', () => {
     customerSelect(mounted).vm.$emit('create', '  Nueva Pintura  ')
     await nextTick()
 
-    const modal = mounted.findComponent(OrderCustomerCreateModal)
+    const modal = mounted.findComponent(CustomerCreateModal)
     expect(modal.props('open')).toBe(true)
     expect(modal.props('initialName')).toBe('Nueva Pintura')
   })
@@ -319,7 +319,7 @@ describe('OrderCustomerFields', () => {
 
     customerSelect(mounted).vm.$emit('create', 'María')
     await nextTick()
-    mounted.findComponent(OrderCustomerCreateModal).vm.$emit('created', created)
+    mounted.findComponent(CustomerCreateModal).vm.$emit('created', created)
     await nextTick()
 
     expect(mounted.emitted('update:customerId')).toEqual([['nuevo-id']])
@@ -334,7 +334,7 @@ describe('OrderCustomerFields', () => {
 
     // El modal quedó abierto sin emitir `created` (p. ej. un error de Siigo):
     // los datos del pedido no deben cambiar.
-    expect(mounted.findComponent(OrderCustomerCreateModal).props('open')).toBe(true)
+    expect(mounted.findComponent(CustomerCreateModal).props('open')).toBe(true)
     expect(mounted.emitted('update:customerId')).toBeUndefined()
     expect(mounted.emitted('customerCreated')).toBeUndefined()
   })

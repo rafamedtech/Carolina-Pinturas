@@ -1,4 +1,12 @@
 import * as z from 'zod'
+import {
+  BASIC_CUSTOMER_DEFAULT_CITY,
+  GENERIC_RFC_PHYSICAL,
+  genericEmailFor,
+  isGenericRfc,
+  isSyntheticEmail,
+  splitPhysicalName
+} from '~/utils/customerTypology'
 
 // Expresiones del contrato de Siigo México para POST /v1/customers:
 // Moral 12 caracteres (3+6+3), Physical 13 (4+6+3). Foreign no tiene regla publicada.
@@ -92,3 +100,112 @@ export const createCustomerSchema = z.object({
 
 export type CreateCustomerInput = z.output<typeof createCustomerSchema>
 export type CustomerInternalInput = z.output<typeof customerInternalSchema>
+
+/**
+ * Alta de un cliente que NO factura: solo información básica. El servidor deriva
+ * lo que Siigo exige (RFC genérico, correo sintético y ciudad por omisión) y el
+ * resultado vuelve a pasar por `createCustomerSchema`, de modo que el contrato
+ * hacia Siigo es el mismo que el del alta con factura.
+ */
+export const basicCustomerSchema = z.object({
+  billingMode: z.literal('basic'),
+  name: z.string().trim().min(1, 'Escribe el nombre.').max(200),
+  commercialName: z.string().trim().min(1).max(100).optional(),
+  phone: z.string().trim().regex(/^\d{7,10}$/, 'Usa solo dígitos (7 a 10).').optional(),
+  domicilio: z.string().trim().min(1, 'Escribe el domicilio.').max(256)
+}).transform((data): z.input<typeof createCustomerSchema> => ({
+  personType: 'Physical',
+  name: splitPhysicalName(data.name.toLocaleUpperCase('es-MX')),
+  rfcId: GENERIC_RFC_PHYSICAL,
+  commercialName: data.commercialName,
+  email: genericEmailFor(GENERIC_RFC_PHYSICAL),
+  phone: data.phone,
+  internal: { tags: [], requiresInvoice: false },
+  address: {
+    street: data.domicilio,
+    city: { ...BASIC_CUSTOMER_DEFAULT_CITY }
+  }
+})).pipe(createCustomerSchema)
+
+type CreateCustomerRequestResult
+  = | { success: true, data: CreateCustomerInput }
+    | { success: false, error: z.ZodError }
+
+function billingModeOf(body: unknown) {
+  return typeof body === 'object' && body !== null
+    ? (body as { billingMode?: unknown }).billingMode
+    : undefined
+}
+
+/**
+ * La bandera «requiere factura» del alta solo la decide el modo validado en
+ * servidor; nunca el cuerpo del navegador (patrón: revisor-seguridad MEDIO-1).
+ */
+function internalWithoutBrowserRequiresInvoice(
+  internal: CustomerInternalInput | undefined,
+  requiresInvoice: boolean
+): CustomerInternalInput {
+  return { code: internal?.code, notes: internal?.notes, tags: internal?.tags ?? [], requiresInvoice }
+}
+
+/**
+ * Cuerpo de `POST /api/siigo/customers`. `billingMode: 'basic'` crea un cliente sin
+ * factura; `'invoice'` exige además régimen fiscal, correo y código postal; sin
+ * `billingMode` se conserva el contrato anterior (alta rápida del pedido). Cualquier
+ * otro valor se rechaza: no cae al contrato antiguo por accidente.
+ */
+export function parseCreateCustomerRequest(body: unknown): CreateCustomerRequestResult {
+  const mode = billingModeOf(body)
+
+  if (mode !== undefined && mode !== 'basic' && mode !== 'invoice') {
+    return {
+      success: false,
+      error: new z.ZodError([
+        { code: 'custom', path: ['billingMode'], message: 'Modo de alta no válido.', input: mode }
+      ])
+    }
+  }
+
+  if (mode === 'basic') return basicCustomerSchema.safeParse(body)
+
+  const parsed = createCustomerSchema.safeParse(body)
+  if (!parsed.success) return parsed
+
+  if (mode !== 'invoice') {
+    return {
+      success: true,
+      data: { ...parsed.data, internal: internalWithoutBrowserRequiresInvoice(parsed.data.internal, false) }
+    }
+  }
+
+  const issues: z.core.$ZodIssue[] = []
+  const requireField = (path: string[], message: string) =>
+    issues.push({ code: 'custom', path, message, input: undefined })
+
+  if (!parsed.data.fiscalRegime) requireField(['fiscalRegime'], 'Selecciona el régimen fiscal.')
+  if (!parsed.data.email) requireField(['email'], 'Escribe el correo del cliente.')
+  if (!parsed.data.address.postalCode) requireField(['address', 'postalCode'], 'Escribe el código postal fiscal.')
+  if (issues.length) return { success: false, error: new z.ZodError(issues) }
+
+  return {
+    success: true,
+    data: {
+      ...parsed.data,
+      internal: internalWithoutBrowserRequiresInvoice(parsed.data.internal, true)
+    }
+  }
+}
+
+/**
+ * Datos fiscales que faltan para que un cliente requiera factura, en términos del
+ * input ya validado de create/update. Sirve a PUT y a otras rutas que aceptan la
+ * bandera: si falta algo, la bandera no se acepta (revisor-seguridad MEDIO-2).
+ */
+export function missingInvoiceFiscalData(input: CreateCustomerInput): string[] {
+  const missing: string[] = []
+  if (!input.rfcId.trim() || isGenericRfc(input.rfcId)) missing.push('RFC')
+  if (!input.fiscalRegime?.trim()) missing.push('régimen fiscal')
+  if (!input.email?.trim() || isSyntheticEmail(input.email)) missing.push('correo')
+  if (!/^\d{5}$/.test(input.address.postalCode?.trim() || '')) missing.push('código postal')
+  return missing
+}

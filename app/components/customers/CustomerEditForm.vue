@@ -5,6 +5,13 @@ import * as z from 'zod'
 import type { SiigoCustomer, SiigoCustomerMutationInput } from '~/types/siigo'
 import { SAT_FISCAL_REGIMES } from '~/utils/satFiscalRegimes'
 import { siigoCustomerMutationInput } from '~/utils/siigoCustomerMutation'
+import {
+  BASIC_NAME_PLACEHOLDER,
+  basicCustomerName,
+  isGenericRfc,
+  isSyntheticEmail,
+  splitPhysicalName
+} from '~/utils/customerTypology'
 import { normalizeSiigoMexicoCityCode, siigoMexicoCityOptions } from '~/utils/siigoMexicoCities'
 import { SIIGO_MEXICO_COUNTRY_CODE } from '~/utils/siigoMexicoCountry'
 import { normalizeSiigoMexicoStateCode, SIIGO_MEXICO_STATES } from '~/utils/siigoMexicoStates'
@@ -16,12 +23,21 @@ const props = withDefaults(defineProps<{
   activeOverride?: boolean
   notice?: string
   invoiceMode?: boolean
+  /** Cliente sin factura: solo nombre, alias, teléfono y domicilio (texto libre). */
+  basicMode?: boolean
+  /**
+   * Pasar un cliente sin factura a «Requiere factura»: exige los datos fiscales de
+   * Siigo y guarda la bandera junto con el contacto, en una sola operación.
+   */
+  activateInvoice?: boolean
 }>(), {
   saving: false,
   errorMessage: '',
   activeOverride: undefined,
   notice: '',
-  invoiceMode: false
+  invoiceMode: false,
+  basicMode: false,
+  activateInvoice: false
 })
 
 const emit = defineEmits<{
@@ -36,7 +52,17 @@ const optionalInteger = z.string().trim().refine(
   'Usa un número entero.'
 )
 
+const basicSchema = z.object({
+  nombre: z.string().trim().min(1, 'Escribe el nombre.').max(200),
+  commercialName: z.string().trim().max(100),
+  active: z.boolean(),
+  phone: z.string().trim().refine(value => value === '' || /^\d{7,10}$/.test(value), 'Usa un teléfono de 7 a 10 dígitos.'),
+  domicilio: z.string().trim().min(1, 'Escribe el domicilio.').max(256)
+})
+
 const schema = z.object({
+  nombre: z.string(),
+  domicilio: z.string(),
   personType: z.enum(['Physical', 'Moral', 'Foreign']),
   nombres: z.string().trim().max(100),
   apellidos: z.string().trim().max(100),
@@ -85,7 +111,18 @@ const schema = z.object({
   if (!normalizeSiigoMexicoCityCode(data.stateCode, data.cityCode)) {
     ctx.addIssue({ code: 'custom', path: ['cityCode'], message: 'Selecciona una ciudad del estado.' })
   }
-  if (props.invoiceMode) {
+  if (props.activateInvoice) {
+    if (isGenericRfc(rfc)) {
+      ctx.addIssue({ code: 'custom', path: ['rfcId'], message: 'Escribe el RFC real del cliente; el genérico no sirve para facturar.' })
+    }
+    if (!data.email) {
+      ctx.addIssue({ code: 'custom', path: ['email'], message: 'Escribe el correo del cliente.' })
+    }
+    if (isSyntheticEmail(data.email)) {
+      ctx.addIssue({ code: 'custom', path: ['email'], message: 'Escribe un correo real; el generado automáticamente no sirve para facturar.' })
+    }
+  }
+  if (props.invoiceMode || props.activateInvoice) {
     if (!data.active) {
       ctx.addIssue({ code: 'custom', path: ['active'], message: 'El cliente debe estar activo para facturar.' })
     }
@@ -105,6 +142,8 @@ const schema = z.object({
 type Schema = z.output<typeof schema>
 
 const state = reactive<Schema>({
+  nombre: '',
+  domicilio: '',
   personType: 'Physical',
   nombres: '',
   apellidos: '',
@@ -134,6 +173,8 @@ const state = reactive<Schema>({
   internalRequiresInvoice: false
 })
 const initialState = shallowRef('')
+const initialDomicilio = shallowRef('')
+const activeSchema = computed(() => props.basicMode ? basicSchema : schema)
 
 const personTypeOptions = [
   { label: 'Persona física', value: 'Physical' },
@@ -146,17 +187,28 @@ const hasChanges = computed(() => JSON.stringify(state) !== initialState.value)
 watch(() => [props.customer, props.activeOverride] as const, () => {
   const input = siigoCustomerMutationInput(props.customer, { active: props.activeOverride })
   const stateCode = normalizeSiigoMexicoStateCode(input.address.city.stateCode)
+  const domicilio = [
+    [input.address.street, input.address.exteriorNumber, input.address.interiorNumber].filter(Boolean).join(' '),
+    input.address.colony
+  ].filter(Boolean).join(', ')
+  // Al activar factura se vacían los valores genéricos para que se capturen los reales.
+  const clearGeneric = props.activateInvoice
+  initialDomicilio.value = domicilio
   Object.assign(state, {
+    nombre: basicCustomerName(input.name),
+    domicilio,
     personType: input.personType,
     nombres: input.personType === 'Physical' ? input.name[0] || '' : '',
-    apellidos: input.personType === 'Physical' ? input.name[1] || '' : '',
+    apellidos: input.personType === 'Physical'
+      ? (clearGeneric && input.name[1] === BASIC_NAME_PLACEHOLDER ? '' : input.name[1] || '')
+      : '',
     razonSocial: input.personType === 'Physical' ? '' : input.name.join(' '),
-    rfcId: input.rfcId,
+    rfcId: clearGeneric && isGenericRfc(input.rfcId) ? '' : input.rfcId,
     commercialName: input.commercialName || '',
     branchOffice: input.branchOffice == null ? '' : String(input.branchOffice),
     fiscalRegime: input.fiscalRegime || '',
     active: input.active ?? true,
-    email: input.email || '',
+    email: clearGeneric && isSyntheticEmail(input.email) ? '' : input.email || '',
     phone: normalizePhone(input.phone),
     comments: input.comments || '',
     sellerId: input.sellerId == null ? '' : String(input.sellerId),
@@ -173,7 +225,7 @@ watch(() => [props.customer, props.activeOverride] as const, () => {
     internalCode: input.internal?.code || '',
     internalNotes: input.internal?.notes || '',
     internalTags: input.internal?.tags.join(', ') || '',
-    internalRequiresInvoice: input.internal?.requiresInvoice ?? false
+    internalRequiresInvoice: props.activateInvoice || (input.internal?.requiresInvoice ?? false)
   })
   initialState.value = JSON.stringify(state)
 }, { immediate: true })
@@ -184,6 +236,28 @@ function optional(value: string) {
 
 function optionalNumber(value: string) {
   return value === '' ? undefined : Number(value)
+}
+
+function onBasicSubmit() {
+  if (!hasChanges.value) return
+
+  // Se parte del registro vigente: los datos fiscales y de ciudad no se tocan.
+  const current = siigoCustomerMutationInput(props.customer, { active: props.activeOverride })
+  const nombre = state.nombre.toLocaleUpperCase('es-MX').trim()
+  const domicilioChanged = state.domicilio.trim() !== initialDomicilio.value
+
+  emit('submit', {
+    ...current,
+    name: current.personType === 'Physical' ? splitPhysicalName(nombre) : [nombre],
+    commercialName: optional(state.commercialName),
+    active: state.active,
+    phone: optional(state.phone),
+    // El domicilio es texto libre, pero el resto de la dirección fiscal vigente
+    // (colonia, números, CP, ciudad) se conserva tal cual para no perderla en Siigo.
+    address: domicilioChanged
+      ? { ...current.address, street: state.domicilio.trim() }
+      : current.address
+  })
 }
 
 function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -230,10 +304,10 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
 
 <template>
   <UForm
-    :schema="schema"
+    :schema="activeSchema"
     :state="state"
     class="space-y-6"
-    @submit="onSubmit"
+    @submit="basicMode ? onBasicSubmit() : onSubmit($event)"
   >
     <UAlert
       v-if="notice"
@@ -252,7 +326,64 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
       icon="i-lucide-circle-alert"
     />
 
-    <UCard>
+    <UCard v-if="basicMode">
+      <template #header>
+        <h2 class="font-semibold text-highlighted">
+          Información general
+        </h2>
+      </template>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <UFormField
+          label="Nombre"
+          name="nombre"
+          required
+          class="sm:col-span-2"
+        >
+          <UInput
+            v-model="state.nombre"
+            class="w-full uppercase"
+            maxlength="200"
+            :disabled="saving"
+          />
+        </UFormField>
+        <UFormField label="Alias" name="commercialName" hint="Opcional, nombre comercial">
+          <UInput
+            v-model="state.commercialName"
+            class="w-full"
+            maxlength="100"
+            :disabled="saving"
+          />
+        </UFormField>
+        <UFormField label="Teléfono" name="phone">
+          <AppPhoneInput
+            v-model="state.phone"
+            format="digits"
+            placeholder="6641234567"
+            :disabled="saving"
+          />
+        </UFormField>
+        <UFormField
+          label="Domicilio"
+          name="domicilio"
+          required
+          hint="Texto libre: calle, número y colonia"
+          class="sm:col-span-2"
+        >
+          <UTextarea
+            v-model="state.domicilio"
+            class="w-full"
+            maxlength="256"
+            autoresize
+            :disabled="saving"
+          />
+        </UFormField>
+        <UFormField name="active" class="sm:col-span-2">
+          <USwitch v-model="state.active" label="Cliente activo" :disabled="saving" />
+        </UFormField>
+      </div>
+    </UCard>
+
+    <UCard v-if="!basicMode">
       <template #header>
         <h2 class="font-semibold text-highlighted">
           Información fiscal y de contacto
@@ -269,8 +400,11 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
               v-model="state.personType"
               :items="personTypeOptions"
               orientation="horizontal"
-              :disabled="saving"
+              :disabled="saving || activateInvoice"
             />
+            <template v-if="activateInvoice" #hint>
+              Siigo no permite cambiarlo en un cliente existente.
+            </template>
           </UFormField>
           <div
             data-testid="customer-status-controls"
@@ -279,7 +413,7 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
             <UFormField name="active">
               <USwitch v-model="state.active" label="Cliente activo" :disabled="saving" />
             </UFormField>
-            <UFormField v-if="!invoiceMode" name="internalRequiresInvoice">
+            <UFormField v-if="!invoiceMode && !activateInvoice" name="internalRequiresInvoice">
               <USwitch
                 v-model="state.internalRequiresInvoice"
                 label="Requiere factura"
@@ -313,7 +447,7 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
             :disabled="saving"
           />
         </UFormField>
-        <UFormField label="Nombre comercial" name="commercialName">
+        <UFormField label="Nombre comercial" name="commercialName" hint="Alias">
           <UInput v-model="state.commercialName" class="w-full" :disabled="saving" />
         </UFormField>
         <UFormField label="Régimen fiscal" name="fiscalRegime">
@@ -358,7 +492,7 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
       </div>
     </UCard>
 
-    <UCard>
+    <UCard v-if="!basicMode">
       <template #header>
         <h2 class="font-semibold text-highlighted">
           Dirección
@@ -416,7 +550,7 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
       </div>
     </UCard>
 
-    <UCard v-if="!invoiceMode">
+    <UCard v-if="!invoiceMode && !basicMode">
       <template #header>
         <h2 class="font-semibold text-highlighted">
           Control interno
@@ -467,7 +601,7 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
         @click="emit('cancel')"
       />
       <UButton
-        :label="invoiceMode ? 'Guardar y continuar' : 'Guardar cambios'"
+        :label="invoiceMode ? 'Guardar y continuar' : activateInvoice ? 'Guardar y activar factura' : 'Guardar cambios'"
         icon="i-lucide-save"
         type="submit"
         :loading="saving"

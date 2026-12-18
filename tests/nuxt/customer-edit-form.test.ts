@@ -36,12 +36,12 @@ const customer: SiigoCustomer = {
 
 let wrapper: VueWrapper | null = null
 
-function inputByLabel(text: string): HTMLInputElement {
+function inputByLabel(text: string): HTMLInputElement | HTMLTextAreaElement {
   const label = wrapper?.findAll('label')
     .find(item => item.text().trim().startsWith(text))
   const id = label?.attributes('for')
   const input = id && wrapper?.element.querySelector(`[id="${id}"]`)
-  if (!(input instanceof HTMLInputElement)) throw new Error(`No se encontró ${text}.`)
+  if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) throw new Error(`No se encontró ${text}.`)
   return input
 }
 
@@ -276,5 +276,123 @@ describe('CustomerEditForm', () => {
       expect(wrapper?.text()).toContain('El código postal fiscal debe tener 5 dígitos.')
     })
     expect(wrapper.emitted('submit')).toBeUndefined()
+  })
+
+  describe('cliente sin factura', () => {
+    const basicCustomer: SiigoCustomer = {
+      id: '6b6ceb28-b2eb-4b98-b3dd-26648a933c81',
+      name: ['JUAN', 'PÉREZ'],
+      commercial_name: 'Pinturas Juan',
+      person_type: 'Physical',
+      rfc_id: 'XAXX010101000',
+      active: true,
+      contacts: [{ email: 'xaxx010101000@sincorreo.mx' }],
+      phones: [{ number: '6641234567' }],
+      address: {
+        street: 'Calle 10 #123',
+        colony: 'Centro',
+        city: { country_code: 'Mx', state_code: '02', city_code: '004' }
+      },
+      internal: {
+        tags: [],
+        internal_orders: false,
+        requires_invoice: false,
+        sync_status: 'synced',
+        sync_version: 1,
+        synced_at: '2026-12-18T00:00:00.000Z'
+      }
+    }
+
+    it('edita solo nombre, alias, teléfono y domicilio, sin datos fiscales', async () => {
+      wrapper = await mountSuspended(CustomerEditForm, { props: { customer: basicCustomer, basicMode: true } })
+
+      expect(inputByLabel('Nombre').value).toBe('JUAN PÉREZ')
+      expect(inputByLabel('Alias').value).toBe('Pinturas Juan')
+      expect(wrapper.text()).not.toContain('RFC')
+      expect(wrapper.text()).not.toContain('Régimen fiscal')
+      expect(wrapper.text()).not.toContain('Control interno')
+
+      await wrapper.find(`#${inputByLabel('Alias').id}`).setValue('Pinturas Juan Centro')
+      await wrapper.find('form').trigger('submit')
+
+      await vi.waitFor(() => {
+        if (!wrapper?.emitted('submit')) throw new Error('Aún no se emite submit.')
+      })
+      // Lo que no se edita se conserva: RFC genérico, correo sintético y ciudad.
+      expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({
+        personType: 'Physical',
+        name: ['JUAN', 'PÉREZ'],
+        commercialName: 'Pinturas Juan Centro',
+        rfcId: 'XAXX010101000',
+        email: 'xaxx010101000@sincorreo.mx',
+        phone: '6641234567',
+        internal: { requiresInvoice: false },
+        address: { street: 'Calle 10 #123', colony: 'Centro' }
+      })
+    })
+
+    it('al cambiar el domicilio lo guarda como texto libre en la calle', async () => {
+      wrapper = await mountSuspended(CustomerEditForm, { props: { customer: basicCustomer, basicMode: true } })
+
+      await wrapper.find(`#${inputByLabel('Domicilio').id}`).setValue('Blvd. Agua Caliente 500, Col. Hipódromo')
+      await wrapper.find('form').trigger('submit')
+
+      await vi.waitFor(() => {
+        if (!wrapper?.emitted('submit')) throw new Error('Aún no se emite submit.')
+      })
+      expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({
+        address: {
+          street: 'Blvd. Agua Caliente 500, Col. Hipódromo',
+          colony: 'Centro',
+          city: { stateCode: '02', cityCode: '004' }
+        }
+      })
+    })
+
+    it('al activar factura rechaza el RFC genérico y exige correo y régimen', async () => {
+      wrapper = await mountSuspended(CustomerEditForm, {
+        props: { customer: basicCustomer, activateInvoice: true }
+      })
+
+      // Los valores genéricos se vacían para capturar los reales.
+      expect(inputByLabel('RFC').value).toBe('')
+      expect(inputByLabel('Correo').value).toBe('')
+      expect(inputByLabel('Apellidos').value).toBe('PÉREZ')
+      expect(wrapper.text()).toContain('Guardar y activar factura')
+
+      await wrapper.find(`#${inputByLabel('RFC').id}`).setValue('XAXX010101000')
+      await wrapper.find('form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(wrapper?.text()).toContain('el genérico no sirve para facturar')
+        expect(wrapper?.text()).toContain('Escribe el correo del cliente.')
+        expect(wrapper?.text()).toContain('Selecciona el régimen fiscal.')
+      })
+      expect(wrapper.emitted('submit')).toBeUndefined()
+    })
+
+    it('al activar factura envía los datos fiscales con requiresInvoice', async () => {
+      wrapper = await mountSuspended(CustomerEditForm, {
+        props: { customer: basicCustomer, activateInvoice: true }
+      })
+
+      await wrapper.find(`#${inputByLabel('RFC').id}`).setValue('PEJU850101AB1')
+      await wrapper.find(`#${inputByLabel('Correo').id}`).setValue('juan@example.com')
+      await wrapper.find(`#${inputByLabel('Código postal').id}`).setValue('22000')
+      const regimeSelect = wrapper.findAllComponents({ name: 'USelectMenu' })
+        .find(component => component.props('items') === SAT_FISCAL_REGIMES)
+      regimeSelect?.vm.$emit('update:modelValue', '616')
+      await nextTick()
+      await wrapper.find('form').trigger('submit')
+
+      await vi.waitFor(() => {
+        if (!wrapper?.emitted('submit')) throw new Error(`Aún no se emite submit. ${wrapper?.text()}`)
+      })
+      expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({
+        rfcId: 'PEJU850101AB1',
+        email: 'juan@example.com',
+        fiscalRegime: '616',
+        internal: { requiresInvoice: true }
+      })
+    })
   })
 })
