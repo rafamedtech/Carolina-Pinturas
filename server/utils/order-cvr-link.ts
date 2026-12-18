@@ -35,6 +35,16 @@ export function cvrServiceOrderSnapshot(serviceOrder: CvrServiceOrder) {
   }
 }
 
+/** CVR devuelve por id también las órdenes canceladas o liquidadas; aquí se rechazan con mensaje claro. */
+function assertServiceOrderLinkable(serviceOrder: { status: string }) {
+  if (serviceOrder.status === 'CANCELLED') {
+    throw createError({ statusCode: 422, statusMessage: 'La orden de CVR está cancelada.' })
+  }
+  if (serviceOrder.status === 'LIQUIDATED') {
+    throw createError({ statusCode: 422, statusMessage: 'La orden de CVR ya está liquidada.' })
+  }
+}
+
 /**
  * Alta de un pedido: aplica las reglas de cliente interno y, para Carrocería, valida la orden de
  * trabajo antes de crear el pedido para que el pedido y su vínculo se guarden juntos.
@@ -73,9 +83,7 @@ export async function resolveNewOrderCvrLink(
   if (!serviceOrder) {
     throw createError({ statusCode: 422, statusMessage: 'La orden no existe en CVR o no es de Carrocería.' })
   }
-  if (serviceOrder.status === 'CANCELLED') {
-    throw createError({ statusCode: 422, statusMessage: 'La orden de CVR está cancelada.' })
-  }
+  assertServiceOrderLinkable(serviceOrder)
 
   return {
     cvrServiceOrderId: serviceOrder.id,
@@ -150,9 +158,7 @@ export async function updateOrderCvrServiceOrder(
     if (!serviceOrder) {
       throw createError({ statusCode: 422, statusMessage: 'La orden no existe en CVR o no es de Carrocería.' })
     }
-    if (serviceOrder.status === 'CANCELLED') {
-      throw createError({ statusCode: 422, statusMessage: 'La orden de CVR está cancelada.' })
-    }
+    assertServiceOrderLinkable(serviceOrder)
     link = {
       cvrServiceOrderId: serviceOrder.id,
       cvrServiceOrderFolio: serviceOrder.orderNumber,

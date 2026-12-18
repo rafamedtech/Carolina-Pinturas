@@ -116,6 +116,14 @@ async function link(serviceOrderId: string | null) {
         class="w-full max-w-xs"
         @update:model-value="(value: string) => link(value)"
       >
+        <template #item-label="{ item }">
+          <span class="font-semibold text-highlighted">{{ item.vehicle }}</span>
+          <span v-if="item.plate" class="text-muted"> · {{ item.plate }}</span>
+        </template>
+        <template #item-description="{ item }">
+          <span class="font-medium text-default">{{ item.customerName }}</span>
+          <span class="text-muted"> · {{ item.label }}</span>
+        </template>
         <template #empty>
           <div class="flex flex-col items-center gap-2 py-1" role="status">
             <span class="text-sm" :class="loadError ? 'text-error' : 'text-muted'">

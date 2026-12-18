@@ -106,7 +106,9 @@ export async function searchCvrServiceOrders(search: string): Promise<CvrService
   }
   const parsed = z.array(cvrServiceOrderSchema).safeParse(response)
   if (!parsed.success) return unavailable()
-  return parsed.data
+  // Defensa en profundidad: CVR ya excluye CANCELLED y LIQUIDATED de la búsqueda; el filtro
+  // se repite aquí para que el selector nunca ofrezca una orden que el vínculo rechazará.
+  return parsed.data.filter(order => order.status !== 'CANCELLED' && order.status !== 'LIQUIDATED')
 }
 
 /** Devuelve la orden de Carrocería o `null` si CVR no la encuentra (no existe o es de otro negocio). */
