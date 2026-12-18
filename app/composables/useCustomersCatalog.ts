@@ -8,7 +8,7 @@ export function useCustomersCatalog(options: {
   const refreshing = shallowRef(false)
   // Siigo es la fuente de verdad. El servidor agrega únicamente las preferencias
   // internas del cliente que pertenecen a la aplicación.
-  const { data, status, error, refresh: reload } = useFetch<SiigoListResponse<SiigoCustomer>>('/api/siigo/customers', {
+  const { data, status, error, refresh: reload, execute } = useFetch<SiigoListResponse<SiigoCustomer>>('/api/siigo/customers', {
     lazy: true,
     server: false,
     key: options.customerType
@@ -45,6 +45,9 @@ export function useCustomersCatalog(options: {
     data: catalog,
     status,
     error,
+    // `execute` repite la misma consulta sin la sincronización con Siigo que hace `refresh`;
+    // lo usa el editor de pedidos al cambiar de tipo de pedido sin remontar el componente.
+    execute,
     refreshing: readonly(refreshing),
     refresh: refreshCatalog
   }

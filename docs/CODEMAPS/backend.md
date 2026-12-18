@@ -39,7 +39,7 @@ PATCH /api/orders/[id]/items/[itemId]/{cantidad,precio,observaciones} · DELETE 
 GET  /api/orders/[id]/inventory → user → orderInventoryView
 GET  /api/orders/[id]/return-context → INVW → orderReturnContext
 POST /api/orders/[id]/ticket-print → user → ticket-printer (impresora de red)
-GET  /api/orders/statuses → user · /tags → ENT · /counter-customer → ENT · /inventory-context → ENT (ajustes con `defaultOrderWarehouseId` + almacenes activos)
+GET  /api/orders/statuses → user · /tags → ENT · /counter-customer → ENT · /body-shop-customer → ENT (cliente interno de Carrocería) · /inventory-context → ENT (ajustes con `defaultOrderWarehouseId` + almacenes activos)
 GET  /api/orders/customers/[id]/balance → ENT → customer-balance
 
 ### Cobros y documentos Siigo

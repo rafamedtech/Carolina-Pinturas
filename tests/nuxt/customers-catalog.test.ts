@@ -1,7 +1,7 @@
 // @vitest-environment nuxt
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, onMounted } from 'vue'
 import { defineEventHandler } from 'h3'
 import { useCustomersCatalog } from '~/composables/useCustomersCatalog'
 
@@ -40,6 +40,16 @@ const CatalogProbe = defineComponent({
   }
 })
 
+// El editor de pedidos se monta en otro tipo de pedido con la carga desactivada
+// y pide el catálogo al cambiar a un modo que lo necesita (`execute`).
+const ExecuteProbe = defineComponent({
+  setup() {
+    const { status, execute } = useCustomersCatalog({ immediate: false })
+    onMounted(() => void execute())
+    return () => h('span', status.value)
+  }
+})
+
 const RefreshProbe = defineComponent({
   setup() {
     const { data, refresh } = useCustomersCatalog({ customerType: 'Supplier' })
@@ -61,6 +71,15 @@ describe('useCustomersCatalog', () => {
 
     expect(requestCount).toBe(0)
     expect(wrapper.text()).toBe('idle')
+
+    wrapper.unmount()
+  })
+
+  it('pide el catálogo con execute tras montar con la carga desactivada', async () => {
+    const wrapper = await mountSuspended(ExecuteProbe)
+
+    await vi.waitFor(() => expect(wrapper.text()).toBe('success'))
+    expect(requestCount).toBe(1)
 
     wrapper.unmount()
   })

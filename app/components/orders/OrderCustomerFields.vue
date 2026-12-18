@@ -206,10 +206,10 @@ function selectCounterCustomer() {
           />
         </template>
         <div
-          v-if="props.counterSale || props.fixedCustomerName"
+          v-if="props.counterSale || props.fixedCustomerName || props.bodyShop"
           class="flex min-h-9 items-center rounded-md border border-default bg-elevated/50 px-3 py-2 font-medium text-highlighted"
         >
-          {{ props.fixedCustomerName || 'MOSTRADOR' }}
+          {{ props.fixedCustomerName || (props.bodyShop ? 'Taller de Carrocería' : 'MOSTRADOR') }}
         </div>
         <!--
           when:'always' para no esconder "crear cliente" ante coincidencias
@@ -236,7 +236,7 @@ function selectCounterCustomer() {
             Crear cliente “{{ item }}”
           </template>
         </CustomerPicker>
-        <template v-if="!props.counterSale && !props.fixedCustomerName && !props.internalCustomers" #hint>
+        <template v-if="!props.counterSale && !props.fixedCustomerName && !props.bodyShop && !props.internalCustomers" #hint>
           <UButton
             v-if="counterCustomer && !props.lockOrderFields"
             label="Cambiar a Mostrador"

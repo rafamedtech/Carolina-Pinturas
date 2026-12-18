@@ -255,8 +255,9 @@ const grandTotal = computed(() => orderMoney(total.value).minus(orderDiscountAmo
 const {
   data: customers,
   status: customerStatus,
-  error: customerError
-} = useCustomersCatalog({ immediate: !isCounterSale.value })
+  error: customerError,
+  execute: loadCustomers
+} = useCustomersCatalog({ immediate: !isCounterSale.value && !isBodyShopOrder.value })
 const {
   data: counterCustomer,
   status: counterCustomerStatus,
@@ -265,6 +266,19 @@ const {
   lazy: true,
   key: 'counter-customer-request',
   immediate: isCounterSale.value,
+  server: false,
+  default: () => null
+})
+// Carrocería siempre es el mismo cliente: consulta dedicada en vez del catálogo completo de Siigo.
+const {
+  data: bodyShopCustomerData,
+  status: bodyShopCustomerStatus,
+  error: bodyShopCustomerError,
+  execute: loadBodyShopCustomer
+} = useFetch<SiigoCustomer | null>('/api/orders/body-shop-customer', {
+  lazy: true,
+  key: 'body-shop-customer-request',
+  immediate: isBodyShopOrder.value,
   server: false,
   default: () => null
 })
@@ -297,8 +311,8 @@ const { data: tagOptions } = useFetch<string[]>('/api/orders/tags', {
 
 const availableCustomers = computed(() => {
   if (isCounterSale.value && !isEditing.value) return counterCustomer.value ? [counterCustomer.value] : []
+  if (isBodyShopOrder.value) return bodyShopCustomerData.value ? [bodyShopCustomerData.value] : []
   const results = customers.value?.results || []
-  if (isBodyShopOrder.value) return results.filter(customer => customer.internal?.cvr_workshop === 'carroceria')
   if (isInternalCustomerOrder.value) {
     return results.filter(customer => customer.internal?.internal_orders && customer.internal.cvr_workshop !== 'carroceria')
   }
@@ -314,6 +328,20 @@ const availableCustomers = computed(() => {
   })
 })
 const bodyShopCustomer = computed(() => isBodyShopOrder.value ? availableCustomers.value[0] : undefined)
+
+// Cambiar ?tipo= reutiliza el componente: si llega a Carrocería sin haber cargado el cliente, se pide.
+watch(isBodyShopOrder, (active) => {
+  if (active && bodyShopCustomerStatus.value !== 'pending' && !bodyShopCustomerData.value) {
+    void loadBodyShopCustomer()
+  }
+})
+
+// Lo mismo para el catálogo de clientes: montar en Mostrador o Carrocería deja el fetch
+// en espera; al cambiar a un modo que sí lo necesita se pide en ese momento.
+const needsCustomerCatalog = computed(() => !isCounterSale.value && !isBodyShopOrder.value)
+watch(needsCustomerCatalog, (needed) => {
+  if (needed && customerStatus.value === 'idle') void loadCustomers()
+})
 
 // Cambiar ?tipo= reutiliza este componente: el cliente, el repartidor y la OT del tipo anterior
 // no aplican al nuevo. Las partidas se conservan.
@@ -371,10 +399,12 @@ const existingOrderStatusError = computed(() =>
     : ''
 )
 const internalCustomerError = computed(() => {
-  if (customerStatus.value !== 'success' || availableCustomers.value.length) return ''
   if (isBodyShopOrder.value) {
-    return 'No hay un cliente configurado como Carrocería. Pide a administración que lo marque en «Gestionar clientes» de pedidos internos.'
+    return bodyShopCustomerStatus.value === 'success' && !availableCustomers.value.length
+      ? 'No hay un cliente configurado como Carrocería. Pide a administración que lo marque en «Gestionar clientes» de pedidos internos.'
+      : ''
   }
+  if (customerStatus.value !== 'success' || availableCustomers.value.length) return ''
   if (isInternalCustomerOrder.value) {
     return 'No hay clientes internos configurados. Pide a administración que los agregue en «Gestionar clientes» de pedidos internos.'
   }
@@ -392,11 +422,13 @@ const catalogError = computed(() =>
   || existingOrderError.value?.data?.statusMessage
   || (isCounterSale.value && !isEditing.value
     ? counterCustomerError.value?.data?.statusMessage
-    : customerError.value?.data?.statusMessage)
-  || productError.value?.data?.statusMessage
-  || statusError.value?.data?.statusMessage
-  || repartidorError.value?.data?.statusMessage
-  || ''
+    : isBodyShopOrder.value
+      ? bodyShopCustomerError.value?.data?.statusMessage
+      : customerError.value?.data?.statusMessage)
+    || productError.value?.data?.statusMessage
+    || statusError.value?.data?.statusMessage
+    || repartidorError.value?.data?.statusMessage
+    || ''
 )
 const catalogsLoading = computed(() =>
   isHydrated.value
@@ -404,10 +436,12 @@ const catalogsLoading = computed(() =>
     (isEditing.value && existingOrderStatus.value !== 'success')
     || (isCounterSale.value && !isEditing.value
       ? counterCustomerStatus.value === 'pending'
-      : customerStatus.value === 'pending')
-    || productStatus.value === 'pending'
-    || statusStatus.value === 'pending'
-    || repartidorStatus.value === 'pending'
+      : isBodyShopOrder.value
+        ? bodyShopCustomerStatus.value === 'pending'
+        : customerStatus.value === 'pending')
+      || productStatus.value === 'pending'
+      || statusStatus.value === 'pending'
+      || repartidorStatus.value === 'pending'
   )
 )
 
