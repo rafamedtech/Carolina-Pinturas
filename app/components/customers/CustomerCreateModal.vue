@@ -26,6 +26,13 @@ const emit = defineEmits<{
 
 const open = defineModel<boolean>('open', { required: true })
 
+interface DuplicateCandidate {
+  id: string
+  name: string
+  commercialName: string | null
+  phone: string | null
+}
+
 const RFC_MORAL_PATTERN = /^[A-ZÑ&]{3}\d{6}[A-ZÑ0-9]{3}$/
 const RFC_PHYSICAL_PATTERN = /^[A-ZÑ&]{4}\d{6}[A-ZÑ0-9]{3}$/
 const MANUAL_CITY = 'manual'
@@ -128,6 +135,11 @@ function initialState(): Schema {
 const state = reactive<Schema>(initialState())
 const saving = shallowRef(false)
 const submitError = shallowRef('')
+const form = useTemplateRef<{ submit: () => Promise<void> }>('form')
+// Posibles duplicados que devolvió el servidor (409) y confirmación explícita del usuario.
+const duplicateCandidates = shallowRef<DuplicateCandidate[]>([])
+const confirmDuplicate = shallowRef(false)
+const duplicateAlert = useTemplateRef<{ $el: HTMLElement }>('duplicateAlert')
 const toast = useToast()
 
 const personTypeOptions = [
@@ -201,7 +213,28 @@ watch(open, (isOpen) => {
   if (!isOpen) return
 
   submitError.value = ''
+  duplicateCandidates.value = []
+  confirmDuplicate.value = false
   applyInitialName()
+})
+
+// Cambiar lo que se compara (nombre, alias, teléfono, domicilio o modo) invalida la
+// advertencia de duplicado y cualquier confirmación pendiente.
+watch(
+  () => [state.nombre, state.commercialName, state.phone, state.domicilio, state.requiresInvoice],
+  () => {
+    confirmDuplicate.value = false
+    if (!saving.value) duplicateCandidates.value = []
+  }
+)
+
+// Al aparecer la advertencia se lleva la vista y el foco a ella (puede quedar bajo el scroll del modal).
+watch(duplicateCandidates, async (candidates) => {
+  if (!candidates.length) return
+  await nextTick()
+  const element = duplicateAlert.value?.$el
+  element?.scrollIntoView?.({ block: 'nearest' })
+  element?.focus?.({ preventScroll: true })
 })
 
 // Al pedir factura se reaprovecha el nombre ya escrito para no capturarlo dos veces.
@@ -234,6 +267,22 @@ function useGenericRfc() {
 
 function resetForm() {
   Object.assign(state, initialState())
+}
+
+function duplicateCandidatesFrom(error: unknown): DuplicateCandidate[] | undefined {
+  const fetchError = error as {
+    statusCode?: number
+    data?: { data?: { code?: string, candidates?: DuplicateCandidate[] } }
+  }
+  const detail = fetchError.data?.data
+  if (fetchError.statusCode !== 409 || detail?.code !== 'possible_duplicate') return undefined
+  return detail.candidates ?? []
+}
+
+function createAnyway() {
+  if (saving.value) return
+  confirmDuplicate.value = true
+  void form.value?.submit()
 }
 
 function errorMessageFrom(error: unknown) {
@@ -283,27 +332,45 @@ function buildPayload(data: Schema) {
 }
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
+  // La confirmación vale para un solo envío: se consume antes de cualquier salida.
+  const confirmRequested = confirmDuplicate.value
+  confirmDuplicate.value = false
   if (saving.value) return
   saving.value = true
   submitError.value = ''
 
+  const payload = buildPayload(event.data)
+  // Solo el alta básica deduplica.
+  const confirmed = confirmRequested && payload.billingMode === 'basic'
+  // En el reenvío confirmado la advertencia sigue visible (con el botón cargando)
+  // hasta el éxito u otro error; un envío normal la retira.
+  if (!confirmed) duplicateCandidates.value = []
+
   try {
-    const customer = await $fetch<SiigoCustomer>('/api/siigo/customers', {
+    const { existing, ...customer } = await $fetch<SiigoCustomer & { existing?: boolean }>('/api/siigo/customers', {
       method: 'POST',
-      body: buildPayload(event.data)
+      body: confirmed ? { ...payload, confirmDuplicate: true } : payload
     })
 
+    const name = customer.name?.filter(part => part && part !== '.').join(' ') || customer.rfc_id
     toast.add({
-      title: 'Cliente creado en Siigo',
-      description: `${customer.name?.filter(part => part && part !== '.').join(' ') || customer.rfc_id}${props.selectedInOrder ? ' quedó seleccionado en el pedido.' : ' ya está en el catálogo.'}`,
-      color: 'success',
-      icon: 'i-lucide-circle-check'
+      title: existing ? 'Ya existía; se usó el cliente existente' : 'Cliente creado en Siigo',
+      description: `${name}${props.selectedInOrder ? ' quedó seleccionado en el pedido.' : ' ya está en el catálogo.'}`,
+      color: existing ? 'info' : 'success',
+      icon: existing ? 'i-lucide-info' : 'i-lucide-circle-check'
     })
+    duplicateCandidates.value = []
     emit('created', customer)
     resetForm()
     open.value = false
   } catch (error: unknown) {
-    submitError.value = errorMessageFrom(error)
+    const candidates = duplicateCandidatesFrom(error)
+    if (candidates) {
+      duplicateCandidates.value = candidates
+    } else {
+      duplicateCandidates.value = []
+      submitError.value = errorMessageFrom(error)
+    }
   } finally {
     saving.value = false
   }
@@ -323,6 +390,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   >
     <template #body>
       <UForm
+        ref="form"
         :schema="schema"
         :state="state"
         class="space-y-4"
@@ -335,7 +403,40 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           title="No se pudo crear el cliente"
           :description="submitError"
           icon="i-lucide-circle-alert"
+          role="alert"
         />
+
+        <UAlert
+          v-if="duplicateCandidates.length"
+          ref="duplicateAlert"
+          color="warning"
+          variant="subtle"
+          title="Ya hay clientes con ese nombre"
+          icon="i-lucide-triangle-alert"
+          role="alert"
+          tabindex="-1"
+        >
+          <template #description>
+            <p>Revisa si es el mismo cliente antes de crear otro.</p>
+            <ul class="mt-2 space-y-1">
+              <li v-for="candidate in duplicateCandidates" :key="candidate.id">
+                <span class="font-medium">{{ candidate.name }}</span>
+                <span v-if="candidate.commercialName"> · Alias: {{ candidate.commercialName }}</span>
+                <span v-if="candidate.phone"> · Tel. {{ candidate.phone }}</span>
+              </li>
+            </ul>
+          </template>
+          <template #actions>
+            <AppButton
+              intent="secondary"
+              size="sm"
+              label="Crear de todos modos"
+              :loading="saving"
+              :disabled="saving"
+              @click="createAnyway"
+            />
+          </template>
+        </UAlert>
 
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField

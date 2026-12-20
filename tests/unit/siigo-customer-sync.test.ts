@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CreateCustomerInput } from '../../server/utils/customer-validation'
 import {
+  BASIC_CREATE_LIMIT,
+  createBasicSiigoCustomer,
   createSynchronizedSiigoCustomer,
   updateSynchronizedSiigoCustomer
 } from '../../server/utils/siigo-customer-sync'
+import type { BasicDuplicateResult } from '../../server/utils/siigo-customer-dedup'
 
 vi.mock('../../server/utils/prisma', () => ({ usePrisma: vi.fn() }))
 
@@ -25,7 +28,7 @@ function input(): CreateCustomerInput {
 }
 
 function dependencies() {
-  return {
+  const deps = {
     assertInternalCodeAvailable: vi.fn().mockResolvedValue(undefined),
     request: vi.fn().mockResolvedValue({
       id: customerId,
@@ -33,7 +36,29 @@ function dependencies() {
       rfc_id: 'PIN900101AB1'
     }),
     persist: vi.fn().mockResolvedValue(undefined),
-    invalidate: vi.fn()
+    invalidate: vi.fn(),
+    findBasicDuplicate: vi.fn<() => Promise<BasicDuplicateResult>>().mockResolvedValue({ kind: 'none' }),
+    countRecentBasicCreations: vi.fn().mockResolvedValue(0),
+    withBasicCreationTransaction: vi.fn(),
+    tryBasicCreationLock: vi.fn().mockResolvedValue(true)
+  }
+  // La transacción real retiene una conexión; en la prueba solo ejecuta `run` con las mismas dependencias.
+  deps.withBasicCreationTransaction.mockImplementation((run: (scoped: typeof deps) => unknown) => run(deps))
+  return deps
+}
+
+function basicInput(): CreateCustomerInput {
+  return {
+    personType: 'Physical',
+    name: ['MARÍA', 'LÓPEZ'],
+    rfcId: 'XAXX010101000',
+    email: 'xaxx010101000@sincorreo.mx',
+    phone: '6641234567',
+    internal: { tags: [], requiresInvoice: false },
+    address: {
+      street: 'Calle 10 #123',
+      city: { countryCode: 'Mx', stateCode: '02', cityCode: '004' }
+    }
   }
 }
 
@@ -333,5 +358,244 @@ describe('sincronización de clientes Siigo/PostgreSQL', () => {
       .rejects.toThrow('duplicate internal code')
     expect(deps.request).not.toHaveBeenCalled()
     expect(deps.persist).not.toHaveBeenCalled()
+  })
+
+  describe('alta básica idempotente', () => {
+    it('crea en Siigo cuando no hay coincidencias y toma candados por usuario y nombre', async () => {
+      const deps = dependencies()
+
+      const result = await createBasicSiigoCustomer(basicInput(), 'Ventas@Example.com', {}, deps)
+
+      expect(result.existing).toBe(false)
+      expect(result.customer.id).toBe(customerId)
+      expect(deps.tryBasicCreationLock.mock.calls.map(call => call[0])).toEqual([
+        'siigo-basic-customer:user:ventas@example.com',
+        'siigo-basic-customer:name:MARIA LOPEZ'
+      ])
+      expect(deps.request).toHaveBeenCalledOnce()
+      expect(deps.persist).toHaveBeenCalledOnce()
+    })
+
+    it('ejecuta el tope antes de tomar el candado del nombre y antes de buscar duplicados', async () => {
+      const deps = dependencies()
+      const order: string[] = []
+      deps.tryBasicCreationLock.mockImplementation(async (key: string) => {
+        order.push(key.split(':')[1]!)
+        return true
+      })
+      deps.countRecentBasicCreations.mockImplementation(async () => {
+        order.push('count')
+        return 0
+      })
+      deps.findBasicDuplicate.mockImplementation(async () => {
+        order.push('dedup')
+        return { kind: 'none' }
+      })
+
+      await createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps)
+
+      expect(order).toEqual(['user', 'count', 'name', 'dedup'])
+    })
+
+    it('coincidencia fuerte: devuelve el cliente existente y no llama a Siigo', async () => {
+      const deps = dependencies()
+      deps.findBasicDuplicate.mockResolvedValue({
+        kind: 'strong',
+        customer: { id: 'ya-existe', name: ['MARÍA', 'LÓPEZ'] }
+      })
+
+      const result = await createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps)
+
+      expect(result).toEqual({ customer: { id: 'ya-existe', name: ['MARÍA', 'LÓPEZ'] }, existing: true })
+      expect(deps.request).not.toHaveBeenCalled()
+      expect(deps.persist).not.toHaveBeenCalled()
+    })
+
+    it('coincidencia débil sin confirmar: 409 possible_duplicate con candidatos y sin llamar a Siigo', async () => {
+      const deps = dependencies()
+      const candidates = [{ id: 'otro', name: 'MARÍA LÓPEZ', commercialName: null, phone: '6649999999' }]
+      deps.findBasicDuplicate.mockResolvedValue({ kind: 'weak', candidates })
+
+      await expect(createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps))
+        .rejects.toMatchObject({ statusCode: 409, data: { code: 'possible_duplicate', candidates } })
+      expect(deps.request).not.toHaveBeenCalled()
+    })
+
+    it('coincidencia débil con confirmDuplicate: crea el cliente', async () => {
+      const deps = dependencies()
+      deps.findBasicDuplicate.mockResolvedValue({ kind: 'weak', candidates: [] })
+
+      const result = await createBasicSiigoCustomer(basicInput(), 'ventas@example.com', { confirmDuplicate: true }, deps)
+
+      expect(result.existing).toBe(false)
+      expect(deps.request).toHaveBeenCalledOnce()
+    })
+
+    it('tope por usuario y hora: 429 rate_limited sin llamar a Siigo ni tomar el candado del nombre', async () => {
+      const deps = dependencies()
+      deps.countRecentBasicCreations.mockResolvedValue(BASIC_CREATE_LIMIT)
+
+      await expect(createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps))
+        .rejects.toMatchObject({ statusCode: 429, data: { code: 'rate_limited' } })
+      expect(deps.countRecentBasicCreations).toHaveBeenCalledWith('ventas@example.com', expect.any(Date))
+      expect(deps.tryBasicCreationLock).toHaveBeenCalledOnce()
+      expect(deps.request).not.toHaveBeenCalled()
+    })
+
+    it('el tope se cuenta sobre la última hora', async () => {
+      const deps = dependencies()
+      const before = Date.now()
+
+      await createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps)
+
+      const since = deps.countRecentBasicCreations.mock.calls[0]![1] as Date
+      expect(before - since.getTime()).toBeGreaterThanOrEqual(60 * 60 * 1000 - 5)
+      expect(before - since.getTime()).toBeLessThan(60 * 60 * 1000 + 5000)
+    })
+
+    it('candado de usuario ocupado: 429 busy inmediato, sin contar ni llamar a Siigo', async () => {
+      const deps = dependencies()
+      deps.tryBasicCreationLock.mockResolvedValueOnce(false)
+
+      await expect(createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps))
+        .rejects.toMatchObject({ statusCode: 429, data: { code: 'busy' } })
+      expect(deps.countRecentBasicCreations).not.toHaveBeenCalled()
+      expect(deps.request).not.toHaveBeenCalled()
+    })
+
+    it('candado del nombre ocupado: 409 busy inmediato, sin buscar duplicados ni llamar a Siigo', async () => {
+      const deps = dependencies()
+      deps.tryBasicCreationLock.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+
+      await expect(createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps))
+        .rejects.toMatchObject({ statusCode: 409, data: { code: 'busy' } })
+      expect(deps.findBasicDuplicate).not.toHaveBeenCalled()
+      expect(deps.request).not.toHaveBeenCalled()
+    })
+
+    it('nombre sin contenido comparable: 400 antes de abrir la transacción', async () => {
+      const deps = dependencies()
+
+      await expect(createBasicSiigoCustomer({ ...basicInput(), name: ['.', '.'] }, 'ventas@example.com', {}, deps))
+        .rejects.toMatchObject({ statusCode: 400 })
+      expect(deps.withBasicCreationTransaction).not.toHaveBeenCalled()
+    })
+
+    it('semáforo: una sola alta básica en vuelo; la segunda recibe 429 busy sin abrir transacción', async () => {
+      const deps = dependencies()
+      let release!: () => void
+      deps.request.mockImplementation(() => new Promise((resolve) => {
+        release = () => resolve({ id: customerId, name: ['MARÍA', 'LÓPEZ'], rfc_id: 'XAXX010101000' })
+      }))
+
+      const first = createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps)
+      await vi.waitFor(() => expect(deps.request).toHaveBeenCalledOnce())
+
+      await expect(createBasicSiigoCustomer(basicInput(), 'otro@example.com', {}, deps))
+        .rejects.toMatchObject({ statusCode: 429, data: { code: 'busy' } })
+      expect(deps.withBasicCreationTransaction).toHaveBeenCalledOnce()
+
+      release()
+      await expect(first).resolves.toMatchObject({ existing: false })
+
+      // El semáforo se libera al terminar: la siguiente alta ya puede entrar.
+      deps.request.mockResolvedValue({ id: customerId, name: ['MARÍA', 'LÓPEZ'], rfc_id: 'XAXX010101000' })
+      await expect(createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps)).resolves.toBeDefined()
+    })
+
+    it('el semáforo se libera aunque el alta falle', async () => {
+      const deps = dependencies()
+      deps.tryBasicCreationLock.mockResolvedValueOnce(false)
+
+      await expect(createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps)).rejects.toBeDefined()
+      await expect(createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps)).resolves.toBeDefined()
+    })
+
+    it('dos altas simultáneas con los mismos datos: la segunda recibe busy y al reintentar obtiene el existente', async () => {
+      const deps = dependencies()
+      const created: Array<{ id: string, name: string[] }> = []
+      deps.findBasicDuplicate.mockImplementation(async () => {
+        const match = created[0]
+        return match
+          ? { kind: 'strong', customer: { id: match.id, name: match.name } }
+          : { kind: 'none' }
+      })
+      deps.request.mockImplementation(async () => {
+        await new Promise(resolve => setTimeout(resolve, 10))
+        return { id: customerId, name: ['MARÍA', 'LÓPEZ'], rfc_id: 'XAXX010101000' }
+      })
+      deps.persist.mockImplementation(async (customer: { id: string, name: string[] }) => {
+        created.push({ id: customer.id, name: customer.name })
+      })
+
+      const settled = await Promise.allSettled([
+        createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps),
+        createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps)
+      ])
+
+      expect(settled.map(result => result.status)).toEqual(['fulfilled', 'rejected'])
+      expect((settled[1] as PromiseRejectedResult).reason).toMatchObject({ statusCode: 429, data: { code: 'busy' } })
+      expect(deps.request).toHaveBeenCalledOnce()
+
+      const retry = await createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps)
+      expect(retry.existing).toBe(true)
+      expect(deps.request).toHaveBeenCalledOnce()
+    })
+
+    describe('huérfanos: Siigo ya creó el cliente y la transacción falla', () => {
+      it('un fallo del COMMIT tras el POST informa conciliación pendiente con el ID de Siigo', async () => {
+        const deps = dependencies()
+        deps.withBasicCreationTransaction.mockImplementation(async (run: (scoped: typeof deps) => Promise<unknown>) => {
+          await run(deps)
+          throw Object.assign(new Error('Transaction already closed: P2028'), { code: 'P2028' })
+        })
+
+        await expect(createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps))
+          .rejects.toMatchObject({
+            statusCode: 500,
+            statusMessage: expect.stringContaining('No repitas la operación'),
+            data: { siigoCustomerId: customerId, synchronization: 'pending' }
+          })
+      })
+
+      it('una conexión perdida a mitad del guardado local también queda pendiente', async () => {
+        const deps = dependencies()
+        deps.persist.mockRejectedValue(new Error('Connection terminated'))
+
+        await expect(createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps))
+          .rejects.toMatchObject({ statusCode: 500, data: { siigoCustomerId: customerId, synchronization: 'pending' } })
+      })
+
+      it('un fallo de la transacción ANTES del POST no usa el mensaje de conciliación', async () => {
+        const deps = dependencies()
+        deps.withBasicCreationTransaction.mockRejectedValue(new Error('Timed out fetching a new connection'))
+
+        const error = await createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps).catch(e => e)
+
+        expect(error).toBeInstanceOf(Error)
+        expect(error.message).toBe('Timed out fetching a new connection')
+        expect(error.data).toBeUndefined()
+        expect(deps.request).not.toHaveBeenCalled()
+      })
+
+      it('P2028 ANTES del POST (pool agotado) responde 503 busy sin mensaje de conciliación', async () => {
+        const deps = dependencies()
+        deps.withBasicCreationTransaction.mockRejectedValue(
+          Object.assign(new Error('Unable to start a transaction in the given time'), { code: 'P2028' })
+        )
+
+        await expect(createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps))
+          .rejects.toMatchObject({ statusCode: 503, data: { code: 'busy' } })
+        expect(deps.request).not.toHaveBeenCalled()
+      })
+
+      it('si Siigo rechaza el POST no se informa conciliación pendiente', async () => {
+        const deps = dependencies()
+        deps.request.mockRejectedValue(new Error('Siigo rechazó el cliente'))
+
+        await expect(createBasicSiigoCustomer(basicInput(), 'ventas@example.com', {}, deps))
+          .rejects.toThrow('Siigo rechazó el cliente')
+      })
+    })
   })
 })

@@ -127,14 +127,25 @@ export const basicCustomerSchema = z.object({
   }
 })).pipe(createCustomerSchema)
 
+/**
+ * `basic` marca las altas que deben pasar por el alta básica idempotente (dedup,
+ * candado y tope por usuario): el modo `basic` y también el contrato anterior
+ * (sin `billingMode`) con RFC genérico. `confirmDuplicate` indica que el usuario ya
+ * vio los posibles duplicados y confirmó crear el cliente de todos modos.
+ */
 type CreateCustomerRequestResult
-  = | { success: true, data: CreateCustomerInput }
+  = | { success: true, data: CreateCustomerInput, basic?: { confirmDuplicate: boolean } }
     | { success: false, error: z.ZodError }
 
 function billingModeOf(body: unknown) {
   return typeof body === 'object' && body !== null
     ? (body as { billingMode?: unknown }).billingMode
     : undefined
+}
+
+function confirmDuplicateOf(body: unknown) {
+  return typeof body === 'object' && body !== null
+    && (body as { confirmDuplicate?: unknown }).confirmDuplicate === true
 }
 
 /**
@@ -166,7 +177,11 @@ export function parseCreateCustomerRequest(body: unknown): CreateCustomerRequest
     }
   }
 
-  if (mode === 'basic') return basicCustomerSchema.safeParse(body)
+  if (mode === 'basic') {
+    const parsed = basicCustomerSchema.safeParse(body)
+    if (!parsed.success) return parsed
+    return { success: true, data: parsed.data, basic: { confirmDuplicate: confirmDuplicateOf(body) } }
+  }
 
   const parsed = createCustomerSchema.safeParse(body)
   if (!parsed.success) return parsed
@@ -174,7 +189,9 @@ export function parseCreateCustomerRequest(body: unknown): CreateCustomerRequest
   if (mode !== 'invoice') {
     return {
       success: true,
-      data: { ...parsed.data, internal: internalWithoutBrowserRequiresInvoice(parsed.data.internal, false) }
+      data: { ...parsed.data, internal: internalWithoutBrowserRequiresInvoice(parsed.data.internal, false) },
+      // Con RFC genérico Siigo no detecta duplicados: mismo camino que el modo básico.
+      ...(isGenericRfc(parsed.data.rfcId) ? { basic: { confirmDuplicate: confirmDuplicateOf(body) } } : {})
     }
   }
 

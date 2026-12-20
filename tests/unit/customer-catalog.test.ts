@@ -25,6 +25,21 @@ describe('addCustomerToCatalog', () => {
     expect(updated.pagination?.total_results).toBe(2)
   })
 
+  it('un cliente que ya estaba se mueve al inicio sin duplicarse ni sumar al total', () => {
+    const catalog: SiigoListResponse<SiigoCustomer> = {
+      results: [nuevo, existente, { id: 'otro-id', name: ['Otro'] }],
+      pagination: { total_results: 3, page: 1, page_size: 25 }
+    }
+    const refreshed = { ...existente, commercial_name: 'Actualizado' }
+
+    const updated = addCustomerToCatalog(catalog, refreshed)
+
+    expect(updated.results.map(customer => customer.id)).toEqual(['existente-id', 'nuevo-id', 'otro-id'])
+    expect(updated.results[0]).toBe(refreshed)
+    expect(updated.pagination?.total_results).toBe(3)
+    expect(catalog.results).toHaveLength(3)
+  })
+
   it('tolera catálogos sin paginación', () => {
     const updated = addCustomerToCatalog({ results: [existente] }, nuevo)
     expect(updated.results).toHaveLength(2)

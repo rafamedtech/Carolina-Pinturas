@@ -162,6 +162,57 @@ describe('parseCreateCustomerRequest', () => {
     expect(result.success && result.data.internal?.requiresInvoice).toBe(false)
   })
 
+  it('modo básico: confirmDuplicate solo vale con true y no pasa al payload', () => {
+    expect(parseCreateCustomerRequest(basic)).toMatchObject({ success: true, basic: { confirmDuplicate: false } })
+    expect(parseCreateCustomerRequest({ ...basic, confirmDuplicate: true }))
+      .toMatchObject({ success: true, basic: { confirmDuplicate: true } })
+
+    for (const confirmDuplicate of ['true', 1, null, 'yes']) {
+      expect(parseCreateCustomerRequest({ ...basic, confirmDuplicate }))
+        .toMatchObject({ success: true, basic: { confirmDuplicate: false } })
+    }
+
+    const result = parseCreateCustomerRequest({ ...basic, confirmDuplicate: true })
+    expect(result.success && 'confirmDuplicate' in result.data).toBe(false)
+  })
+
+  it('sin billingMode y con RFC genérico entra al alta básica idempotente', () => {
+    const generic = { ...validPhysical, rfcId: 'xaxx010101000' }
+
+    const result = parseCreateCustomerRequest(generic)
+    expect(result.success && result.basic).toEqual({ confirmDuplicate: false })
+    expect(result.success && result.data.internal?.requiresInvoice).toBe(false)
+
+    const confirmed = parseCreateCustomerRequest({ ...generic, confirmDuplicate: true })
+    expect(confirmed.success && confirmed.basic).toEqual({ confirmDuplicate: true })
+
+    const foreign = parseCreateCustomerRequest({ ...validMoral, personType: 'Foreign', rfcId: 'XEXX010101000' })
+    expect(foreign.success && foreign.basic).toEqual({ confirmDuplicate: false })
+  })
+
+  it('sin billingMode y con RFC real no pasa por el alta básica', () => {
+    const result = parseCreateCustomerRequest(validPhysical)
+
+    expect(result.success).toBe(true)
+    expect(result.success && result.basic).toBeUndefined()
+  })
+
+  it('confirmDuplicate se ignora fuera del modo básico', () => {
+    const legacy = parseCreateCustomerRequest({ ...validPhysical, confirmDuplicate: true })
+    expect(legacy.success && legacy.basic).toBeUndefined()
+
+    const invoice = parseCreateCustomerRequest({
+      ...validPhysical,
+      billingMode: 'invoice',
+      fiscalRegime: '616',
+      email: 'contacto@pinturascentro.mx',
+      address: { ...validPhysical.address, postalCode: '22000' },
+      confirmDuplicate: true
+    })
+    expect(invoice.success).toBe(true)
+    expect(invoice.success && invoice.basic).toBeUndefined()
+  })
+
   it('modo básico: rechaza teléfonos que no sean de 7 a 10 dígitos', () => {
     expect(parseCreateCustomerRequest({ ...basic, phone: '66-41' }).success).toBe(false)
   })
