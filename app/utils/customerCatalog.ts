@@ -37,7 +37,9 @@ export function customerCatalogRoleLabel(customer: SiigoCustomer) {
 }
 
 // Suma un cliente recién creado al catálogo en memoria (al inicio, para que
-// sea visible de inmediato) sin esperar una recarga completa desde Siigo.
+// sea visible de inmediato) sin esperar una recarga completa desde Siigo. Si el
+// cliente ya estaba (el alta básica reutiliza uno existente), se mueve al inicio
+// sin duplicarlo ni inflar `total_results`.
 export function addCustomerToCatalog(
   catalog: SiigoListResponse<SiigoCustomer> | null,
   customer: SiigoCustomer
@@ -51,10 +53,12 @@ export function addCustomerToCatalog(
 
   // Devuelve un catálogo nuevo: `useFetch` guarda `data` en un shallowRef y una
   // mutación en sitio no repinta la lista.
+  const alreadyListed = catalog.results.some(candidate => candidate.id === customer.id)
+
   return {
     ...catalog,
-    results: [customer, ...catalog.results],
-    pagination: catalog.pagination?.total_results != null
+    results: [customer, ...catalog.results.filter(candidate => candidate.id !== customer.id)],
+    pagination: !alreadyListed && catalog.pagination?.total_results != null
       ? { ...catalog.pagination, total_results: catalog.pagination.total_results + 1 }
       : catalog.pagination
   }
