@@ -191,7 +191,7 @@ const reservationColumns: TableColumn<Extract<Row, { orderId: string }>>[] = [
     :columns="[]"
     :loading="['idle', 'pending'].includes(tab === 'summary' ? summaryStatus : status)"
     :error="tab === 'summary' ? Boolean(summaryError) : Boolean(loadError || warehouseError)"
-    :error-message="tab === 'summary' ? (summaryError?.data?.statusMessage || 'No se pudo cargar el resumen de inventario.') : loadError?.data?.statusMessage || (warehouseError ? 'No se pudieron cargar los almacenes.' : undefined)"
+    :error-message="tab === 'summary' ? (apiErrorMessage(summaryError) || 'No se pudo cargar el resumen de inventario.') : apiErrorMessage(loadError) || (warehouseError ? 'No se pudieron cargar los almacenes.' : undefined)"
     :total-results="result?.pagination?.totalResults"
     :has-extra-filters="Boolean(productId)"
     @refresh="refreshCurrentTab()"

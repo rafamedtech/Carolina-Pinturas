@@ -120,7 +120,7 @@ watch(voidOpen, (value) => {
       <UAlert
         v-if="loadError"
         title="No se pudo cargar el cobro."
-        :description="loadError.data?.statusMessage"
+        :description="apiErrorMessage(loadError)"
         color="error"
         variant="subtle"
         icon="i-lucide-circle-alert"

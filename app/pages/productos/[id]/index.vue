@@ -76,7 +76,7 @@ const breadcrumbs = computed(() => [
 ])
 const isManaged = computed(() => MANAGED_TYPES.includes(product.value?.type || 'Product'))
 const initialLoading = computed(() => !product.value && ['idle', 'pending'].includes(status.value))
-const message = computed(() => error.value?.data?.statusMessage || 'No fue posible cargar el producto.')
+const message = computed(() => apiErrorMessage(error.value) || 'No fue posible cargar el producto.')
 
 useSeoMeta({ title: () => productName.value })
 </script>

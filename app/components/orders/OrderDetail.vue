@@ -243,7 +243,7 @@ const hasChanges = computed(() =>
 
 const currency = computed(() => createCurrencyFormatter(order.value?.currencyCode || 'MXN'))
 const errorMessage = computed(() =>
-  error.value?.data?.statusMessage || 'No fue posible cargar el pedido.'
+  apiErrorMessage(error.value) || 'No fue posible cargar el pedido.'
 )
 
 function formatCurrency(value: number | undefined) {

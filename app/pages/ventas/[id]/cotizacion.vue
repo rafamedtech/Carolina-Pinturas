@@ -310,7 +310,7 @@ watch([status, order], () => {
       color="warning"
       variant="subtle"
       title="Documento no disponible"
-      :description="error.data?.statusMessage || 'No fue posible cargar el pedido.'"
+      :description="apiErrorMessage(error) || 'No fue posible cargar el pedido.'"
       icon="i-lucide-database-zap"
     />
 

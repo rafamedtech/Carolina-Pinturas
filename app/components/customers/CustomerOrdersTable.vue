@@ -42,7 +42,7 @@ const {
 
 const loading = computed(() => ['idle', 'pending'].includes(status.value))
 const errorMessage = computed(() =>
-  error.value?.data?.statusMessage || 'No fue posible cargar los pedidos del cliente.'
+  apiErrorMessage(error.value) || 'No fue posible cargar los pedidos del cliente.'
 )
 const { columns, sorting, columnVisibility, selectedOrder, detailOpen, openOrder } = useOrderListTable({ returnTo })
 const listConfig: ListLayoutConfig = {

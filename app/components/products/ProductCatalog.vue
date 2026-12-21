@@ -148,7 +148,7 @@ const columns: TableColumn<SiigoProduct>[] = [{
   cell: ({ row }) => h('span', { class: 'text-primary font-semibold' }, formatProductPrice(row.original))
 }]
 
-const message = computed(() => error.value?.data?.statusMessage || 'No fue posible cargar el catálogo.')
+const message = computed(() => apiErrorMessage(error.value) || 'No fue posible cargar el catálogo.')
 
 function productPath(product: SiigoProduct) {
   return { path: `/productos/${encodeURIComponent(product.id)}`, query: { returnTo: returnTo.value } }

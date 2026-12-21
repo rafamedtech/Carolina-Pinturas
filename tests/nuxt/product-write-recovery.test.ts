@@ -4,6 +4,11 @@ import { effectScope, shallowRef, type EffectScope } from 'vue'
 import { useProductWriteRecovery } from '~/composables/useProductWriteRecovery'
 import { productMutationInput } from '~/utils/siigoProductMutation'
 import type { ProductWriteReview } from '~/types/siigo-products'
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+
+// Nuxt 4.7 auto-importa `$fetch` desde `#build/fetch` en lugar de leer el global.
+// Se delega en `globalThis.$fetch` para que los dobles de prueba de este archivo sigan aplicando.
+mockNuxtImport('$fetch', () => ((...args: unknown[]) => (globalThis.$fetch as (...params: unknown[]) => unknown)(...args)) as unknown as typeof $fetch)
 
 const id = '00000000-0000-4000-8000-000000000001'
 const nextId = '00000000-0000-4000-8000-000000000002'

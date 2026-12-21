@@ -152,7 +152,7 @@ const { data: statuses } = useFetch<OrderStatus[]>('/api/orders/statuses', {
 })
 
 const errorMessage = computed(() =>
-  error.value?.data?.statusMessage || 'No fue posible cargar los pedidos.'
+  apiErrorMessage(error.value) || 'No fue posible cargar los pedidos.'
 )
 const loading = computed(() => status.value === 'idle' || status.value === 'pending')
 

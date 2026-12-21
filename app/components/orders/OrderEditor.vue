@@ -421,15 +421,15 @@ const catalogError = computed(() =>
   existingOrderStatusError.value
   || internalCustomerError.value
   || bodyShopRepartidorError.value
-  || existingOrderError.value?.data?.statusMessage
+  || apiErrorMessage(existingOrderError.value)
   || (isCounterSale.value && !isEditing.value
-    ? counterCustomerError.value?.data?.statusMessage
+    ? apiErrorMessage(counterCustomerError.value)
     : isBodyShopOrder.value
-      ? bodyShopCustomerError.value?.data?.statusMessage
-      : customerError.value?.data?.statusMessage)
-    || productError.value?.data?.statusMessage
-    || statusError.value?.data?.statusMessage
-    || repartidorError.value?.data?.statusMessage
+      ? apiErrorMessage(bodyShopCustomerError.value)
+      : apiErrorMessage(customerError.value))
+    || apiErrorMessage(productError.value)
+    || apiErrorMessage(statusError.value)
+    || apiErrorMessage(repartidorError.value)
     || ''
 )
 const catalogsLoading = computed(() =>

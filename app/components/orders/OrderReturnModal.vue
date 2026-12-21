@@ -36,7 +36,7 @@ function submit(command: InventoryCommand['command']) {
           Cargando productos y devoluciones…
         </p>
         <div v-else-if="loadError" class="space-y-2">
-          <UAlert color="error" :title="loadError.data?.statusMessage || 'No se pudieron cargar los datos de devolución.'" />
+          <UAlert color="error" :title="apiErrorMessage(loadError) || 'No se pudieron cargar los datos de devolución.'" />
           <UButton
             label="Reintentar"
             color="neutral"

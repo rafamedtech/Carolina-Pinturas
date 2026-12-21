@@ -27,7 +27,7 @@ const salesChannels = computed(() => {
 })
 const sectionHeadingUi = { root: 'flex-nowrap', title: 'text-base tracking-tight' }
 const errorMessage = computed(() =>
-  error.value?.data?.statusMessage || 'No fue posible generar los reportes del periodo.'
+  apiErrorMessage(error.value) || 'No fue posible generar los reportes del periodo.'
 )
 
 function plural(count: number, singular: string, pluralLabel: string) {

@@ -52,7 +52,7 @@ const { data: catalog, status: fetchStatus, error, refresh } = useFetch<Internal
   default: () => ({ results: [], filteredTotal: 0, pagination: { page: 1, pageSize, totalResults: 0, totalPages: 0 } })
 })
 const loading = computed(() => fetchStatus.value === 'idle' || fetchStatus.value === 'pending')
-const errorMessage = computed(() => error.value?.data?.statusMessage || 'No fue posible cargar los gastos internos.')
+const errorMessage = computed(() => apiErrorMessage(error.value) || 'No fue posible cargar los gastos internos.')
 const { columns } = useInternalExpenseListTable()
 
 const csvColumns: CsvColumn<InternalExpenseRecord>[] = [

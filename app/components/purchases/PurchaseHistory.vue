@@ -131,7 +131,7 @@ const optionsLoading = computed(() => loading.value && !options.value.products.l
     :error="Boolean(error)"
     :total-results="data?.pagination.totalResults"
     error-title="No se pudo cargar el historial de compras."
-    :error-message="error?.data?.statusMessage"
+    :error-message="apiErrorMessage(error)"
     @refresh="refresh()"
     @clear="productId = ''; providerId = ''"
   >

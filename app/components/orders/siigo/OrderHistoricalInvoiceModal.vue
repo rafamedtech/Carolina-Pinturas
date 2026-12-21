@@ -153,7 +153,7 @@ async function removeAssignment() {
         color="error"
         variant="subtle"
         title="No se pudieron consultar las facturas"
-        :description="error.data?.statusMessage || error.message"
+        :description="apiErrorMessage(error) || error.message"
       />
 
       <UAlert

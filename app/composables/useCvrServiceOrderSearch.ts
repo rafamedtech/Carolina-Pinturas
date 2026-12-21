@@ -24,7 +24,7 @@ export function useCvrServiceOrderSearch(enabled: MaybeRefOrGetter<boolean> = tr
   })
 
   const loading = computed(() => status.value === 'pending')
-  const loadError = computed(() => error.value?.data?.statusMessage || (error.value ? 'No fue posible consultar CVR.' : ''))
+  const loadError = computed(() => apiErrorMessage(error.value) || (error.value ? 'No fue posible consultar CVR.' : ''))
   const results = computed(() => error.value ? [] : options.value ?? [])
   const items = computed(() => results.value.map(order => ({
     value: order.id,

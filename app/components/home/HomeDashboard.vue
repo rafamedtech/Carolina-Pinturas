@@ -4,7 +4,7 @@ import { dashboardCurrency } from '~/utils/dashboardFormatters'
 const { data, status, error, refresh } = useSalesDashboard()
 
 const errorMessage = computed(() =>
-  error.value?.data?.statusMessage || 'No fue posible cargar el resumen semanal.'
+  apiErrorMessage(error.value) || 'No fue posible cargar el resumen semanal.'
 )
 
 const change = computed(() => data.value?.metrics.salesChangePercentage)
