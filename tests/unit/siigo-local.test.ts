@@ -91,6 +91,25 @@ describe('simulador local de Siigo', () => {
     expect((await call('/v1/customers?identification=AAA010101AAA')).body.results).toHaveLength(1)
   })
 
+  it('en PUT imita el límite real de la calle: 20 caracteres y address.address descartado', async () => {
+    const created = await call('/v1/customers', { method: 'POST', body: {
+      person_type: 'Moral', rfc_id: 'BBB010101BBB', name: 'Cliente Calle SA', address: { address: 'Calle 1' }, contacts: [{ first_name: 'Ana' }]
+    } })
+    const path = `/v1/customers/${created.body.id}`
+
+    const tooLong = await call(path, { method: 'PUT', body: { address: { address: 'X'.repeat(256), street: 'X'.repeat(21) } } })
+    expect(tooLong.status).toBe(400)
+    expect(tooLong.body.Errors[0]).toMatchObject({ Code: 'length_max', Params: ['address.street'] })
+
+    const ok = await call(path, { method: 'PUT', body: { address: { address: 'BOULEVARD LARGO COMPLETO', street: 'BLVD LARGO' } } })
+    expect(ok.status).toBe(200)
+    expect(ok.body.address).toEqual({ street: 'BLVD LARGO' })
+    expect((await call(path)).body.address).toEqual({ street: 'BLVD LARGO' })
+
+    const sinStreet = await call(path, { method: 'PUT', body: { address: { address: 'Solo address' } } })
+    expect(sinStreet.body.address).toEqual({ street: '' })
+  })
+
   it('no permite códigos de producto duplicados', async () => {
     const duplicate = await call('/v1/products', { method: 'POST', body: { code: 'VIN-BL-19', name: 'Otro', account_group: 1 } })
     expect(duplicate.status).toBe(400)

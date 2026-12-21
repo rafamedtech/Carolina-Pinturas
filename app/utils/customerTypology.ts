@@ -77,9 +77,14 @@ export function basicCustomerName(name: Array<string | null | undefined> | undef
     .join(' ')
 }
 
+/** Registro solo-proveedor según los roles locales (servidor y app comparten la regla). */
+export function isSupplierOnlyRoles(roles: { customer: boolean, supplier: boolean }) {
+  return roles.supplier && !roles.customer
+}
+
 function customerIsSupplierOnly(customer: SiigoCustomer) {
   const roles = customer.internal?.roles
-  if (roles) return roles.supplier && !roles.customer
+  if (roles) return isSupplierOnlyRoles(roles)
   return customer.type === 'Supplier'
 }
 
@@ -88,6 +93,18 @@ export function customerTypology(customer: SiigoCustomer): CustomerTypology | nu
   if (!customer.internal || customerIsSupplierOnly(customer)) return null
   if (customer.internal.internal_orders) return 'internal'
   return customer.internal.requires_invoice === true ? 'invoice' : 'basic'
+}
+
+/**
+ * Los clientes con factura (`internal` o `invoice`) se gestionan solo en Siigo:
+ * Siigo recorta la calle a 20 caracteres y cada PUT desde Pinturas sobrescribiría
+ * el domicilio, así que aquí no se crean ni se editan. Se decide por los roles del
+ * registro, no por la pantalla desde la que se mira: un cliente + proveedor con factura
+ * también cuenta; un solo-proveedor no (la tipología es `null`).
+ */
+export function customerManagedInSiigo(customer: SiigoCustomer) {
+  const typology = customerTypology(customer)
+  return typology === 'internal' || typology === 'invoice'
 }
 
 export function customerTypologyLabel(customer: SiigoCustomer) {

@@ -5,6 +5,10 @@ import {
   siigoMexicoCityCodeForApi,
   siigoMexicoStateCodeForApi
 } from '~/utils/siigoMexicoCountry'
+import {
+  SIIGO_UPDATE_STREET_MAX_LENGTH,
+  siigoStreetForPublicApi
+} from '~/utils/siigoStreet'
 import type { CreateCustomerInput } from './customer-validation'
 
 // Cuerpo de POST /v1/customers en Siigo México. Solo se envían propiedades
@@ -66,50 +70,7 @@ export interface SiigoCustomerApiResponse {
   [key: string]: unknown
 }
 
-const SIIGO_UPDATE_STREET_MAX_LENGTH = 20
-
-export function siigoStreetForPublicApi(street: string) {
-  const normalized = street
-    .trim()
-    .replace(/\bBOULEVARD\s*\(BLVD\.?\)/giu, 'BLVD')
-    .replace(/\bBOULEVARD\b/giu, 'BLVD')
-    .replace(/\bAVENIDA\b/giu, 'AV')
-    .replace(/\bCARRETERA\b/giu, 'CARR')
-    .replace(/\bCALZADA\b/giu, 'CALZ')
-    .replace(/\s+/g, ' ')
-
-  if (normalized.length <= SIIGO_UPDATE_STREET_MAX_LENGTH) return normalized
-
-  const words = normalized.split(' ').filter(word => !/^\p{L}\.$/u.test(word))
-  const compact = words.join(' ')
-  if (compact.length <= SIIGO_UPDATE_STREET_MAX_LENGTH) return compact
-
-  if (words.length > 2) {
-    const abbreviatedMiddle = [
-      words[0]!,
-      ...words.slice(1, -1).map(word => word.length > 4 ? `${word.slice(0, 3)}.` : word),
-      words.at(-1)!
-    ].join(' ')
-    if (abbreviatedMiddle.length <= SIIGO_UPDATE_STREET_MAX_LENGTH) {
-      return abbreviatedMiddle
-    }
-  }
-
-  // Conserva el tipo de vía y el apellido/final del nombre cuando no caben
-  // todas las palabras. Es más informativo que cortar ciegamente a 20.
-  if (words.length > 1) {
-    const first = words[0]!
-    const tail: string[] = []
-    for (let index = words.length - 1; index > 0; index--) {
-      const candidate = [first, words[index], ...tail].join(' ')
-      if (candidate.length > SIIGO_UPDATE_STREET_MAX_LENGTH) break
-      tail.unshift(words[index]!)
-    }
-    if (tail.length) return [first, ...tail].join(' ')
-  }
-
-  return compact.slice(0, SIIGO_UPDATE_STREET_MAX_LENGTH).trimEnd()
-}
+export { SIIGO_UPDATE_STREET_MAX_LENGTH, siigoStreetForPublicApi }
 
 export function buildSiigoCustomerPayload(input: CreateCustomerInput): SiigoCustomerCreateRequest {
   const payload: SiigoCustomerCreateRequest = {
@@ -174,10 +135,12 @@ export function buildSiigoCustomerUpdatePayload(
   const currentPersonType = currentCustomer.person_type?.trim().toLowerCase()
   const currentType = currentCustomer.type?.trim().toLowerCase()
 
-  // Regresión confirmada el 2026-08-27: PUT necesita `street` para reflejar la
-  // calle en Siigo Nube, pero ese campo legado acepta solo 20 caracteres. Se
-  // conserva la dirección completa en `address` y se envía una versión legible
-  // y acotada en `street`; PostgreSQL mantiene siempre el valor completo.
+  // Regresión confirmada el 2026-08-27 y revalidada contra Siigo real el
+  // 2026-12-20 (docs/clientes-tipologia.md § «Límite de la calle»): PUT necesita
+  // `street` para reflejar la calle en Siigo Nube y ese campo acepta solo 20
+  // caracteres (más largo → 400 `length_max`). `address.address` se acepta pero
+  // Siigo lo descarta, y PostgreSQL no guarda el domicilio: la versión abreviada
+  // de `street` es lo único que sobrevive. El formulario avisa antes de guardar.
   // Para Foreign se conserva el país vigente si existe. Physical y Moral
   // siempre reciben el `Mx` canónico generado por buildSiigoCustomerPayload.
   if (payload.person_type === 'Foreign' && currentCountryCode) {
@@ -208,6 +171,16 @@ function text(value: unknown) {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
+// Siigo guarda la calle en `street` (máx. 20 caracteres) y hoy no devuelve
+// `address`; si alguna respuesta trae ambos, el más largo es el domicilio
+// completo y el otro su versión abreviada.
+function longestText(...values: Array<string | undefined>) {
+  return values.reduce<string | undefined>(
+    (best, value) => value && (!best || value.length > best.length) ? value : best,
+    undefined
+  )
+}
+
 function collection(value: unknown) {
   if (Array.isArray(value)) return value
   return record(value) ? [value] : []
@@ -231,7 +204,7 @@ function normalizeAddress(value: unknown): SiigoCustomer['address'] | undefined 
   const city = record(address.city)
 
   return {
-    street: text(address.street) || text(address.address),
+    street: longestText(text(address.street), text(address.address)),
     interior_number: text(address.interior_number),
     exterior_number: text(address.exterior_number),
     colony: text(address.colony),

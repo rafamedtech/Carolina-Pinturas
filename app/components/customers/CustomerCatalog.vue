@@ -167,7 +167,6 @@ const listConfig = computed<ListLayoutConfig>(() => ({
     <template #overlays>
       <CustomersCustomerCreateModal
         v-model:open="createOpen"
-        :customers="data?.results"
         @created="onCustomerCreated"
       />
     </template>

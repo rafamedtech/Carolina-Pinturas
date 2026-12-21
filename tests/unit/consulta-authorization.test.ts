@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createError } from 'h3'
-import { canAccessAppPath, canCreateOrders, canManageOrderLogistics, canWriteData } from '../../app/utils/roleAccess'
+import { canAccessAppPath, canClearInvoiceRequirement, canCreateOrders, canManageOrderLogistics, canWriteData } from '../../app/utils/roleAccess'
 
 const mocks = vi.hoisted(() => ({ profile: vi.fn(), claims: vi.fn() }))
 vi.mock('../../server/utils/prisma', () => ({ usePrisma: () => ({ appUser: { findUnique: mocks.profile } }) }))
@@ -48,5 +48,15 @@ describe('perfil solo consulta', () => {
     expect(canWriteData('admin')).toBe(true)
     expect(canCreateOrders('consulta')).toBe(false)
     expect(canManageOrderLogistics('consulta')).toBe(false)
+  })
+})
+
+describe('dejar de requerir factura a un cliente que factura', () => {
+  it('solo lo permite el administrador', () => {
+    expect(canClearInvoiceRequirement('admin')).toBe(true)
+    for (const role of ['mostrador', 'vendedor', 'repartidor', 'igualaciones', 'consulta'] as const) {
+      expect(canClearInvoiceRequirement(role), role).toBe(false)
+    }
+    expect(canClearInvoiceRequirement(undefined)).toBe(false)
   })
 })

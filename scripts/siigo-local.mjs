@@ -106,6 +106,28 @@ function stamp(record, created) {
   return { ...record, metadata: { ...record.metadata, created: created ?? record.metadata?.created ?? now, last_updated: now } }
 }
 
+// Límite real de Siigo México medido con scripts/probe-siigo-customer-street.mjs
+// (2026-12-20): en PUT, `address.street` admite 20 caracteres (más → 400
+// `length_max`) y `address.address` se acepta pero se descarta; sin `street` la
+// calle queda vacía.
+export const CUSTOMER_STREET_MAX_LENGTH = 20
+
+export function applyCustomerAddressWrite(address) {
+  if (!address || typeof address !== 'object') return { address }
+  const rest = { ...address }
+  delete rest.address
+  const street = typeof rest.street === 'string' ? rest.street : ''
+  if (street.length > CUSTOMER_STREET_MAX_LENGTH) {
+    return {
+      error: {
+        status: 400,
+        body: siigoError('length_max', `The field street only allows a maximum length of ${CUSTOMER_STREET_MAX_LENGTH} characters`, ['address.street'])
+      }
+    }
+  }
+  return { address: { ...rest, street } }
+}
+
 export function createCustomer(body) {
   const missing = ['person_type', 'rfc_id', 'name', 'address', 'contacts'].filter(key => body?.[key] === undefined)
   if (missing.length) return { status: 400, body: siigoError('invalid_data', 'Faltan campos obligatorios.', missing) }
@@ -287,6 +309,11 @@ export function createHandler(repository, log = () => {}) {
           const current = (await list()).find(entry => entry.id === id)
           if (!current) return send(response, 404, siigoError('not_found', 'No existe el registro.'))
           const merged = stamp({ ...current, ...body, id })
+          if (kind === 'customers' && body.address !== undefined) {
+            const written = applyCustomerAddressWrite(body.address)
+            if (written.error) return send(response, written.error.status, written.error.body)
+            merged.address = written.address
+          }
           if (kind === 'products') {
             if (typeof body.account_group === 'number') {
               const group = STATIC_CATALOGS['account-groups'].find(item => item.id === body.account_group)

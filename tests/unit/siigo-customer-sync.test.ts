@@ -202,7 +202,33 @@ describe('sincronización de clientes Siigo/PostgreSQL', () => {
     expect(putCall?.[1].body).not.toHaveProperty('contacts')
   })
 
-  it('abrevia una calle larga para el PUT y responde con el valor vigente de Siigo', async () => {
+  it.each([21, 100, 256])('el PUT con una calle de %i caracteres nunca supera los 20 de Siigo y se muestra lo que Siigo guardó', async (length) => {
+    const deps = dependencies()
+    const longStreet = 'CALLE DE LOS INSURGENTES NORTE '.repeat(9).slice(0, length).trim()
+    const siigoStreet = 'CALLE INSURGENTES'
+    const siigoCustomer = {
+      id: customerId,
+      name: 'Pinturas Industriales SA de CV',
+      address: { street: siigoStreet, city: { country_code: 'Mx', state_code: '02', city_code: '001' } }
+    }
+    deps.request
+      .mockResolvedValueOnce({ id: customerId, name: 'Pinturas Industriales SA de CV', person_type: 'Moral' })
+      .mockResolvedValueOnce(siigoCustomer)
+      .mockResolvedValueOnce(siigoCustomer)
+
+    const result = await updateSynchronizedSiigoCustomer(customerId, {
+      ...input(),
+      address: { ...input().address, street: longStreet }
+    }, 'admin@example.com', deps)
+
+    const body = deps.request.mock.calls[1]?.[1].body as { address: { address: string, street: string } }
+    expect(body.address.street.length).toBeLessThanOrEqual(20)
+    expect(body.address.address).toBe(longStreet)
+    // Lo mostrado es el GET posterior de Siigo, nunca el texto largo escrito.
+    expect(result.address?.street).toBe(siigoStreet)
+  })
+
+  it('abrevia una calle larga para el PUT y responde con el valor vigente de Siigo (no el escrito)', async () => {
     const deps = dependencies()
     const customerWithFullAddress = {
       ...input(),

@@ -200,6 +200,15 @@ export function canViewPurchaseFinancials(role: UserRole | undefined) {
   return canReadAllData(role)
 }
 
+/**
+ * Dejar de requerir factura a un cliente que hoy factura lo vuelve editable desde
+ * Pinturas (y su domicilio se recorta a 20 caracteres), así que solo lo hace un
+ * administrador. Activar la bandera sigue abierto a los roles de captura.
+ */
+export function canClearInvoiceRequirement(role: UserRole | undefined) {
+  return role === 'admin'
+}
+
 /** Crédito y cobranza (CVR-08.1): registrar créditos, cobros de varios pedidos y anulaciones. Consulta solo lee. */
 export function canManageReceivables(role: UserRole | undefined) {
   return role === 'admin'

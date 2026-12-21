@@ -112,6 +112,13 @@ describe('createCustomerSchema', () => {
   })
 })
 
+// Resultado del alta básica: con `data` y `basic` (los demás casos son errores o `siigoManaged`).
+function parseBasic(body: unknown) {
+  const result = parseCreateCustomerRequest(body)
+  if (!result.success || result.siigoManaged) throw new Error('Se esperaba un alta básica válida.')
+  return result
+}
+
 describe('parseCreateCustomerRequest', () => {
   const basic = {
     billingMode: 'basic',
@@ -122,10 +129,8 @@ describe('parseCreateCustomerRequest', () => {
   }
 
   it('modo básico: deriva RFC genérico, correo sintético, ciudad por omisión y sin factura', () => {
-    const result = parseCreateCustomerRequest(basic)
+    const result = parseBasic(basic)
 
-    expect(result.success).toBe(true)
-    if (!result.success) return
     expect(result.data).toMatchObject({
       personType: 'Physical',
       name: ['MARÍA DE LOS ÁNGELES', 'PÉREZ LÓPEZ'],
@@ -142,9 +147,7 @@ describe('parseCreateCustomerRequest', () => {
   })
 
   it('modo básico: un solo nombre usa el marcador de apellido que exige Siigo', () => {
-    const result = parseCreateCustomerRequest({ ...basic, name: 'oxxo' })
-
-    expect(result.success && result.data.name).toEqual(['OXXO', '.'])
+    expect(parseBasic({ ...basic, name: 'oxxo' }).data.name).toEqual(['OXXO', '.'])
   })
 
   it('modo básico: exige nombre y domicilio, sin datos fiscales', () => {
@@ -156,10 +159,10 @@ describe('parseCreateCustomerRequest', () => {
   })
 
   it('modo básico: ignora datos fiscales enviados por el cliente', () => {
-    const result = parseCreateCustomerRequest({ ...basic, rfcId: 'LOMA850101AB1', internal: { requiresInvoice: true } })
+    const result = parseBasic({ ...basic, rfcId: 'LOMA850101AB1', internal: { requiresInvoice: true } })
 
-    expect(result.success && result.data.rfcId).toBe('XAXX010101000')
-    expect(result.success && result.data.internal?.requiresInvoice).toBe(false)
+    expect(result.data.rfcId).toBe('XAXX010101000')
+    expect(result.data.internal?.requiresInvoice).toBe(false)
   })
 
   it('modo básico: confirmDuplicate solo vale con true y no pasa al payload', () => {
@@ -172,57 +175,37 @@ describe('parseCreateCustomerRequest', () => {
         .toMatchObject({ success: true, basic: { confirmDuplicate: false } })
     }
 
-    const result = parseCreateCustomerRequest({ ...basic, confirmDuplicate: true })
-    expect(result.success && 'confirmDuplicate' in result.data).toBe(false)
+    expect('confirmDuplicate' in parseBasic({ ...basic, confirmDuplicate: true }).data).toBe(false)
   })
 
   it('sin billingMode y con RFC genérico entra al alta básica idempotente', () => {
     const generic = { ...validPhysical, rfcId: 'xaxx010101000' }
 
-    const result = parseCreateCustomerRequest(generic)
-    expect(result.success && result.basic).toEqual({ confirmDuplicate: false })
-    expect(result.success && result.data.internal?.requiresInvoice).toBe(false)
+    const result = parseBasic(generic)
+    expect(result.basic).toEqual({ confirmDuplicate: false })
+    expect(result.data.internal?.requiresInvoice).toBe(false)
 
-    const confirmed = parseCreateCustomerRequest({ ...generic, confirmDuplicate: true })
-    expect(confirmed.success && confirmed.basic).toEqual({ confirmDuplicate: true })
+    expect(parseBasic({ ...generic, confirmDuplicate: true }).basic).toEqual({ confirmDuplicate: true })
 
-    const foreign = parseCreateCustomerRequest({ ...validMoral, personType: 'Foreign', rfcId: 'XEXX010101000' })
-    expect(foreign.success && foreign.basic).toEqual({ confirmDuplicate: false })
+    const foreign = parseBasic({ ...validMoral, personType: 'Foreign', rfcId: 'XEXX010101000' })
+    expect(foreign.basic).toEqual({ confirmDuplicate: false })
   })
 
-  it('sin billingMode y con RFC real no pasa por el alta básica', () => {
-    const result = parseCreateCustomerRequest(validPhysical)
-
-    expect(result.success).toBe(true)
-    expect(result.success && result.basic).toBeUndefined()
+  it('sin billingMode y con RFC real es un cliente con factura: se gestiona en Siigo', () => {
+    expect(parseCreateCustomerRequest(validPhysical)).toEqual({ success: true, siigoManaged: true })
+    expect(parseCreateCustomerRequest({ ...validPhysical, confirmDuplicate: true }))
+      .toEqual({ success: true, siigoManaged: true })
   })
 
-  it('confirmDuplicate se ignora fuera del modo básico', () => {
-    const legacy = parseCreateCustomerRequest({ ...validPhysical, confirmDuplicate: true })
-    expect(legacy.success && legacy.basic).toBeUndefined()
-
-    const invoice = parseCreateCustomerRequest({
-      ...validPhysical,
-      billingMode: 'invoice',
-      fiscalRegime: '616',
-      email: 'contacto@pinturascentro.mx',
-      address: { ...validPhysical.address, postalCode: '22000' },
-      confirmDuplicate: true
-    })
-    expect(invoice.success).toBe(true)
-    expect(invoice.success && invoice.basic).toBeUndefined()
+  it('billingMode invoice se gestiona en Siigo sin validar datos fiscales', () => {
+    expect(parseCreateCustomerRequest({ ...validPhysical, billingMode: 'invoice' }))
+      .toEqual({ success: true, siigoManaged: true })
+    expect(parseCreateCustomerRequest({ billingMode: 'invoice' }))
+      .toEqual({ success: true, siigoManaged: true })
   })
 
   it('modo básico: rechaza teléfonos que no sean de 7 a 10 dígitos', () => {
     expect(parseCreateCustomerRequest({ ...basic, phone: '66-41' }).success).toBe(false)
-  })
-
-  it('sin billingMode conserva el contrato del alta rápida anterior y la bandera la fija el servidor', () => {
-    const result = parseCreateCustomerRequest(validPhysical)
-
-    expect(result.success).toBe(true)
-    expect(result.success && result.data.internal?.requiresInvoice).toBe(false)
-    expect(result.success && result.data.internal?.tags).toEqual([])
   })
 
   it('billingMode desconocido se rechaza en vez de caer al contrato antiguo', () => {
@@ -235,49 +218,14 @@ describe('parseCreateCustomerRequest', () => {
     }
   })
 
-  it('sin billingMode: la bandera de factura solo la decide el servidor, no el cuerpo', () => {
-    const result = parseCreateCustomerRequest({
+  it('sin billingMode y con RFC genérico la bandera de factura solo la decide el servidor', () => {
+    const result = parseBasic({
       ...validPhysical,
-      internal: { requiresInvoice: true }
+      rfcId: 'XAXX010101000',
+      internal: { requiresInvoice: true, tags: ['a'] }
     })
 
-    expect(result.success && result.data.internal?.requiresInvoice).toBe(false)
-  })
-
-  it('modo factura: exige régimen fiscal, correo y código postal', () => {
-    const result = parseCreateCustomerRequest({ ...validPhysical, billingMode: 'invoice' })
-
-    expect(result.success).toBe(false)
-    if (result.success) return
-    expect(result.error.issues.map(issue => issue.path.join('.')).sort())
-      .toEqual(['address.postalCode', 'email', 'fiscalRegime'])
-  })
-
-  it('modo factura: valida los datos fiscales completos y fuerza requiresInvoice', () => {
-    const result = parseCreateCustomerRequest({
-      ...validPhysical,
-      billingMode: 'invoice',
-      fiscalRegime: '616',
-      email: 'maria@example.com',
-      internal: { requiresInvoice: false },
-      address: { ...validPhysical.address, postalCode: '22000' }
-    })
-
-    expect(result.success).toBe(true)
-    expect(result.success && result.data.internal?.requiresInvoice).toBe(true)
-  })
-
-  it('modo factura: sigue rechazando un RFC inválido', () => {
-    const result = parseCreateCustomerRequest({
-      ...validPhysical,
-      rfcId: 'ABC',
-      billingMode: 'invoice',
-      fiscalRegime: '616',
-      email: 'maria@example.com',
-      address: { ...validPhysical.address, postalCode: '22000' }
-    })
-
-    expect(result.success).toBe(false)
+    expect(result.data.internal).toMatchObject({ requiresInvoice: false, tags: ['a'] })
   })
 })
 

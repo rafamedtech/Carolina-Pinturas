@@ -6,14 +6,12 @@ import type { SiigoCustomer, SiigoCustomerMutationInput } from '~/types/siigo'
 import { SAT_FISCAL_REGIMES } from '~/utils/satFiscalRegimes'
 import { siigoCustomerMutationInput } from '~/utils/siigoCustomerMutation'
 import {
-  BASIC_NAME_PLACEHOLDER,
   basicCustomerName,
-  isGenericRfc,
-  isSyntheticEmail,
   splitPhysicalName
 } from '~/utils/customerTypology'
 import { normalizeSiigoMexicoCityCode, siigoMexicoCityOptions } from '~/utils/siigoMexicoCities'
 import { SIIGO_MEXICO_COUNTRY_CODE } from '~/utils/siigoMexicoCountry'
+import { SIIGO_UPDATE_STREET_MAX_LENGTH, siigoStreetShortening } from '~/utils/siigoStreet'
 import { normalizeSiigoMexicoStateCode, SIIGO_MEXICO_STATES } from '~/utils/siigoMexicoStates'
 
 const props = withDefaults(defineProps<{
@@ -22,22 +20,17 @@ const props = withDefaults(defineProps<{
   errorMessage?: string
   activeOverride?: boolean
   notice?: string
-  invoiceMode?: boolean
   /** Cliente sin factura: solo nombre, alias, teléfono y domicilio (texto libre). */
   basicMode?: boolean
-  /**
-   * Pasar un cliente sin factura a «Requiere factura»: exige los datos fiscales de
-   * Siigo y guarda la bandera junto con el contacto, en una sola operación.
-   */
-  activateInvoice?: boolean
+  /** Rótulo en minúsculas para los avisos: «cliente» o «proveedor». */
+  entityLabel?: string
 }>(), {
   saving: false,
   errorMessage: '',
   activeOverride: undefined,
   notice: '',
-  invoiceMode: false,
   basicMode: false,
-  activateInvoice: false
+  entityLabel: 'cliente'
 })
 
 const emit = defineEmits<{
@@ -111,28 +104,6 @@ const schema = z.object({
   if (!normalizeSiigoMexicoCityCode(data.stateCode, data.cityCode)) {
     ctx.addIssue({ code: 'custom', path: ['cityCode'], message: 'Selecciona una ciudad del estado.' })
   }
-  if (props.activateInvoice) {
-    if (isGenericRfc(rfc)) {
-      ctx.addIssue({ code: 'custom', path: ['rfcId'], message: 'Escribe el RFC real del cliente; el genérico no sirve para facturar.' })
-    }
-    if (!data.email) {
-      ctx.addIssue({ code: 'custom', path: ['email'], message: 'Escribe el correo del cliente.' })
-    }
-    if (isSyntheticEmail(data.email)) {
-      ctx.addIssue({ code: 'custom', path: ['email'], message: 'Escribe un correo real; el generado automáticamente no sirve para facturar.' })
-    }
-  }
-  if (props.invoiceMode || props.activateInvoice) {
-    if (!data.active) {
-      ctx.addIssue({ code: 'custom', path: ['active'], message: 'El cliente debe estar activo para facturar.' })
-    }
-    if (!data.fiscalRegime) {
-      ctx.addIssue({ code: 'custom', path: ['fiscalRegime'], message: 'Selecciona el régimen fiscal.' })
-    }
-    if (!/^\d{5}$/.test(data.postalCode)) {
-      ctx.addIssue({ code: 'custom', path: ['postalCode'], message: 'El código postal fiscal debe tener 5 dígitos.' })
-    }
-  }
 
   const tags = data.internalTags.split(',').map(tag => tag.trim()).filter(Boolean)
   if (tags.length > 20) ctx.addIssue({ code: 'custom', path: ['internalTags'], message: 'Usa máximo 20 etiquetas.' })
@@ -183,6 +154,13 @@ const personTypeOptions = [
 ]
 const isPhysical = computed(() => state.personType === 'Physical')
 const hasChanges = computed(() => JSON.stringify(state) !== initialState.value)
+// Siigo Nube guarda solo 20 caracteres de la calle (sonda real del 2026-12-20): lo
+// que se escriba de más se abrevia al guardar y no se puede recuperar después.
+// Solo aplica a lo que el usuario cambió; la calle vigente de Siigo ya cabe.
+const domicilioShortening = computed(() => {
+  const typed = state.domicilio.trim()
+  return typed === initialDomicilio.value ? null : siigoStreetShortening(typed)
+})
 
 watch(() => [props.customer, props.activeOverride] as const, () => {
   const input = siigoCustomerMutationInput(props.customer, { active: props.activeOverride })
@@ -191,24 +169,20 @@ watch(() => [props.customer, props.activeOverride] as const, () => {
     [input.address.street, input.address.exteriorNumber, input.address.interiorNumber].filter(Boolean).join(' '),
     input.address.colony
   ].filter(Boolean).join(', ')
-  // Al activar factura se vacían los valores genéricos para que se capturen los reales.
-  const clearGeneric = props.activateInvoice
   initialDomicilio.value = domicilio
   Object.assign(state, {
     nombre: basicCustomerName(input.name),
     domicilio,
     personType: input.personType,
     nombres: input.personType === 'Physical' ? input.name[0] || '' : '',
-    apellidos: input.personType === 'Physical'
-      ? (clearGeneric && input.name[1] === BASIC_NAME_PLACEHOLDER ? '' : input.name[1] || '')
-      : '',
+    apellidos: input.personType === 'Physical' ? input.name[1] || '' : '',
     razonSocial: input.personType === 'Physical' ? '' : input.name.join(' '),
-    rfcId: clearGeneric && isGenericRfc(input.rfcId) ? '' : input.rfcId,
+    rfcId: input.rfcId,
     commercialName: input.commercialName || '',
     branchOffice: input.branchOffice == null ? '' : String(input.branchOffice),
     fiscalRegime: input.fiscalRegime || '',
     active: input.active ?? true,
-    email: clearGeneric && isSyntheticEmail(input.email) ? '' : input.email || '',
+    email: input.email || '',
     phone: normalizePhone(input.phone),
     comments: input.comments || '',
     sellerId: input.sellerId == null ? '' : String(input.sellerId),
@@ -225,7 +199,7 @@ watch(() => [props.customer, props.activeOverride] as const, () => {
     internalCode: input.internal?.code || '',
     internalNotes: input.internal?.notes || '',
     internalTags: input.internal?.tags.join(', ') || '',
-    internalRequiresInvoice: props.activateInvoice || (input.internal?.requiresInvoice ?? false)
+    internalRequiresInvoice: input.internal?.requiresInvoice ?? false
   })
   initialState.value = JSON.stringify(state)
 }, { immediate: true })
@@ -321,7 +295,7 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
       v-if="errorMessage"
       color="error"
       variant="subtle"
-      title="No se pudo guardar el cliente"
+      :title="`No se pudo guardar el ${entityLabel}`"
       :description="errorMessage"
       icon="i-lucide-circle-alert"
     />
@@ -369,6 +343,11 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
           hint="Texto libre: calle, número y colonia"
           class="sm:col-span-2"
         >
+          <template v-if="domicilioShortening" #help>
+            <span class="text-warning" data-testid="street-limit-warning" role="status">
+              Siigo Nube solo guarda {{ SIIGO_UPDATE_STREET_MAX_LENGTH }} caracteres del domicilio: se guardará «{{ domicilioShortening.saved }}».
+            </span>
+          </template>
           <UTextarea
             v-model="state.domicilio"
             class="w-full"
@@ -400,11 +379,8 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
               v-model="state.personType"
               :items="personTypeOptions"
               orientation="horizontal"
-              :disabled="saving || activateInvoice"
+              :disabled="saving"
             />
-            <template v-if="activateInvoice" #hint>
-              Siigo no permite cambiarlo en un cliente existente.
-            </template>
           </UFormField>
           <div
             data-testid="customer-status-controls"
@@ -413,7 +389,7 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
             <UFormField name="active">
               <USwitch v-model="state.active" label="Cliente activo" :disabled="saving" />
             </UFormField>
-            <UFormField v-if="!invoiceMode && !activateInvoice" name="internalRequiresInvoice">
+            <UFormField name="internalRequiresInvoice">
               <USwitch
                 v-model="state.internalRequiresInvoice"
                 label="Requiere factura"
@@ -550,7 +526,7 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
       </div>
     </UCard>
 
-    <UCard v-if="!invoiceMode && !basicMode">
+    <UCard v-if="!basicMode">
       <template #header>
         <h2 class="font-semibold text-highlighted">
           Control interno
@@ -601,7 +577,7 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
         @click="emit('cancel')"
       />
       <UButton
-        :label="invoiceMode ? 'Guardar y continuar' : activateInvoice ? 'Guardar y activar factura' : 'Guardar cambios'"
+        label="Guardar cambios"
         icon="i-lucide-save"
         type="submit"
         :loading="saving"

@@ -4,11 +4,36 @@ Siigo sigue siendo la fuente de verdad de los clientes. La tipología se **deriv
 
 | Tipo | Condición | Datos |
 | --- | --- | --- |
-| Interno | `internal.internal_orders = true` | Flujo de pedidos internos sin cambios; siempre factura. Solo se etiqueta «Interno». |
-| Regular · factura | `internal.requires_invoice = true` | Datos fiscales completos de Siigo: tipo de persona, RFC, régimen fiscal, correo, dirección formal con códigos de ciudad. |
-| Sin factura | `internal.requires_invoice = false` | Solo nombre, alias (`commercial_name`), teléfono y domicilio (texto libre en `address.street`). |
+| Interno | `internal.internal_orders = true` | Flujo de pedidos internos sin cambios; siempre factura. Solo se etiqueta «Interno». **Se gestiona solo en Siigo.** |
+| Regular · factura | `internal.requires_invoice = true` | Datos fiscales completos de Siigo: tipo de persona, RFC, régimen fiscal, correo, dirección formal con códigos de ciudad. **Se gestiona solo en Siigo.** |
+| Sin factura | `internal.requires_invoice = false` | Solo nombre, alias (`commercial_name`), teléfono y domicilio (texto libre en `address.street`, máximo 20 caracteres en Siigo). Se crea y edita en Pinturas. |
 
 Los proveedores no se clasifican (la tipología aplica solo a clientes). Código: `app/utils/customerTypology.ts`.
+
+## Clientes con factura: gestión en Siigo
+
+Decisión (2026-12-20, tras la sonda de «Límite de la calle»): Siigo recorta `address.street` a 20 caracteres, nunca devuelve `address.address` y PostgreSQL tampoco guarda el domicilio, así que cada PUT desde Pinturas sobrescribía el domicilio fiscal con la calle recortada. Los clientes con factura (`customerManagedInSiigo`: tipología `internal` o `invoice`) **se crean y editan solo en Siigo**; en Pinturas se traen con **Actualizar** (sincronización del catálogo).
+
+- `PUT /api/siigo/customers/[id]` responde `409` con `data.code = 'siigo_managed'` («Los clientes con factura se editan en Siigo. Actualiza el catálogo para ver los cambios.») si el cliente local es interno o tiene `requires_invoice` o si el cuerpo trae `internal.requiresInvoice: true`. No llama a Siigo ni escribe en PostgreSQL. Sin fila local responde `409` con `data.code = 'not_synced'` («Actualiza el catálogo e inténtalo de nuevo.»; falla cerrado). La guarda solo aplica a registros con rol cliente (cliente o cliente + proveedor); un registro solo-proveedor (`isSupplierOnlyRoles`, `app/utils/customerTypology.ts`) no se bloquea.
+- `POST /api/siigo/customers` responde `409 siigo_managed` («Los clientes con factura se crean en Siigo; usa Actualizar para traerlos.») con `billingMode: 'invoice'` y con el contrato anterior (sin `billingMode`) cuando el RFC no es genérico. El alta básica y el contrato anterior con RFC genérico no cambian.
+- `CustomerCreateModal` ofrece solo el alta básica y una nota que remite a Siigo; ya no tiene «Requiere factura» ni campos fiscales.
+- El detalle de un cliente con factura (se decide por los roles del registro, no por la ruta: un cliente + proveedor con factura también se bloquea visto desde `/proveedores/[id]`) oculta Editar, Desactivar/Activar y Archivar (todos usan el PUT) y muestra la alerta «Cliente administrado en Siigo» («Este cliente factura: se administra en Siigo. Edítalo, actívalo o archívalo allí y pulsa Actualizar aquí.»). Siguen disponibles los roles (`PATCH …/roles`) y «Requiere factura» (`PATCH …/invoice-requirement`), que tienen endpoints propios (desmarcar la bandera de un cliente que factura es solo de admin; ver «Limitaciones conocidas»). Código interno, notas y etiquetas de esos clientes quedan de solo lectura.
+- Proveedores quedan fuera de este cambio: un registro solo-proveedor se sigue editando con el formulario completo, aunque tenga `requires_invoice` (seguimiento aparte). Si activan «Requiere factura» en el PUT, siguen sujetos a la validación de datos fiscales (400 si faltan).
+- Si el PUT responde `409` (`siigo_managed` o `not_synced`) mientras alguien edita, el detalle cierra el formulario y recarga el cliente para mostrar el aviso y los botones correctos.
+- Los clientes sin factura se siguen creando y editando aquí, con el aviso del límite de 20 caracteres en el domicilio.
+
+Efecto operativo: quien creaba o editaba clientes con factura en Pinturas debe hacerlo en Siigo y pulsar Actualizar.
+
+Limitaciones conocidas del bloqueo:
+
+- **Regla única del bloqueo duro: solo un administrador puede cambiar `requires_invoice` de `true` a `false`** (`canClearInvoiceRequirement`, `app/utils/roleAccess.ts`). Activar (false → true) y repetir el mismo valor no se bloquean para ningún rol de captura; un interno con la bandera en `false` puede activarla cualquier rol. Se aplica igual en servidor y UI:
+  - `PATCH …/invoice-requirement` (conserva `ORDER_ENTRY_ROLES`): si el cuerpo es `requiresInvoice: false`, el valor local es `true` y el rol no es admin → `403` con `data.code = 'siigo_managed'` («Solo un administrador puede dejar de requerir factura a un cliente que factura; los clientes con factura se administran en Siigo.»). Vale también para registros solo-proveedor.
+  - `PUT …/[id]` de un solo-proveedor con `requires_invoice` `true`: si el cuerpo trae `internal` (la bandera llega `false` por omisión en el esquema) y el rol no es admin → el mismo `403`. Sin `internal` en el cuerpo la bandera no se toca. Se eligió esta lectura (en vez de conservar el valor local) por ser la más simple y no depender del comportamiento de la capa de persistencia.
+  - UI (`CustomerInvoiceRequirement.vue`): el interruptor queda deshabilitado para no-admin solo cuando el valor actual es `true`, con «Solo un administrador puede cambiarlo; se administra en Siigo.» (enlazado por `aria-describedby`). Al admin le advierte que desmarcarlo deja al cliente editable desde Pinturas y que **su domicilio volverá a recortarse a 20 caracteres** al guardar. Un `403 siigo_managed` recarga el cliente y restablece el interruptor; el aviso «Completa en Siigo: …» también lo restablece.
+- **Los roles de un cliente que factura solo los cambia un administrador.** `PATCH …/roles` (`ORDER_LOGISTICS_ROLES`) lee la fila local tras validar el cuerpo; si tiene `requires_invoice` o `internal_orders` y el rol no es admin → `403 siigo_managed` («Los roles de un cliente que factura solo los cambia un administrador; se administra en Siigo.»). Evita fabricar la exención «solo-proveedor» (`{customer:false, supplier:true}` → PUT libre → restaurar). Sin fila local no bloquea (sigue el 404). La UI muestra la tarjeta de roles de solo lectura a los no-admin en esos clientes.
+- **La guarda decide con el estado local, no con Siigo (límite de diseño).** Se apoya en `internal_orders`/`requires_invoice` de PostgreSQL. Los clientes importados con la bandera en `false` se tratan como básicos hasta que alguien la active; el alta o la edición real con factura se hace en Siigo.
+- **Proveedores no se bloquean** (ver arriba).
+- **El alta básica con calle larga no se ha probado contra Siigo real.** La sonda solo probó el PUT. El domicilio del `POST` (donde solo viaja `address.address`/`street` según el payload de alta) podría recortarse o descartarse igual que en el PUT. Queda como verificación pendiente; el aviso de 20 caracteres del modal de alta tampoco existe todavía.
 
 ## Clientes sin factura en Siigo
 
@@ -24,8 +49,8 @@ Se crean igualmente en Siigo (los pedidos siguen re-consultando al cliente allí
 `POST /api/siigo/customers` (`parseCreateCustomerRequest`, `server/utils/customer-validation.ts`):
 
 - `billingMode: 'basic'` → `{ name, commercialName?, phone?, domicilio, confirmDuplicate? }`. Cualquier dato fiscal enviado se ignora. Es idempotente (ver «Alta básica: duplicados y límite»).
-- `billingMode: 'invoice'` → payload fiscal de `createCustomerSchema` y además exige `fiscalRegime`, `email` y `address.postalCode`; fuerza `internal.requiresInvoice = true`.
-- Sin `billingMode` → contrato anterior (compatibilidad).
+- `billingMode: 'invoice'` → `409 siigo_managed` (los clientes con factura se crean en Siigo; ver «Clientes con factura: gestión en Siigo»).
+- Sin `billingMode` → contrato anterior (compatibilidad): con RFC genérico entra al alta básica; con RFC real, `409 siigo_managed`.
 
 La respuesta (POST y `PUT /api/siigo/customers/[id]`) incluye `internal` para que catálogo, pedido y detalle conozcan la tipología sin recargar.
 
@@ -43,12 +68,34 @@ Con el RFC genérico `XAXX010101000` Siigo no rechaza duplicados, así que el al
   - Candados `pg_try_advisory_xact_lock(hashtextextended(clave, 0))` por usuario y por nombre; si están tomados, falla de inmediato: `429 busy` (usuario) o `409 busy` (nombre; la UI lo muestra como error, no como duplicado). Al reintentar, la alta ya terminada se devuelve como `existing: true`.
   - Transacción con tope de 60 s (Siigo expira a los 15 s) y espera de pool de 5 s.
 - **Orfandad:** si Siigo ya creó el cliente y la transacción falla después (expiración `P2028`, conexión perdida, fallo del `COMMIT`), la respuesta es el mismo `500` de conciliación pendiente (`data: { siigoCustomerId, synchronization: 'pending' }`: «No repitas la operación»). Un fallo anterior al POST no usa ese mensaje.
-- `billingMode: 'invoice'` rechaza con `400` «Para requerir factura faltan datos fiscales: …» si el RFC es genérico o el correo es sintético (`missingInvoiceFiscalData`, el mismo criterio que PUT/PATCH).
 
 **Residual aceptado (seguimiento, requiere migración):** el candado vive solo mientras dura la transacción y cada instancia de Vercel tiene su propio semáforo, así que con varias instancias pueden coincidir altas distintas (el dedup las detecta si la primera ya confirmó). La solución estructural es una tabla de reservas de claves (`usuario`/`nombre normalizado`) con restricción única, más índices sobre el nombre normalizado y `(created_by_email, created_at)`; no se incluyó por requerir migración.
 
 ## Activar «Requiere factura» en un cliente sin factura
 
-En el detalle, si faltan datos fiscales (`missingInvoiceFiscalFields`: RFC real, régimen, correo real, código postal y los de `missingSiigoCustomerFields`), el interruptor abre `CustomerEditForm` con `activate-invoice`. Un solo `PUT /api/siigo/customers/[id]` actualiza el contacto en Siigo y guarda `requires_invoice = true` en PostgreSQL. Si el cliente ya tiene todos los datos, el interruptor usa `PATCH …/invoice-requirement` como antes.
+Los datos fiscales ya no se capturan en Pinturas. En el detalle, si faltan datos fiscales (`missingInvoiceFiscalFields`: RFC real, régimen, correo real, código postal y los de `missingSiigoCustomerFields`), el interruptor no abre ningún formulario: avisa «Completa en Siigo: …, pulsa Actualizar y vuelve a activarlo». Cuando el cliente (ya actualizado desde Siigo) tiene todos los datos, el interruptor usa `PATCH …/invoice-requirement`, que valida contra Siigo y guarda `requires_invoice = true`. Un `PUT` con `internal.requiresInvoice: true` se rechaza (`409 siigo_managed`).
 
-Limitación: Siigo no permite cambiar el tipo de persona de un cliente existente, así que un cliente sin factura (persona física) no puede convertirse en persona moral; en ese caso se crea uno nuevo con factura.
+Limitación: Siigo no permite cambiar el tipo de persona de un cliente existente, así que un cliente sin factura (persona física) no puede convertirse en persona moral; en ese caso se crea uno nuevo con factura en Siigo.
+
+## Límite de la calle (`address.street`) en Siigo Nube
+
+**Conclusión (sonda real del 2026-12-20): el límite de 20 caracteres sigue vigente y no hay dónde guardar el domicilio completo.** Se mantiene `SIIGO_UPDATE_STREET_MAX_LENGTH = 20` (`app/utils/siigoStreet.ts`) y el abreviado de `siigoStreetForPublicApi`.
+
+Sonda: `node scripts/probe-siigo-customer-street.mjs --yes` (solo escribe sobre el cliente autorizado «RAFAEL AMED VALENZUELA GONZALEZ»; busca por nombre exacto y se detiene si hay 0 o más de 1 coincidencia; respalda el GET completo fuera del repo; restaura y verifica por GET en un `finally`). Cuerpo del PUT generado con el `buildSiigoCustomerUpdatePayload` real, cambiando solo la calle.
+
+| Variante del PUT | Calle enviada | Respuesta | GET posterior |
+| --- | --- | --- | --- |
+| Cuerpo del builder (`address` completo + `street` abreviado) | 20, 21, 40, 100, 256 | `200` | `street` = lo abreviado (≤ 20); **`address.address` no se devuelve** |
+| `street` completo (sin abreviar) | 20 | `200` | `street` de 20 |
+| `street` completo (sin abreviar) | 21, 40, 100, 256 | `400 length_max`: «The field street only allows a maximum length of 20 characters» | sin cambios |
+| Solo `address.address` (sin `street`, como el alta) | 20, 40, 256 | `200` | `street` queda **vacío**: `address.address` se descarta |
+
+Consecuencias:
+
+- `address.address` es ignorado por Siigo en PUT (se acepta, no se guarda ni se devuelve). Se sigue enviando porque el contrato lo documenta y no estorba, pero **no conserva nada**.
+- PostgreSQL tampoco guarda el domicilio (`customerPayloadWithoutAddress`): la calle abreviada de Siigo es lo único que existe. El comentario anterior «PostgreSQL mantiene siempre el valor completo» era incorrecto.
+- Un domicilio de más de 20 caracteres se **abrevia de forma irreversible** al guardar. Lo que se pudo hacer sin migración:
+  - `CustomerEditForm` avisa antes de guardar («Siigo Nube solo guarda 20 caracteres… se guardará «X»») en Domicilio (cliente sin factura, solo si el usuario lo cambió). Los clientes con factura ya no se editan en Pinturas (ver arriba), que era donde más se perdía el domicilio.
+  - Editar sin tocar el domicilio reenvía la calle vigente de Siigo (ya ≤ 20); `siigoStreetForPublicApi` es idempotente sobre ella, así que no se acorta más ni se pierde nada adicional.
+  - `normalizeAddress` devuelve el valor más largo entre `street` y `address` (antes preguntaba primero por `street`, el truncado) por si Siigo empezara a devolver ambos.
+- **Seguimiento (requiere migración y plan de rollback, fuera de este cambio):** para conservar el domicilio completo hay que guardarlo aparte (p. ej. columna en `siigo_customers` o campo `internal.notes`) y mostrarlo desde ahí.
