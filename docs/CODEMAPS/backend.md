@@ -83,7 +83,7 @@ GET  /api/inventory/valuation → admin → inventoryValuation
 
 ### Gastos, repartidores, reportes
 GET|POST /api/expenses · PUT|DELETE /api/expenses/[id] → LOG → expenses
-GET|POST /api/internal-expenses · POST /api/internal-expenses/[id]/void → LOG → internal-expenses (autoconsumo: salida `consumo_interno` a costo; anular = reversa automática). Costos solo con `canViewPurchaseFinancials`. Ver `docs/gastos-internos.md`
+GET /api/internal-expenses → LOG · POST, POST /[id]/void → admin, mostrador (`INTERNAL_EXPENSE_WRITE_ROLES`) → internal-expenses (autoconsumo: salida `consumo_interno` a costo; anular = reversa automática). Costos solo con `canViewPurchaseFinancials`. Ver `docs/gastos-internos.md`
 GET  /api/repartidores → ENT · POST, GET /[id] → LOG → repartidores
 GET  /api/dashboard/summary → LOG → dashboard-period
 GET  /api/reports/summary → admin → reports (sales_orders, payments, expenses, purchase_invoices, internal_expenses: reclasifica autoconsumo de material a operativos)

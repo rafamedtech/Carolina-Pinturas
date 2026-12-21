@@ -2,6 +2,7 @@
 import { createCurrencyFormatter } from '@rafamedtech/nuxt-shared/utils'
 import type { ListLayoutConfig } from '~/types/list'
 import { PAYMENT_METHODS, paymentMethodLabel } from '~/utils/orderPayment'
+import { canWriteInternalExpenses } from '~/utils/roleAccess'
 import { tableQueryField, tableQueryText, tableQueryPage, tableQueryRange } from '~/utils/tableQuery'
 import type { OrderDateRange } from '~/types/orders'
 import type { CreateExpenseInput, ExpenseListResponse, ExpenseRecord } from '~/types/expenses'
@@ -198,7 +199,7 @@ const listConfig = computed<ListLayoutConfig>(() => ({
   ],
   tabs: EXPENSE_TABS,
   tabsLabel: 'Tipo de gasto',
-  create: canWrite.value ? { label: 'Agregar gasto', items: expenseCreateItems(kind => emit('create', kind)) } : undefined,
+  create: canWrite.value ? { label: 'Agregar gasto', items: expenseCreateItems(kind => emit('create', kind), canWriteInternalExpenses(user.value?.role)) } : undefined,
   pagination: { mode: 'server', label: 'gastos', totalLabel: 'Total gastado:', pageSize }
 }))
 </script>

@@ -15,7 +15,7 @@ C = consulta · R = registra · A = autoriza o revierte · — = sin acceso
 | Anular pagos y cobros (con motivo) | A | — | — | — | — | — |
 | Crédito del pedido y cobros a varios pedidos (`/cobranza`) | R/A | — | — | — | — | C |
 | Gastos (sin abono de compra) | R/A | R | R | — | — | C |
-| Gastos internos (autoconsumo): registrar y anular | R/A | R/A (sin costos) | R/A (sin costos) | — | — | C |
+| Gastos internos (autoconsumo): registrar y anular | R/A | R/A (sin costos) | C (sin costos) | — | — | C |
 | Compras: crear, editar, confirmar, cancelar | R/A | — | — | — | — | C |
 | Compras: consultar y **registrar recepciones** | R | R (sin costos ni facturas) | — | — | — | C |
 | Compras: anular recepción | A | — | — | — | — | — |
@@ -27,7 +27,7 @@ C = consulta · R = registra · A = autoriza o revierte · — = sin acceso
 | Catálogo de productos y precios | R/A | — | — | — | — | C |
 | Corte de caja | Pendiente CVR-09 | | | | | |
 
-Vendedor no opera inventario, salvo el autoconsumo: como gestiona los gastos, registra y anula gastos internos, que descuentan o devuelven existencias (decisión de negocio, mismo alcance que los gastos operativos).
+Vendedor no opera inventario: consulta los gastos internos, pero solo admin y mostrador los registran y anulan, porque descuentan o devuelven existencias (`INTERNAL_EXPENSE_WRITE_ROLES`; `POST /api/internal-expenses` y `/[id]/void` responden 403 a los demás). El botón «Agregar gasto» de vendedor solo ofrece «Gasto operativo».
 
 Mostrador ve las compras con cantidades, recibido y recepciones; el servidor envía costos, totales, saldos, facturas y abonos en cero o vacíos (`purchaseViewForRole` en `server/utils/purchase-visibility.ts`). Es el mismo criterio que oculta a los roles operativos los gastos vinculados a abonos de compra.
 
