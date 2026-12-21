@@ -308,6 +308,23 @@ describe('CustomerEditForm', () => {
       })
     })
 
+    it('al editar solo el alias conserva el nombre y apellidos vigentes sin repartirlos de nuevo', async () => {
+      wrapper = await mountSuspended(CustomerEditForm, {
+        props: { customer: { ...basicCustomer, name: ['MARIA', 'DE LA CRUZ'] }, basicMode: true }
+      })
+
+      await wrapper.find(`#${inputByLabel('Alias').id}`).setValue('Pinturas Maria')
+      await wrapper.find('form').trigger('submit')
+
+      await vi.waitFor(() => {
+        if (!wrapper?.emitted('submit')) throw new Error('Aún no se emite submit.')
+      })
+      expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({
+        name: ['MARIA', 'DE LA CRUZ'],
+        commercialName: 'Pinturas Maria'
+      })
+    })
+
     it('al cambiar el domicilio lo guarda como texto libre en la calle', async () => {
       wrapper = await mountSuspended(CustomerEditForm, { props: { customer: basicCustomer, basicMode: true } })
 
@@ -342,6 +359,50 @@ describe('CustomerEditForm', () => {
 
       await wrapper.find(`#${inputByLabel('Domicilio').id}`).setValue('Calle 5')
       expect(wrapper.find('[data-testid="street-limit-warning"]').exists()).toBe(false)
+    })
+  })
+  describe('proveedor con formulario completo', () => {
+    const streetInput = () => wrapper!.find(`#${inputByLabel('Calle').id}`)
+
+    it('avisa qué calle quedará en Siigo solo si se cambió y pasa de 20 caracteres', async () => {
+      wrapper = await mountSuspended(CustomerEditForm, {
+        props: { customer: { ...customer, address: { ...customer.address, street: 'BOULEVARD (BLVD.) MANUEL J. CLOUTHIER' } }, entityLabel: 'proveedor' }
+      })
+
+      // La calle vigente no se tocó: sin aviso aunque exceda 20 caracteres.
+      expect(wrapper.find('[data-testid="street-limit-warning"]').exists()).toBe(false)
+
+      await streetInput().setValue('AVENIDA REVOLUCION NUMERO UNO')
+      const warning = wrapper.find('[data-testid="street-limit-warning"]')
+      expect(warning.exists()).toBe(true)
+      expect(warning.attributes('role')).toBe('status')
+      expect(warning.text()).toContain('20 caracteres')
+      expect(warning.text()).toContain('se guardará «')
+
+      await streetInput().setValue('Calle 5')
+      expect(wrapper.find('[data-testid="street-limit-warning"]').exists()).toBe(false)
+    })
+
+    it('«Requiere factura» queda deshabilitado con nota enlazada para un no-admin cuando ya es true', async () => {
+      wrapper = await mountSuspended(CustomerEditForm, { props: { customer } })
+
+      const invoiceSwitch = wrapper.findAllComponents({ name: 'USwitch' })
+        .find(component => component.props('label') === 'Requiere factura')!
+      const control = invoiceSwitch.find('[role="switch"]')
+      const note = wrapper.find('[data-testid="invoice-requirement-locked"]')
+      expect(control.attributes('disabled')).toBeDefined()
+      expect(note.text()).toBe('Solo un administrador puede dejar de requerir factura.')
+      expect(control.attributes('aria-describedby')).toBe(note.attributes('id'))
+    })
+
+    it('«Requiere factura» sigue editable si el valor inicial es false', async () => {
+      const withoutInvoice = { ...customer, internal: { ...customer.internal!, requires_invoice: false } }
+      wrapper = await mountSuspended(CustomerEditForm, { props: { customer: withoutInvoice } })
+
+      const control = wrapper.findAllComponents({ name: 'USwitch' })
+        .find(component => component.props('label') === 'Requiere factura')!.find('[role="switch"]')
+      expect(control.attributes('disabled')).toBeUndefined()
+      expect(wrapper.find('[data-testid="invoice-requirement-locked"]').exists()).toBe(false)
     })
   })
 })

@@ -4,6 +4,10 @@ const props = defineProps<{
   supplier: boolean
   editable: boolean
   saving: boolean
+  /** Por qué no se pueden cambiar los roles (se enlaza a los interruptores con aria-describedby). */
+  lockedMessage?: string
+  /** Cambia para descartar interruptores ya movidos y volver a los valores reales. */
+  resetSignal?: number
 }>()
 
 const emit = defineEmits<{
@@ -17,6 +21,14 @@ watch(() => [props.customer, props.supplier] as const, ([customer, supplier]) =>
   customerRole.value = customer
   supplierRole.value = supplier
 })
+
+watch(() => props.resetSignal, () => {
+  customerRole.value = props.customer
+  supplierRole.value = props.supplier
+})
+
+const noteId = useId()
+const describedBy = computed(() => (!props.editable && props.lockedMessage ? noteId : undefined))
 
 const valid = computed(() => customerRole.value || supplierRole.value)
 const changed = computed(() =>
@@ -48,13 +60,23 @@ function save() {
         label="Cliente"
         description="Aparece en el catálogo de Clientes."
         :disabled="!editable || saving"
+        :aria-describedby="describedBy"
       />
       <USwitch
         v-model="supplierRole"
         label="Proveedor"
         description="Aparece en Proveedores y puede asociarse a gastos."
         :disabled="!editable || saving"
+        :aria-describedby="describedBy"
       />
+      <p
+        v-if="!editable && lockedMessage"
+        :id="noteId"
+        class="text-sm text-muted"
+        data-testid="roles-locked"
+      >
+        {{ lockedMessage }}
+      </p>
       <p v-if="!valid" class="text-sm text-error">
         Selecciona al menos un rol.
       </p>

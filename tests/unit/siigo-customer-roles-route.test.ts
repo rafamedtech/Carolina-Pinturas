@@ -61,6 +61,21 @@ describe('PATCH /api/siigo/customers/[id]/roles', () => {
     expect(mocks.update).not.toHaveBeenCalled()
   })
 
+  it('un solo-proveedor con requires_invoice también da 403 a un no-admin', async () => {
+    mocks.local.mockResolvedValue({
+      requires_invoice: true,
+      internal_orders: false,
+      roles: { customer: false, supplier: true }
+    })
+
+    await expect(call({ customer: true, supplier: true })).rejects.toMatchObject({
+      statusCode: 403,
+      statusMessage: message,
+      data: { code: 'siigo_managed' }
+    })
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
   it('admin sí puede cambiar los roles de un cliente con factura', async () => {
     as('admin')
     mocks.local.mockResolvedValue({ requires_invoice: true, internal_orders: false, roles })

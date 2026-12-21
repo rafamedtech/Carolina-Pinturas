@@ -5,11 +5,12 @@ import type { SiigoCustomer, SiigoCustomerMutationInput } from '~/types/siigo'
 import { SAT_FISCAL_REGIMES } from '~/utils/satFiscalRegimes'
 import { siigoCustomerPhone, siigoCustomerAddress } from '~/utils/siigoCustomer'
 import { missingSiigoCustomerFields, siigoCustomerMutationInput } from '~/utils/siigoCustomerMutation'
-import { canClearInvoiceRequirement, canManageOrderLogistics } from '~/utils/roleAccess'
+import { canManageOrderLogistics } from '~/utils/roleAccess'
 import {
   basicCustomerName,
   CUSTOMER_TYPOLOGY_COLORS,
   CUSTOMER_TYPOLOGY_LABELS,
+  canChangeCustomerRoles,
   customerManagedInSiigo,
   customerTypology,
   missingInvoiceFiscalFields
@@ -40,8 +41,10 @@ const { data: customer, status, error, refresh } = useLazyFetch<SiigoCustomer>(
   { lazy: true, server: false, key: () => `siigo-customer-${customerId.value}` }
 )
 
-// Tipología solo para clientes (los proveedores conservan todos sus datos fiscales).
-const typology = computed(() => customer.value && !isSupplierContext ? customerTypology(customer.value) : null)
+// Tipología por los roles del registro, no por la ruta: un solo-proveedor es `null` (conserva
+// todos sus datos fiscales); un cliente + proveedor sin factura abre el formulario básico
+// también desde /proveedores, porque el servidor rechaza su PUT si se activa la factura.
+const typology = computed(() => customer.value ? customerTypology(customer.value) : null)
 const isBasicCustomer = computed(() => typology.value === 'basic')
 // Con factura (interno o regular·factura): se administra solo en Siigo. Se decide por los
 // roles del registro y no por la ruta: un cliente + proveedor con factura también se
@@ -57,6 +60,13 @@ const isExpectedType = computed(() =>
     : customer.value?.internal?.roles?.customer === true
 )
 const canManageRoles = computed(() => user.value ? canManageOrderLogistics(user.value.role) : false)
+// Misma regla que el servidor: en un registro que factura solo un admin cambia los roles.
+const canEditRoles = computed(() =>
+  canManageRoles.value && canChangeCustomerRoles(customer.value?.internal, user.value?.role))
+const rolesLockedMessage = computed(() =>
+  canManageRoles.value && !canEditRoles.value
+    ? 'Solo un administrador puede cambiar los roles de un registro que factura.'
+    : '')
 const contact = computed(() => customer.value?.contacts?.[0])
 const email = computed(() => contact.value?.email || '—')
 const phone = computed(() => siigoCustomerPhone(customer.value) || '—')
@@ -92,8 +102,9 @@ const activeOverride = shallowRef<boolean | undefined>(undefined)
 const archiveOpen = shallowRef(false)
 const rolesSaving = shallowRef(false)
 const invoiceSaving = shallowRef(false)
-// Cambiarlo remonta el control de factura para descartar un interruptor ya movido.
-const invoiceControlKey = shallowRef(0)
+// Al cambiar, los controles descartan un interruptor ya movido sin remontarse (el foco se conserva).
+const invoiceResetSignal = shallowRef(0)
+const rolesResetSignal = shallowRef(0)
 const editBasic = computed(() => isBasicCustomer.value)
 
 function startEditing(options: { active?: boolean, notice?: string } = {}) {
@@ -203,13 +214,24 @@ async function saveRoles(roles: { customer: boolean, supplier: boolean }) {
       icon: 'i-lucide-circle-check'
     })
   } catch (fetchError: unknown) {
-    const response = fetchError as { data?: { statusMessage?: string }, message?: string }
+    const response = fetchError as {
+      statusCode?: number
+      data?: { statusMessage?: string, data?: { code?: string } }
+      message?: string
+    }
     toast.add({
       title: 'No se pudieron actualizar los roles',
       description: response.data?.statusMessage || response.message || 'Intenta nuevamente.',
       color: 'error',
       icon: 'i-lucide-circle-alert'
     })
+
+    // El registro pasó a facturar (o cambió el rol del usuario): se recarga para mostrar
+    // el estado real y se restablecen los interruptores.
+    if (response.statusCode === 403 && response.data?.data?.code === 'siigo_managed') {
+      rolesResetSignal.value += 1
+      await refresh()
+    }
   } finally {
     rolesSaving.value = false
   }
@@ -221,9 +243,9 @@ async function saveInvoiceRequirement(requiresInvoice: boolean) {
   if (requiresInvoice && isBasicCustomer.value) {
     const missing = missingInvoiceFiscalFields(customer.value)
     if (missing.length) {
-      // Los datos fiscales se capturan solo en Siigo; aquí solo se avisa. Se remonta el
+      // Los datos fiscales se capturan solo en Siigo; aquí solo se avisa. Se restablece el
       // control para que el interruptor vuelva al estado real (sin factura).
-      invoiceControlKey.value += 1
+      invoiceResetSignal.value += 1
       toast.add({
         title: 'Faltan datos fiscales',
         description: `Completa en Siigo: ${missing.join(', ')}, pulsa Actualizar y vuelve a activarlo.`,
@@ -268,7 +290,7 @@ async function saveInvoiceRequirement(requiresInvoice: boolean) {
     // El servidor dice que este cliente se administra en Siigo: se recarga para
     // mostrar el estado real y se restablece el interruptor.
     if (response.statusCode === 403 && response.data?.data?.code === 'siigo_managed') {
-      invoiceControlKey.value += 1
+      invoiceResetSignal.value += 1
       await refresh()
     }
   } finally {
@@ -463,7 +485,7 @@ useSeoMeta({ title: () => fullName.value })
                 <dd class="mt-1">
                   <CustomersCustomerInvoiceRequirement
                     v-if="customer.internal"
-                    :key="invoiceControlKey"
+                    :reset-signal="invoiceResetSignal"
                     :managed-in-siigo="managedInSiigo"
                     :requires-invoice="customer.internal.requires_invoice ?? false"
                     :saving="invoiceSaving"
@@ -513,7 +535,9 @@ useSeoMeta({ title: () => fullName.value })
             v-if="customer.internal"
             :customer="customer.internal.roles?.customer === true"
             :supplier="customer.internal.roles?.supplier === true"
-            :editable="canManageRoles && (!managedInSiigo || canClearInvoiceRequirement(user?.role))"
+            :editable="canEditRoles"
+            :locked-message="rolesLockedMessage"
+            :reset-signal="rolesResetSignal"
             :saving="rolesSaving"
             @save="saveRoles"
           />
