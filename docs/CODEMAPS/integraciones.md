@@ -1,4 +1,4 @@
-<!-- Generado: 2026-11-27 | commit: aa2a705 | archivos: nuxt.config.ts, .env.example, server/utils/siigo*.ts -->
+<!-- Generado: 2026-12-21 | commit: 2e99ab8 | archivos: 23 (nuxt.config.ts, .env.example, server/utils/siigo*.ts + cvr*.ts) -->
 # Integraciones — siigo-pinturas
 
 ## Variables de entorno (solo nombres)
@@ -15,7 +15,7 @@ NUXT_SHARED_LOCAL — solo desarrollo: usa ../nuxt-shared como capa (`scripts/nu
 `server/utils/siigo.ts`: OAuth (username + access_key) con token en memoria; encabezado `SiigoAPI-Application-Id`. `siigoConfigured()` condiciona cada ruta; sin configuración la UI muestra estado de conexión.
 - Lectura: productos (sincronizados a `siigo_products` al pulsar Actualizar/facturar/editar), terceros, facturas, comprobantes, catálogo SAT.
 - Escritura: productos y terceros (admin), facturas de pedido y recibos de pago (LOG) — solo con interruptores activos. Siigo no tiene recurso de pedidos: los pedidos viven solo en PostgreSQL.
-- Local: `scripts/siigo-local.mjs` simula la API en `127.0.0.1:55328` (clientes/productos desde la base local + `.local/siigo-local.json`, catálogos fijos, 403 en documentos fiscales). `pnpm dev:local` (puerto 3001) lo usa vía `.env.local-stack`.
+- Local: `scripts/siigo-local.mjs` simula la API en `127.0.0.1:55328` (clientes/productos desde la base local + `.local/siigo-local.json`, catálogos fijos, 403 en documentos fiscales). `pnpm dev:local` (puerto 3001) lo usa vía `.env.local-stack`. Sonda real del límite de `address.street` (20 caracteres): `scripts/probe-siigo-customer-street.mjs` (abreviatura en `app/utils/siigoStreet.ts`).
 - Docs: `docs/siigo-products.md`, `docs/siigo-payments.md`; skill `.agents/skills/siigo-mexico-integration`.
 
 ## Supabase
@@ -39,6 +39,9 @@ Fuente: `CVRTRANSPORT/server/utils/carolina-{reports,inventory,treasury,order-ex
 
 ## Capa `@rafamedtech/nuxt-shared`
 Componentes Detail*/List*/Reports*/Auth*/App*, catálogo Siigo México (`2/4` en selector, `02/004` en payload). Ver `nuxt-shared/docs/CODEMAPS/`.
+
+## Dependencias de marco
+nuxt `^4.7.1` y @nuxt/ui `^4.13.3` (`engines.node` >=22); `@rafamedtech/nuxt-shared` sigue en `0.13.0`. `@unovis` fuera (sin imports; sale `maplibre-gl` del lockfile). Overrides de transitivas y `minimumReleaseAgeExclude` en `pnpm-workspace.yaml`. Detalle y changelog: `docs/dependencias.md`.
 
 ## Despliegue
 Vercel. CI: `.github/workflows/ci.yml` (lint + typecheck), `db-migrate.yml` (migraciones Supabase).

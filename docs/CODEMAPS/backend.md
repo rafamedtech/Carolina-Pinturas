@@ -1,4 +1,4 @@
-<!-- Generado: 2026-11-27 | commit: aa2a705 | archivos: 89 rutas + 44 utils + 15 shared -->
+<!-- Generado: 2026-12-21 | commit: 2e99ab8 | archivos: 110 rutas + 61 utils + 22 shared -->
 # Backend — siigo-pinturas
 
 Nitro (`server/`). Sesión: `server/middleware/supabase-session.ts` renueva cookies; `server/utils/supabase.ts#getVerifiedSupabaseClaims` verifica JWT; `server/utils/auth.ts#getAppSession` mapea `claims.sub` → `app_users`; si la cuenta puede cambiar de usuario (`canSwitchUsers`: rol admin y correo en `USER_SWITCH_EMAILS`) aplica el perfil de la cookie httpOnly `pinturas-user-switch` y expone la cuenta real en `userSwitch`. Callback de Auth: `server/routes/callback.get.ts`.
@@ -25,7 +25,7 @@ GET  /api/siigo/status → admin → siigo.siigoConfigured
 GET  /api/catalog/prices → pública (lista de precios) → stored-products
 PUT  /api/internal-order-customers → admin → siigo-customer-repository.replaceInternalOrderCustomers (`bodyShopCustomerId` marca Carrocería CVR)
 
-### Pedidos (ventas y cotizaciones) — `orders.ts` (1711 l)
+### Pedidos (ventas y cotizaciones) — `orders.ts` (2011 l)
 GET  /api/orders → user → listOrders (`view=internal_customers`: admin, mostrador, consulta; incluye partidas y `cvrServiceOrder` (folio, vehículo, placas, cliente del taller); búsqueda también por folio de OT, placas y cliente del taller)
 POST /api/orders → ENT → createOrder (revalida cliente en Siigo y productos en PostgreSQL; snapshots; order-cvr-link.resolveNewOrderCvrLink: clientes internos solo admin o mostrador (order-internal-customer); Carrocería exige `cvrServiceOrderId` salvo en cotización; OT válida en CVR)
 GET  /api/orders/[id] → user → getOrder · PUT → ENT → updateOrder (cambiar a cliente interno: admin o mostrador)
@@ -75,7 +75,7 @@ GET /api/purchases/payables · POST /api/purchases/payments(/[id]/void) · POST 
 GET|POST /api/purchases/statements · GET /api/purchases/statements/[id] · POST …/[id]/actions → admin → supplier-statements.ts (conciliación manual contra PDF)
 GET /api/purchases/items → admin (consulta lee) → purchase_items de órdenes confirmadas: filtros producto/proveedor/periodo, recibido/pendiente, `isLatest`, `latest` (CVR-04)
 
-### Inventario — `inventory.ts` (500 l)
+### Inventario — `inventory.ts` (533 l)
 GET  /api/inventory/[resource] → INVR (counts/movements: INVW) → listInventory (`inventoryForRole`: sin costos salvo admin/consulta)
 POST /api/inventory/actions → INVW → executeInventory (movimientos, conteos, traspasos, almacenes; `defaultOrderWarehouse` solo admin)
 GET  /api/inventory/summary → admin,consulta
@@ -89,8 +89,8 @@ GET  /api/dashboard/summary → LOG → dashboard-period
 GET  /api/reports/summary → admin → reports (sales_orders, payments, expenses, purchase_invoices, internal_expenses: reclasifica autoconsumo de material a operativos)
 
 ## server/utils (agrupado)
-Siigo API: siigo.ts (OAuth en memoria, `siigoRequest`), siigo-errors, siigo-catalog (caché), siigo-products, siigo-product-sat, siigo-product-sync, siigo-persistence (upsert local), siigo-customers*, siigo-order-customer, siigo-invoices, siigo-invoice-reconciliation, siigo-vouchers
-Pedidos: orders, order-validation (Zod), order-payments (`ACTIVE_ORDER_PAYMENT`, `refreshOrderPaymentSummary`, anulación), receivables (crédito, cobros, saldo a una fecha), order-recipe-units, customer-balance, customer-validation
+Siigo API: siigo.ts (OAuth en memoria, `siigoRequest`), siigo-errors, siigo-catalog (caché), siigo-products, siigo-product-sat, siigo-product-sync, siigo-persistence (upsert local), siigo-customer* (dedup idempotente del alta básica en `siigo-customer-dedup`), siigo-order-customer, siigo-invoices, siigo-invoice-reconciliation, siigo-vouchers
+Pedidos: orders, order-validation (Zod), order-payments (`ACTIVE_ORDER_PAYMENT`, `refreshOrderPaymentSummary`, anulación), receivables (crédito, cobros, saldo a una fecha), order-recipe-units, customer-balance, customer-validation, customer-invoice-lock (403 `siigo_managed` en clientes que facturan: solo admin borra `requires_invoice` o cambia sus roles)
 Productos: managed-products, stored-products, product-catalog-persistence, product-compositions (recetas), product-costs, product-images (Supabase Storage), product-activity, product-unit
 Compras/inventario: purchases, payables, supplier-statements, purchase-domain, purchase-history, inventory, inventoryValuation
 Bitácora: audit (`recordAuditEvent` → `audit_events`, misma transacción; anulación de pagos y cobros, créditos, edición/borrado de gastos). Matriz: `docs/permisos.md`
@@ -98,7 +98,7 @@ Historial del pedido: order-events (`recordOrderEvent` → `sales_order_events` 
 Otros: expenses, internal-expenses, repartidores, repartidor-validation, reports, dashboard-period, ticket-printer, prisma, supabase, auth
 
 ## shared/
-schemas/{inventory,product,purchase}.ts (Zod) · types/{inventory,ticket,customerBalance,product-activity,receivables} · utils/receivables (antigüedad, `paymentCountsAsOf`) · utils/{datetime (MEXICO_TIME_ZONE), orderAmounts, paymentMethods (SAT), purchaseTotals, siigoReceiptDates, ticketEscpos, businessInfo}
+schemas/{inventory,product,purchase,payables,internal-expense}.ts (Zod) · types/{inventory,ticket,customerBalance,product-activity,purchase-history,receivables,internal-expense} · utils/receivables (antigüedad, `paymentCountsAsOf`) · utils/{datetime (MEXICO_TIME_ZONE), internalExpense, orderAmounts, paymentMethods (SAT), purchaseTotals, siigoReceiptDates, ticketEscpos, businessInfo}
 
 ## Pruebas
-`vitest run`: tests/unit (≈70), tests/nuxt (≈60, componentes). BD real: `test:inventory-db`, `test:purchases-db`, `test:receivables-db` → tests/integration.
+`vitest run`: tests/unit (97), tests/nuxt (62, componentes). BD real: `test:inventory-db`, `test:purchases-db`, `test:receivables-db` → tests/integration.

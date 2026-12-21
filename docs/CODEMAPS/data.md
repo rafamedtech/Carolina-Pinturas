@@ -1,4 +1,4 @@
-<!-- Generado: 2026-11-27 | commit: aa2a705 | archivos: prisma/schema.prisma + 37 migraciones -->
+<!-- Generado: 2026-12-21 | commit: 2e99ab8 | archivos: prisma/schema.prisma + 47 migraciones -->
 # Datos — siigo-pinturas
 
 PostgreSQL (Supabase). **Fuente de verdad del esquema: `supabase/migrations/*.sql`** (`supabase migration new`). `prisma/schema.prisma` refleja el modelo; validar con `pnpm db:validate` y `pnpm db:drift`. No usar `prisma migrate dev`. Cliente generado en `generated/prisma`.
