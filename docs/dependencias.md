@@ -65,6 +65,7 @@ dentro de los rangos ya declarados.
 | Antes de la subida de marco | — | — | 82 | 9 |
 | Tras nuxt 4.7 / @nuxt/ui 4.13 (PR A) | 17 | 41 | 49 | 7 |
 | Tras overrides y limpieza (PR B) | 3 | 21 | 1 | 0 |
+| Tras refrescar `@tiptap/*` (audit fuera de `--prod`) | 3 | 20 | 0 | 0 |
 
 Ningún paquete con hallazgos (de cualquier severidad) queda en `.output/server/node_modules`.
 
@@ -104,23 +105,53 @@ override correspondiente.
   cambiaba nada.
 - **`simple-git`, `shell-quote`**: innecesarios; desaparecen con `@nuxt/devtools` 3.4.
 
-### Residual
+### Audit fuera de `--prod` (dev/test)
 
-- **`@tiptap/core` 3.24.0 (ALTO, corregido en ≥ 3.30.5)**: @nuxt/ui 4.13 declara los 17 paquetes
-  `@tiptap/*` como dependencias y también como peers `^3`, y pnpm conserva en el lockfile las
-  versiones 3.24 auto-instaladas (`pnpm update --depth Infinity "@tiptap/*"` no las mueve). Forzar
-  solo `@tiptap/core` mezclaría versiones del editor. **No alcanzable**: la app no usa `UEditor` ni
-  ningún `@tiptap/*`, y no aparece en `.output/server` ni en `.output/public/_nuxt`. Se resolverá al
-  refrescar los peers de @nuxt/ui.
+`pnpm audit` completo (incluye cadenas de desarrollo y pruebas):
 
-Fuera de `--prod` (solo desarrollo y pruebas) quedan altos en `brace-expansion` 2.1.0
-(`@vue/test-utils` → `js-beautify` → `minimatch`), `js-yaml` 4.1.1 (`@nuxt/eslint` →
-`eslint-typegen`) y `happy-dom` 20.10.6 (`@nuxt/test-utils`). Quedan fuera de este cambio, cuya
-meta es `--prod`. Hay corrección dentro del mismo mayor (`brace-expansion` 2.1.6, `js-yaml` 4.3.2,
-`happy-dom` 20.14.7); no fuerces `brace-expansion` a ≥ 5 sin revisar a sus consumidores.
+| Momento | low | moderate | high | critical |
+| --- | --- | --- | --- | --- |
+| Antes | 4 | 29 | 11 | 0 |
+| Después | 4 | 25 | 0 | 0 |
+
+`pnpm audit --prod`: de 3 / 21 / 1 / 0 a **3 / 20 / 0 / 0** (el alto que quedaba era `@tiptap/core`).
+
+Cambios, probados uno a uno con `pnpm install` + `pnpm test` (159 archivos, 1457 pruebas, en verde tras cada uno):
+
+| Cambio | Cadena | Resultado |
+| --- | --- | --- |
+| Override `js-yaml: ^4.3.2` | `@nuxt/eslint` → `eslint-typegen` | 4.1.1 → 4.3.3. Mismo mayor |
+| `happy-dom` `^20.10.6` → `^21.0.4` en `devDependencies` (sin override) | `@nuxt/test-utils` (entorno de pruebas) | 20.10.6 → 21.0.4. **`^20.14.7` no existe**: la última 20.x es 20.14.6 y solo corrige el moderado; el alto `>=17 <=21.0.3` se corrige únicamente en 21.0.4. Es mayor nuevo pero solo se usa en pruebas; `@nuxt/test-utils` 4.5 pide `happy-dom >=20.0.11`. Las 159 suites pasan sin tocar tests |
+| Override `'brace-expansion@^2': ^2.1.7` | `@vue/test-utils` → `js-beautify` → `minimatch` 9 | 2.1.0 → 2.1.8 (corrige también el moderado de 2.1.7). El selector `@^2` deja intacto `brace-expansion` 5.1.5 de `eslint`/`minimatch` 10. Solo existe en cadena de pruebas (`pnpm why`) |
+| `@tiptap/*` re-resueltos a **3.35.3** (solo lockfile) | peers de `@nuxt/ui` | Ver abajo |
+
+**`@tiptap/*` (antes ALTO residual).** @nuxt/ui 4.13.3 declara los 17 paquetes `@tiptap/*` como
+peers `^3`, y el lockfile conservaba las versiones 3.24 / 3.27 auto-instaladas (`pnpm update` no
+las mueve). Se quitaron del lockfile todos los `@tiptap/*` (entradas de `packages` y `snapshots`) y
+se re-resolvió con `pnpm install --fix-lockfile`: ahora los 37 paquetes `@tiptap/*` están en
+**3.35.3** (y `@tiptap/y-tiptap`, otro paquete, en 3.3.3), sin mezclar versiones del editor, y `prosemirror-*`
+sigue en una sola versión. No hay cambio de `package.json` ni override. La app no usa `UEditor` ni
+`@tiptap/*`, así que no cambia el comportamiento. Como el lockfile viene de una re-resolución, el
+siguiente `pnpm install` normal ya no vuelve a 3.24.
+
+### Residual (`pnpm audit` completo: 4 low / 25 moderate / 0 high)
+
+Ninguno es alto ni crítico. Alcanzabilidad:
+
+| Paquete | Cadena | Alcanzable |
+| --- | --- | --- |
+| `hono` (14), `@hono/node-server` (4), `valibot` (1) | `@prisma/client` → `prisma` → `@prisma/dev` | No: servidor de desarrollo de Prisma (`prisma dev`); no se ejecuta ni se empaqueta |
+| `vitest` (1), `@vitest/mocker` (2), `glob` (1), `minimatch` 9 (1) | `@nuxt/test-utils` → `vitest-environment-nuxt` | No: solo pruebas. `vitest` 4.1.9 viene fijado por `@nuxt/test-utils`; el corregido es 4.1.12 |
+| `postcss-selector-parser` (2) | `@nuxt/eslint` → `eslint-plugin-vue` | No: solo lint |
+| `serialize-javascript` (1), `minimatch` 10 (1) | `@nuxt/ui` → `@nuxt/icon` → `@nuxt/devtools-kit` | No: herramientas de build/dev |
+| `semver` 6.3.1 (1) | `@rafamedtech/nuxt-shared` → `nuxt` → `@nuxt/nitro-server` (build) | No: no está en `.output` |
+
+En `--prod` quedan 3 low / 20 moderate, todos de estas mismas familias (`hono`, `valibot`,
+`@hono/node-server`, `semver`, `serialize-javascript`, `minimatch`); ninguna llega a
+`.output/server/node_modules`. Se retirarán al subir `prisma`, `nuxt` o
+`@nuxt/test-utils`. No fuerces `brace-expansion` a ≥ 5 sin revisar a sus consumidores.
 
 ## Avisos de peers conocidos
 
-`pnpm peers check` informa `@tiptap/*` (ya existía antes: `@nuxt/ui` fija 3.24 y algunas
-extensiones piden 3.27; la app no usa el editor), `vite-plugin-inspect` / `vite-dev-rpc` (piden
+`pnpm peers check` informa `vite-plugin-inspect` / `vite-dev-rpc` (piden
 vite ≤ 7; solo devtools) y `oxc-parser` para `unctx`. Ninguno afecta al build de producción.

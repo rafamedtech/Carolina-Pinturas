@@ -22,3 +22,5 @@ overrides:
   prosemirror-view: ^1.42.3
   prosemirror-model: ^1.25.13
   prosemirror-transform: ^1.13.0
+  js-yaml: ^4.3.2
+  'brace-expansion@^2': ^2.1.7
