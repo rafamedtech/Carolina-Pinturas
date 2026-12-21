@@ -200,6 +200,10 @@ model SiigoProductComponent {
   @@map("siigo_product_components")
 }
 
+/// Índices solo en SQL (Prisma no expresa índices de expresión ni parciales; ver
+/// `supabase/migrations/*_siigo_customers_alta_basica_indices.sql`):
+/// `siigo_customers_basic_name_idx` (parcial: rfc_id + nombre normalizado, alta básica) y
+/// `siigo_customers_created_by_hour_idx` (lower(created_by_email), created_at).
 model SiigoCustomer {
   id                    String    @id @db.Uuid
   name                  Json      @db.JsonB

@@ -1,11 +1,14 @@
+import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  BASIC_NAME_SQL_EXPRESSION,
   basicCustomerDedupName,
   findBasicDuplicate,
   isStrongDuplicate,
   normalizeCustomerName,
   normalizePhoneDigits
 } from '../../server/utils/siigo-customer-dedup'
+import { Prisma } from '../../generated/prisma/client'
 import type { CreateCustomerInput } from '../../server/utils/customer-validation'
 
 vi.mock('../../server/utils/prisma', () => ({ usePrisma: vi.fn() }))
@@ -97,16 +100,22 @@ describe('findBasicDuplicate', () => {
 
     await findBasicDuplicate(input(), db as never)
 
-    const [strings, ...values] = db.$queryRaw.mock.calls[0]!
+    const [strings, ...rawValues] = db.$queryRaw.mock.calls[0]!
+    // `Prisma.raw` entra como fragmento SQL (literal); el resto son parámetros enlazados.
+    const fragments = rawValues.filter(value => value instanceof Prisma.Sql) as Array<{ sql: string }>
+    const values = rawValues.filter(value => !(value instanceof Prisma.Sql))
+    expect(fragments.map(fragment => fragment.sql)).toEqual([BASIC_NAME_SQL_EXPRESSION])
     expect(values).toContain('XAXX010101000')
     expect(values).toContain('MARIA DE LOS ANGELES PEREZ')
-    const sql = strings.join('?')
+    const sql = strings.reduce((text, part, index) => text + (rawValues[index - 1] instanceof Prisma.Sql ? (rawValues[index - 1] as { sql: string }).sql : '?') + part)
     expect(sql).toContain('requires_invoice = false')
     // No devuelve proveedores y normaliza con NFD + marcas combinantes, no con una tabla fija.
     expect(sql).toContain('is_customer = true')
     expect(sql).toContain('normalize(display_name, NFD)')
     expect(sql).not.toContain('translate(')
-    expect(values).toContain('[\u0300-\u036f]')
+    // La expresión va como literal idéntico al del índice y el nombre como único parámetro de texto.
+    expect(sql).toContain(BASIC_NAME_SQL_EXPRESSION)
+    expect(values.filter(value => typeof value === 'string')).toEqual(['XAXX010101000', 'MARIA DE LOS ANGELES PEREZ'])
   })
 
   it('compara con el RFC genérico de la captura (físico o extranjero)', async () => {
@@ -160,5 +169,42 @@ describe('findBasicDuplicate', () => {
     const result = await findBasicDuplicate(input({ phone: undefined }), db as never)
 
     expect(result.kind).toBe('weak')
+  })
+})
+
+describe('índice del nombre normalizado', () => {
+  const migrationsDir = new URL('../../supabase/migrations/', import.meta.url)
+  const migrationName = readdirSync(migrationsDir).find(file => file.endsWith('_siigo_customers_alta_basica_indices.sql'))
+  const migration = migrationName ? readFileSync(new URL(migrationName, migrationsDir), 'utf8') : ''
+
+  it('la migración indexa exactamente la expresión que usa la consulta', () => {
+    expect(migrationName).toBeDefined()
+    expect(migration).toContain(`(${BASIC_NAME_SQL_EXPRESSION})`)
+    expect(migration).toMatch(/ON siigo_customers \(rfc_id, \(/)
+    expect(migration).toContain('WHERE is_customer = true AND requires_invoice = false;')
+    expect(migration).toContain('DROP INDEX IF EXISTS siigo_customers_basic_name_idx;')
+  })
+
+  it('la expresión es ASCII y sin parámetros (apta para índice y plan genérico)', () => {
+    expect(BASIC_NAME_SQL_EXPRESSION).toMatch(/^[\x20-\x7e]+$/)
+    expect(BASIC_NAME_SQL_EXPRESSION).not.toMatch(/\$\d/)
+  })
+
+  // Réplica en JS de la expresión SQL, paso a paso, para fijar que equivale a normalizeCustomerName.
+  function applySqlRule(value: string) {
+    const stripped = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    const collapsed = stripped.toUpperCase().replace(/[\t\n\v\f\r ]+/g, ' ').trim()
+    return collapsed.replace(/ [.]$/, '')
+  }
+
+  it.each([
+    ['María   de los  Ángeles', 'MARIA DE LOS ANGELES'],
+    ['  Muñoz   Çelik ', 'MUNOZ CELIK'],
+    ['Mari\u0301a Pe\u0301rez', 'MARIA PEREZ'],
+    ['OXXO .', 'OXXO'],
+    ['José   .', 'JOSE']
+  ])('regla SQL y normalizeCustomerName coinciden para %j', (raw, expected) => {
+    expect(applySqlRule(raw)).toBe(expected)
+    expect(basicCustomerDedupName(raw.endsWith(' .') ? [raw.slice(0, -2).trim(), '.'] : [raw])).toBe(expected)
   })
 })

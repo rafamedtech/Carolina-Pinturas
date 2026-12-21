@@ -7,6 +7,7 @@ import {
   updateSynchronizedSiigoCustomer
 } from '../../server/utils/siigo-customer-sync'
 import type { BasicDuplicateResult } from '../../server/utils/siigo-customer-dedup'
+import { usePrisma } from '../../server/utils/prisma'
 
 vi.mock('../../server/utils/prisma', () => ({ usePrisma: vi.fn() }))
 
@@ -466,6 +467,31 @@ describe('sincronización de clientes Siigo/PostgreSQL', () => {
       expect(deps.countRecentBasicCreations).toHaveBeenCalledWith('ventas@example.com', expect.any(Date))
       expect(deps.tryBasicCreationLock).toHaveBeenCalledOnce()
       expect(deps.request).not.toHaveBeenCalled()
+    })
+
+    it('el conteo real usa lower(created_by_email) = lower(?) (apto para índice, sin ILIKE)', async () => {
+      const queries: Array<{ sql: string, values: unknown[] }> = []
+      const tx = {
+        $queryRaw: vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+          const sql = strings.join('?')
+          queries.push({ sql, values })
+          return sql.includes('pg_try_advisory_xact_lock') ? [{ locked: true }] : [{ count: BigInt(BASIC_CREATE_LIMIT) }]
+        })
+      }
+      vi.mocked(usePrisma).mockReturnValue({
+        $transaction: async (run: (client: typeof tx) => Promise<unknown>) => run(tx)
+      } as never)
+
+      await expect(createBasicSiigoCustomer(basicInput(), 'Ventas@Example.com'))
+        .rejects.toMatchObject({ statusCode: 429, data: { code: 'rate_limited' } })
+
+      const count = queries.find(query => query.sql.includes('count(*)'))!
+      expect(count.sql).toContain('lower(created_by_email) = lower(?)')
+      expect(count.sql).toContain('requires_invoice = false')
+      expect(count.sql).toContain('created_at >= ?')
+      expect(count.sql).not.toMatch(/ilike/i)
+      expect(count.values[0]).toBe('Ventas@Example.com')
+      expect(count.values[1]).toBeInstanceOf(Date)
     })
 
     it('el tope se cuenta sobre la última hora', async () => {

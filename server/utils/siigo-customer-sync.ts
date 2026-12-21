@@ -99,13 +99,18 @@ function buildDependencies(db: SyncClient | undefined): CustomerSyncDependencies
     },
     invalidate: () => invalidateSiigoCatalog('customers'),
     findBasicDuplicate: input => findBasicDuplicate(input, client()),
-    countRecentBasicCreations: (email, since) => client().siigoCustomer.count({
-      where: {
-        createdByEmail: { equals: email, mode: 'insensitive' },
-        requiresInvoice: false,
-        createdAt: { gte: since }
-      }
-    }),
+    // `lower(...) = lower(...)` (no `ILIKE` de Prisma) para usar el índice
+    // `siigo_customers_created_by_hour_idx`; misma semántica sin distinguir mayúsculas.
+    async countRecentBasicCreations(email, since) {
+      const rows = await client().$queryRaw<Array<{ count: bigint | number }>>`
+        SELECT count(*) AS count
+        FROM siigo_customers
+        WHERE lower(created_by_email) = lower(${email})
+          AND requires_invoice = false
+          AND created_at >= ${since}
+      `
+      return Number(rows[0]?.count ?? 0)
+    },
     withBasicCreationTransaction: run => usePrisma().$transaction(
       tx => run(buildDependencies(tx)),
       { timeout: BASIC_CREATE_TRANSACTION_TIMEOUT_MS, maxWait: BASIC_CREATE_POOL_WAIT_MS }
