@@ -6,6 +6,8 @@ const props = defineProps<{
   saving: boolean
   /** El cliente factura y se administra en Siigo (interno o «Requiere factura»); solo afecta la advertencia del admin. */
   managedInSiigo?: boolean
+  /** Cambia para descartar un interruptor ya movido y volver al valor real, sin remontar el control. */
+  resetSignal?: number
 }>()
 
 const emit = defineEmits<{
@@ -17,6 +19,10 @@ const selected = shallowRef(props.requiresInvoice)
 
 watch(() => props.requiresInvoice, (value) => {
   selected.value = value
+})
+
+watch(() => props.resetSignal, () => {
+  selected.value = props.requiresInvoice
 })
 
 // Regla única (servidor y UI): el bloqueo aplica solo al paso de true a false, que
@@ -55,7 +61,7 @@ const changed = computed(() => selected.value !== props.requiresInvoice)
       class="w-full text-sm text-muted"
       data-testid="invoice-requirement-locked"
     >
-      Solo un administrador puede cambiarlo; se administra en Siigo.
+      {{ managedInSiigo ? 'Solo un administrador puede cambiarlo; se administra en Siigo.' : 'Solo un administrador puede dejar de requerir factura.' }}
     </p>
     <p
       v-else-if="adminWarning"

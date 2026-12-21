@@ -8,7 +8,11 @@ import type { VueWrapper } from '@vue/test-utils'
 import CustomerDetail from '~/pages/clientes/[id].vue'
 import type { SiigoCustomer } from '~/types/siigo'
 
-const { authUser } = vi.hoisted(() => ({ authUser: { value: { role: 'admin' } } as { value: { role: string } } }))
+// Reactivo: un cambio de rol a mitad de la prueba (sesión vieja) debe reevaluar los controles.
+const { authUser } = await vi.hoisted(async () => {
+  const { shallowRef: ref } = await import('vue')
+  return { authUser: ref<{ role: string }>({ role: 'admin' }) }
+})
 mockNuxtImport('useAuth', () => () => ({
   user: authUser,
   canWrite: shallowRef(true),
@@ -58,6 +62,7 @@ const withInvoice = customer({
 const internalCustomer = customer({ internal: internal({ internal_orders: true, requires_invoice: true }) })
 const supplier = customer({ internal: internal({ roles: { customer: false, supplier: true } }) })
 const mixedWithInvoice = customer({ internal: internal({ roles: { customer: true, supplier: true }, requires_invoice: true }) })
+const mixedWithoutInvoice = customer({ internal: internal({ roles: { customer: true, supplier: true } }) })
 const internalWithoutFlag = customer({ internal: internal({ internal_orders: true, requires_invoice: false }) })
 const supplierWithInvoice = customer({ internal: internal({ roles: { customer: false, supplier: true }, requires_invoice: true }) })
 
@@ -67,6 +72,8 @@ let putResponse: () => SiigoCustomer
 let putBodies: unknown[] = []
 let invoiceRequirementCalls = 0
 let invoiceRequirementResponse: () => unknown = () => internal({ requires_invoice: true })
+let rolesCalls = 0
+let rolesResponse: () => unknown = () => internal({ roles: { customer: true, supplier: true } })
 
 registerEndpoint(`/api/siigo/customers/${ID}`, defineEventHandler(async (event) => {
   if (event.method === 'PUT') {
@@ -80,6 +87,14 @@ registerEndpoint(`/api/siigo/customers/${ID}/invoice-requirement`, {
   handler: defineEventHandler(() => {
     invoiceRequirementCalls += 1
     return invoiceRequirementResponse()
+  })
+})
+
+registerEndpoint(`/api/siigo/customers/${ID}/roles`, {
+  method: 'PATCH',
+  handler: defineEventHandler(() => {
+    rolesCalls += 1
+    return rolesResponse()
   })
 })
 
@@ -109,8 +124,10 @@ afterEach(() => {
   wrapper = null
   putBodies = []
   invoiceRequirementCalls = 0
+  rolesCalls = 0
   authUser.value = { role: 'admin' }
   invoiceRequirementResponse = () => internal({ requires_invoice: true })
+  rolesResponse = () => internal({ roles: { customer: true, supplier: true } })
   clearNuxtData()
   useToast().clear()
 })
@@ -152,6 +169,30 @@ describe('detalle de cliente: gestión en Siigo', () => {
     expect(hasAction('Desactivar proveedor')).toBe(true)
     expect(hasAction('Archivar proveedor')).toBe(true)
     expect(wrapper!.text()).not.toContain('se administra en Siigo')
+  })
+
+  it('un cliente + proveedor sin factura visto en /proveedores abre el formulario básico, sin interruptor de factura ni 409', async () => {
+    putResponse = () => ({ ...mixedWithoutInvoice, commercial_name: 'Nuevo alias' })
+    await mountPage(mixedWithoutInvoice, `/proveedores/${ID}`)
+
+    await wrapper!.findAll('button').find(button => button.text().includes('Editar proveedor'))!.trigger('click')
+    await vi.waitFor(() => {
+      if (!wrapper!.find('form').exists()) throw new Error('El formulario aún no abre.')
+    })
+    const form = wrapper!.find('form')
+    expect(form.text()).toContain('Domicilio')
+    expect(form.text()).not.toContain('Requiere factura')
+    expect(form.text()).not.toContain('RFC')
+
+    const alias = wrapper!.findAll('label').find(label => label.text().startsWith('Alias'))!
+    await wrapper!.find(`#${alias.attributes('for')}`).setValue('Nuevo alias')
+    await form.trigger('submit')
+
+    await vi.waitFor(() => {
+      if (wrapper!.find('form').exists()) throw new Error('El formulario sigue abierto.')
+    })
+    expect(putBodies).toHaveLength(1)
+    expect(putBodies[0]).toMatchObject({ commercialName: 'Nuevo alias', internal: { requiresInvoice: false } })
   })
 
   it('un cliente + proveedor con factura visto en /proveedores también se bloquea', async () => {
@@ -288,6 +329,7 @@ describe('detalle de cliente: gestión en Siigo', () => {
       // Caso de una sesión vieja: el usuario veía el control activo como admin y el
       // servidor ya lo trata como otro rol.
       invoiceRequirementResponse = () => {
+        authUser.value = { role: 'mostrador' }
         throw createError({
           statusCode: 403,
           statusMessage: 'Solo un administrador puede dejar de requerir factura a un cliente que factura; los clientes con factura se administran en Siigo.',
@@ -296,17 +338,75 @@ describe('detalle de cliente: gestión en Siigo', () => {
       }
       await mountPage(withInvoice)
       await invoiceSwitch()!.trigger('click')
-      authUser.value = { role: 'mostrador' }
       await wrapper!.findAll('button').find(button => button.text().includes('Guardar facturación'))!.trigger('click')
 
       await vi.waitFor(() => {
         if (!wrapper!.find('[data-testid="invoice-requirement-locked"]').exists()) throw new Error('Aún no se resincroniza.')
+        if (!useToast().toasts.value.length) throw new Error('Aún no aparece el aviso.')
       })
       expect(invoiceRequirementCalls).toBe(1)
       expect(useToast().toasts.value[0]).toMatchObject({ title: 'No se pudo actualizar la facturación' })
       // El interruptor volvió al valor real del servidor.
       expect(invoiceSwitch()?.attributes('aria-checked')).toBe('true')
       expect(invoiceSwitch()?.attributes('disabled')).toBeDefined()
+    })
+  })
+  describe('roles de un registro que factura', () => {
+    const roleSwitch = (label: string) => wrapper!.findAllComponents({ name: 'USwitch' })
+      .find(component => component.props('label') === label)!.find('[role="switch"]')
+    const saveRolesButton = () => wrapper!.findAll('button').find(button => button.text().includes('Guardar roles'))
+
+    it('solo-proveedor con factura + mostrador: roles de solo lectura con explicación y sin PATCH', async () => {
+      authUser.value = { role: 'mostrador' }
+      await mountPage(supplierWithInvoice, `/proveedores/${ID}`)
+
+      const note = wrapper!.find('[data-testid="roles-locked"]')
+      expect(note.text()).toBe('Solo un administrador puede cambiar los roles de un registro que factura.')
+      expect(saveRolesButton()).toBeUndefined()
+      const switches = wrapper!.findAll('[role="switch"][aria-describedby]')
+        .filter(item => item.attributes('aria-describedby') === note.attributes('id'))
+      expect(switches).toHaveLength(2)
+      for (const item of switches) expect(item.attributes('disabled')).toBeDefined()
+      // El interruptor de factura del detalle también queda bloqueado, con el texto de solo-proveedor.
+      expect(invoiceSwitch()?.attributes('disabled')).toBeDefined()
+      expect(wrapper!.find('[data-testid="invoice-requirement-locked"]').text())
+        .toBe('Solo un administrador puede dejar de requerir factura.')
+      expect(rolesCalls).toBe(0)
+    })
+
+    it('solo-proveedor con factura + admin: los roles siguen editables', async () => {
+      await mountPage(supplierWithInvoice, `/proveedores/${ID}`)
+
+      expect(wrapper!.find('[data-testid="roles-locked"]').exists()).toBe(false)
+      expect(saveRolesButton()).toBeDefined()
+      expect(roleSwitch('Cliente').attributes('disabled')).toBeUndefined()
+      expect(roleSwitch('Proveedor').attributes('disabled')).toBeUndefined()
+    })
+
+    it('un 403 siigo_managed al guardar roles avisa, recarga el cliente y restablece los interruptores', async () => {
+      await mountPage(supplier, `/proveedores/${ID}`)
+      await roleSwitch('Cliente').trigger('click')
+      expect(roleSwitch('Cliente').attributes('aria-checked')).toBe('true')
+      // Sesión vieja: mientras tanto el registro ya factura y el usuario no es admin.
+      rolesResponse = () => {
+        authUser.value = { role: 'mostrador' }
+        current = supplierWithInvoice
+        throw createError({
+          statusCode: 403,
+          statusMessage: 'Los roles de un cliente que factura solo los cambia un administrador; se administra en Siigo.',
+          data: { code: 'siigo_managed' }
+        })
+      }
+      await wrapper!.findAll('button').find(button => button.text().includes('Guardar roles'))!.trigger('click')
+
+      await vi.waitFor(() => {
+        if (!wrapper!.find('[data-testid="roles-locked"]').exists()) throw new Error('Aún no se resincroniza.')
+      })
+      expect(rolesCalls).toBe(1)
+      expect(useToast().toasts.value[0]).toMatchObject({ title: 'No se pudieron actualizar los roles' })
+      // El interruptor volvió al valor real (solo proveedor).
+      expect(roleSwitch('Cliente').attributes('aria-checked')).toBe('false')
+      expect(roleSwitch('Cliente').attributes('disabled')).toBeDefined()
     })
   })
 })

@@ -1,4 +1,5 @@
-import type { SiigoCustomer } from '~/types/siigo'
+import type { SiigoCustomer, UserRole } from '~/types/siigo'
+import { canClearInvoiceRequirement } from '~/utils/roleAccess'
 import { missingSiigoCustomerFields, siigoCustomerMutationInput } from '~/utils/siigoCustomerMutation'
 
 /**
@@ -105,6 +106,20 @@ export function customerTypology(customer: SiigoCustomer): CustomerTypology | nu
 export function customerManagedInSiigo(customer: SiigoCustomer) {
   const typology = customerTypology(customer)
   return typology === 'internal' || typology === 'invoice'
+}
+
+/**
+ * Regla única (servidor y UI) para cambiar los roles de un registro: si ya factura
+ * (`requires_invoice` o `internal_orders`) solo lo hace un administrador, porque los
+ * roles deciden qué guardas aplican al PUT. Sin datos locales no se bloquea.
+ * Devuelve `true` cuando el rol puede cambiar los roles.
+ */
+export function canChangeCustomerRoles(
+  internal: { requires_invoice?: boolean, internal_orders?: boolean } | null | undefined,
+  role: UserRole | undefined
+) {
+  if (!internal || !(internal.requires_invoice || internal.internal_orders)) return true
+  return canClearInvoiceRequirement(role)
 }
 
 export function customerTypologyLabel(customer: SiigoCustomer) {

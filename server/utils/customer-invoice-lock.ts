@@ -1,4 +1,5 @@
 import { canClearInvoiceRequirement } from '~/utils/roleAccess'
+import { canChangeCustomerRoles } from '~/utils/customerTypology'
 import type { UserRole } from '~/types/siigo'
 
 /**
@@ -26,7 +27,5 @@ export function assertCanChangeRolesOfInvoicedCustomer(
   local: { requires_invoice?: boolean, internal_orders?: boolean } | undefined,
   role: UserRole | undefined
 ) {
-  if (local && (local.requires_invoice || local.internal_orders) && !canClearInvoiceRequirement(role)) {
-    throw siigoManagedForbidden(ROLES_ADMIN_ONLY_MESSAGE)
-  }
+  if (!canChangeCustomerRoles(local, role)) throw siigoManagedForbidden(ROLES_ADMIN_ONLY_MESSAGE)
 }

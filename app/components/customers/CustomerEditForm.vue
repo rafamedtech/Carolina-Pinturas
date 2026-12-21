@@ -9,6 +9,7 @@ import {
   basicCustomerName,
   splitPhysicalName
 } from '~/utils/customerTypology'
+import { canClearInvoiceRequirement } from '~/utils/roleAccess'
 import { normalizeSiigoMexicoCityCode, siigoMexicoCityOptions } from '~/utils/siigoMexicoCities'
 import { SIIGO_MEXICO_COUNTRY_CODE } from '~/utils/siigoMexicoCountry'
 import { SIIGO_UPDATE_STREET_MAX_LENGTH, siigoStreetShortening } from '~/utils/siigoStreet'
@@ -145,6 +146,10 @@ const state = reactive<Schema>({
 })
 const initialState = shallowRef('')
 const initialDomicilio = shallowRef('')
+const initialNombre = shallowRef('')
+const initialStreet = shallowRef('')
+const initialRequiresInvoice = shallowRef(false)
+const { user } = useAuth()
 const activeSchema = computed(() => props.basicMode ? basicSchema : schema)
 
 const personTypeOptions = [
@@ -162,6 +167,17 @@ const domicilioShortening = computed(() => {
   return typed === initialDomicilio.value ? null : siigoStreetShortening(typed)
 })
 
+// Mismo bloqueo que `CustomerInvoiceRequirement`: dejar de requerir factura lo hace solo un
+// admin (el servidor responde 403), así que el interruptor no se ofrece a otros roles.
+const invoiceRequirementLocked = computed(() =>
+  initialRequiresInvoice.value && !canClearInvoiceRequirement(user.value?.role))
+const invoiceNoteId = useId()
+// Igual que el domicilio del modo básico: solo avisa si la calle cambió.
+const streetShortening = computed(() => {
+  const typed = state.street.trim()
+  return typed === initialStreet.value ? null : siigoStreetShortening(typed)
+})
+
 watch(() => [props.customer, props.activeOverride] as const, () => {
   const input = siigoCustomerMutationInput(props.customer, { active: props.activeOverride })
   const stateCode = normalizeSiigoMexicoStateCode(input.address.city.stateCode)
@@ -170,6 +186,9 @@ watch(() => [props.customer, props.activeOverride] as const, () => {
     input.address.colony
   ].filter(Boolean).join(', ')
   initialDomicilio.value = domicilio
+  initialNombre.value = basicCustomerName(input.name)
+  initialStreet.value = input.address.street.trim()
+  initialRequiresInvoice.value = input.internal?.requiresInvoice ?? false
   Object.assign(state, {
     nombre: basicCustomerName(input.name),
     domicilio,
@@ -219,10 +238,15 @@ function onBasicSubmit() {
   const current = siigoCustomerMutationInput(props.customer, { active: props.activeOverride })
   const nombre = state.nombre.toLocaleUpperCase('es-MX').trim()
   const domicilioChanged = state.domicilio.trim() !== initialDomicilio.value
+  // El reparto nombres/apellidos de `splitPhysicalName` es heurístico: solo se recompone si el
+  // usuario tocó el nombre, para no alterar el nombre fiscal vigente al editar alias o teléfono.
+  const nombreChanged = state.nombre.trim() !== initialNombre.value
 
   emit('submit', {
     ...current,
-    name: current.personType === 'Physical' ? splitPhysicalName(nombre) : [nombre],
+    name: !nombreChanged
+      ? current.name
+      : current.personType === 'Physical' ? splitPhysicalName(nombre) : [nombre],
     commercialName: optional(state.commercialName),
     active: state.active,
     phone: optional(state.phone),
@@ -393,8 +417,18 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
               <USwitch
                 v-model="state.internalRequiresInvoice"
                 label="Requiere factura"
-                :disabled="saving"
+                :disabled="saving || invoiceRequirementLocked"
+                :aria-describedby="invoiceRequirementLocked ? invoiceNoteId : undefined"
               />
+              <template v-if="invoiceRequirementLocked" #help>
+                <span
+                  :id="invoiceNoteId"
+                  class="text-muted"
+                  data-testid="invoice-requirement-locked"
+                >
+                  Solo un administrador puede dejar de requerir factura.
+                </span>
+              </template>
             </UFormField>
           </div>
         </div>
@@ -480,6 +514,11 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
           name="street"
           required
         >
+          <template v-if="streetShortening" #help>
+            <span class="text-warning" data-testid="street-limit-warning" role="status">
+              Siigo Nube solo guarda {{ SIIGO_UPDATE_STREET_MAX_LENGTH }} caracteres de la calle: se guardará «{{ streetShortening.saved }}».
+            </span>
+          </template>
           <UInput v-model="state.street" class="w-full" :disabled="saving" />
         </UFormField>
         <UFormField label="Número exterior" name="exteriorNumber">

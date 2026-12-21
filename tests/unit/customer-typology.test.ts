@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SiigoCustomer } from '../../app/types/siigo'
 import {
   basicCustomerName,
+  canChangeCustomerRoles,
   customerManagedInSiigo,
   customerTypology,
   customerTypologyLabel,
@@ -123,5 +124,32 @@ describe('missingInvoiceFiscalFields', () => {
       contacts: [{ email: 'juan@example.com' }],
       address: { ...base.address, postal_code: '22000' }
     })).toEqual([])
+  })
+})
+
+describe('canChangeCustomerRoles', () => {
+  it.each([
+    ['requires_invoice', { requires_invoice: true, internal_orders: false }],
+    ['internal_orders', { requires_invoice: false, internal_orders: true }],
+    ['ambos', { requires_invoice: true, internal_orders: true }]
+  ] as const)('en un registro con %s solo un admin cambia los roles', (_label, flags) => {
+    expect(canChangeCustomerRoles(flags, 'admin')).toBe(true)
+    for (const role of ['mostrador', 'vendedor', 'repartidor', 'igualaciones', 'consulta'] as const) {
+      expect(canChangeCustomerRoles(flags, role)).toBe(false)
+    }
+    expect(canChangeCustomerRoles(flags, undefined)).toBe(false)
+  })
+
+  it('sin factura ni pedidos internos, o sin datos locales, no bloquea a ningún rol', () => {
+    expect(canChangeCustomerRoles({ requires_invoice: false, internal_orders: false }, 'mostrador')).toBe(true)
+    expect(canChangeCustomerRoles({}, 'vendedor')).toBe(true)
+    expect(canChangeCustomerRoles(undefined, 'mostrador')).toBe(true)
+    expect(canChangeCustomerRoles(null, undefined)).toBe(true)
+  })
+
+  it('un solo-proveedor con requires_invoice también se bloquea (la regla no depende de los roles)', () => {
+    const supplierOnly = internal({ roles: { customer: false, supplier: true }, requires_invoice: true })
+    expect(canChangeCustomerRoles(supplierOnly, 'mostrador')).toBe(false)
+    expect(canChangeCustomerRoles(supplierOnly, 'admin')).toBe(true)
   })
 })
