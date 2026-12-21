@@ -4,9 +4,21 @@ allowBuilds:
   '@tailwindcss/oxide': false
   core-js: false
   esbuild: false
-  maplibre-gl: false
   prisma: true
   unrs-resolver: false
   vue-demi: false
 minimumReleaseAgeExclude:
   - '@rafamedtech/nuxt-shared@0.13.0'
+overrides:
+  dompurify: ^3.5.0
+  tar: ^8.0.2
+  '@nuxt/devtools': ^3.4.4
+  cross-spawn: ^7.1.1
+  node-forge: ^1.4.1
+  mysql2: ^3.22.0
+  fast-uri: ^3.1.7
+  effect: ^3.22.1
+  deepmerge-ts: ^8.0.0
+  prosemirror-view: ^1.42.3
+  prosemirror-model: ^1.25.13
+  prosemirror-transform: ^1.13.0
