@@ -1,10 +1,10 @@
 import { internalExpenseCreateSchema } from '#shared/schemas/internal-expense'
-import { ORDER_LOGISTICS_ROLES } from '~/utils/roleAccess'
+import { INTERNAL_EXPENSE_WRITE_ROLES } from '~/utils/roleAccess'
 import { requireRole } from '../../utils/auth'
 import { createInternalExpense, internalExpenseForRole } from '../../utils/internal-expenses'
 
 export default eventHandler(async (event) => {
-  const user = await requireRole(event, ORDER_LOGISTICS_ROLES)
+  const user = await requireRole(event, INTERNAL_EXPENSE_WRITE_ROLES)
   const parsed = internalExpenseCreateSchema.safeParse(await readBody(event))
   if (!parsed.success) {
     throw createError({ statusCode: 400, statusMessage: 'Revisa los datos del gasto interno.', data: parsed.error.flatten() })

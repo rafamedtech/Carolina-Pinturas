@@ -17,7 +17,7 @@ Material que la tienda toma de su propio inventario para usarlo ella misma: tape
 
 ## Permisos
 
-Los mismos roles que gastos operativos (`ORDER_LOGISTICS_ROLES`: admin, mostrador, vendedor); `consulta` solo lee. Los costos solo los ven los roles con `canViewPurchaseFinancials` (admin, consulta); a los demás el servidor los envía en `null`.
+Consultan la lista los roles de gastos operativos (`ORDER_LOGISTICS_ROLES`: admin, mostrador, vendedor) y `consulta`. Registrar y anular mueve existencias, así que solo lo hacen admin y mostrador (`INTERNAL_EXPENSE_WRITE_ROLES`, `canWriteInternalExpenses`); vendedor recibe 403 y su botón «Agregar gasto» solo ofrece «Gasto operativo». Los costos solo los ven los roles con `canViewPurchaseFinancials` (admin, consulta); a los demás el servidor los envía en `null`.
 
 ## Reportes
 

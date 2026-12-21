@@ -13,6 +13,19 @@ export const ORDER_LOGISTICS_ROLES = [
   'vendedor'
 ] as const satisfies readonly UserRole[]
 
+/**
+ * Gastos internos (autoconsumo): registrar y anular mueve existencias, así que solo lo hacen
+ * los roles que operan inventario. Vendedor solo los consulta.
+ */
+export const INTERNAL_EXPENSE_WRITE_ROLES = [
+  'admin',
+  'mostrador'
+] as const satisfies readonly UserRole[]
+
+export function canWriteInternalExpenses(role: UserRole | undefined) {
+  return INTERNAL_EXPENSE_WRITE_ROLES.includes(role as typeof INTERNAL_EXPENSE_WRITE_ROLES[number])
+}
+
 /** Roles que consultan compras y registran recepciones (CVR-02). */
 export const PURCHASE_RECEIPT_ROLES = [
   'admin',
@@ -176,7 +189,7 @@ export function canWriteData(role: UserRole | undefined) {
 export const USER_ROLE_OPTIONS = [
   { value: 'consulta', label: 'Solo consulta', description: 'Puede consultar la información de todos los módulos. No puede agregar, modificar ni eliminar registros.' },
   { value: 'mostrador', label: 'Mostrador', description: 'Gestiona pedidos, cobros, clientes, gastos, operaciones de inventario y recepciones de compra.' },
-  { value: 'vendedor', label: 'Vendedor', description: 'Gestiona pedidos, cobros, clientes y gastos, incluido el autoconsumo de material. Consulta inventario.' },
+  { value: 'vendedor', label: 'Vendedor', description: 'Gestiona pedidos, cobros, clientes y gastos operativos. Consulta inventario y gastos internos.' },
   { value: 'repartidor', label: 'Repartidor', description: 'Accede a pedidos y actualiza las entregas asignadas.' },
   { value: 'igualaciones', label: 'Igualaciones', description: 'Consulta la cola de igualaciones y actualiza su preparación.' }
 ] as const

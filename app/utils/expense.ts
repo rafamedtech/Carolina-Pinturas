@@ -42,9 +42,12 @@ export const EXPENSE_TABS = [
   { label: 'Internos', value: 'internos', icon: 'i-lucide-package-minus' }
 ] satisfies Array<{ label: string, value: ExpenseKind, icon: string }>
 
-/** Opciones del botón «Agregar gasto», igual que el menú de «Nuevo pedido». */
-export function expenseCreateItems(onSelect: (kind: ExpenseKind) => void) {
-  return [[
+/**
+ * Opciones del botón «Agregar gasto», igual que el menú de «Nuevo pedido». «Gasto interno» solo
+ * aparece para los roles que mueven inventario (`canWriteInternalExpenses`).
+ */
+export function expenseCreateItems(onSelect: (kind: ExpenseKind) => void, includeInternal = true) {
+  const items = [
     {
       label: 'Gasto operativo',
       description: 'Renta, servicios, compras y pagos a proveedores.',
@@ -57,7 +60,8 @@ export function expenseCreateItems(onSelect: (kind: ExpenseKind) => void) {
       icon: 'i-lucide-package-minus',
       onSelect: () => onSelect('internos')
     }
-  ]]
+  ]
+  return [includeInternal ? items : items.slice(0, 1)]
 }
 
 export interface ExpenseCreateRequest {

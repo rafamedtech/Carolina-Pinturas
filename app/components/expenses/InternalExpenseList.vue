@@ -6,13 +6,16 @@ import type { InternalExpenseCreateInput } from '#shared/schemas/internal-expens
 import type { InternalExpenseListResponse, InternalExpenseRecord } from '#shared/types/internal-expense'
 import type { ExpenseCreateRequest, ExpenseKind } from '~/utils/expense'
 import { EXPENSE_TABS, expenseCreateItems, formatMxn, internalExpenseProducts } from '~/utils/expense'
+import { canWriteInternalExpenses } from '~/utils/roleAccess'
 import { tableQueryField, tableQueryPage, tableQueryRange, tableQueryText } from '~/utils/tableQuery'
 
 const tab = defineModel<string>('tab', { required: true })
 const createRequest = defineModel<ExpenseCreateRequest | null>('createRequest', { default: null })
 const emit = defineEmits<{ create: [kind: ExpenseKind] }>()
 
-const { canWrite } = useAuth()
+const { user, canWrite } = useAuth()
+// Registrar y anular mueve existencias: solo admin y mostrador. Vendedor consulta.
+const canWriteInternal = computed(() => canWrite.value && canWriteInternalExpenses(user.value?.role))
 const toast = useToast()
 const filter = shallowRef('')
 const status = shallowRef('all')
@@ -76,7 +79,7 @@ watch(createRequest, (request) => {
 }, { immediate: true })
 
 function openAdd() {
-  if (!canWrite.value) return
+  if (!canWriteInternal.value) return
   submitError.value = ''
   addOpen.value = true
 }
@@ -146,7 +149,7 @@ const listConfig = computed<ListLayoutConfig>(() => ({
   ],
   tabs: EXPENSE_TABS,
   tabsLabel: 'Tipo de gasto',
-  create: canWrite.value ? { label: 'Agregar gasto', items: expenseCreateItems(kind => emit('create', kind)) } : undefined,
+  create: canWrite.value ? { label: 'Agregar gasto', items: expenseCreateItems(kind => emit('create', kind), canWriteInternal.value) } : undefined,
   pagination: { mode: 'server', label: 'gastos internos', totalLabel: 'Costo vigente:', pageSize }
 }))
 </script>
@@ -183,7 +186,7 @@ const listConfig = computed<ListLayoutConfig>(() => ({
     </template>
     <template #overlays>
       <ExpensesInternalExpenseAddModal
-        v-if="canWrite"
+        v-if="canWriteInternal"
         v-model:open="addOpen"
         :saving="saving"
         :submit-error="submitError"
@@ -192,7 +195,7 @@ const listConfig = computed<ListLayoutConfig>(() => ({
       <ExpensesInternalExpenseDetailModal
         v-model:open="detailOpen"
         :expense="selected"
-        :can-void="canWrite"
+        :can-void="canWriteInternal"
         :voiding="voiding"
         :submit-error="voidError"
         @void="voidExpense"
