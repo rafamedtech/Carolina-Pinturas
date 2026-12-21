@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from '../../generated/prisma/client'
+import { Prisma, type PrismaClient } from '../../generated/prisma/client'
 import type { SiigoCustomer } from '~/types/siigo'
 import { basicCustomerName } from '~/utils/customerTypology'
 import type { CreateCustomerInput } from './customer-validation'
@@ -10,8 +10,19 @@ type DedupClient = Prisma.TransactionClient | PrismaClient
 /** Máximo de coincidencias que se consultan y se muestran al usuario. */
 const MAX_DUPLICATE_MATCHES = 10
 
-// Marcas combinantes que deja `normalize(..., NFD)`: JS (`\p{M}`) y SQL las quitan igual.
-const COMBINING_MARKS_PATTERN = '[\u0300-\u036f]'
+/**
+ * Expresión SQL del nombre normalizado de `siigo_customers.display_name`: NFD, sin marcas
+ * combinantes (`\u0300-\u036f`, escape de regex de Postgres, así el texto es ASCII), mayúsculas,
+ * espacios colapsados y sin el marcador « .» final.
+ *
+ * Es el MISMO texto del índice `siigo_customers_basic_name_idx`
+ * (`supabase/migrations/*_siigo_customers_alta_basica_indices.sql`; `tests/unit/siigo-customer-dedup.test.ts`
+ * verifica que coinciden). Va como literal, nunca como parámetro enlazado: con el patrón de
+ * marcas como parámetro, la expresión de la consulta llevaría un `$n` dentro y no coincidiría
+ * con la indexada, sobre todo en plan genérico. Cambiarla exige una
+ * migración nueva que reemplace el índice. Constante fija: jamás se le concatena entrada de usuario.
+ */
+export const BASIC_NAME_SQL_EXPRESSION = String.raw`regexp_replace(btrim(regexp_replace(upper(regexp_replace(normalize(display_name, NFD), '[\u0300-\u036f]', '', 'g')), '[[:space:]]+', ' ', 'g')), ' [.]$', '')`
 
 /** Mayúsculas, sin acentos y con espacios colapsados: la clave de comparación de nombres. */
 export function normalizeCustomerName(value: string | null | undefined) {
@@ -75,6 +86,8 @@ function toCandidate(row: DuplicateRow): BasicDuplicateCandidate {
  * proveedores) con el mismo nombre normalizado. La normalización ocurre en SQL
  * (`normalize` NFD + quitar marcas combinantes + mayúsculas, sin extensiones) porque
  * `siigo_customers.display_name` conserva acentos y espacios tal como se capturó.
+ * `rfc_id`, `is_customer = true`, `requires_invoice = false` y la expresión coinciden con el
+ * índice parcial `siigo_customers_basic_name_idx`; sin él la consulta sigue igual, solo más lenta.
  */
 export async function findBasicDuplicate(
   input: CreateCustomerInput,
@@ -90,16 +103,7 @@ export async function findBasicDuplicate(
       AND is_customer = true
       AND requires_invoice = false
       AND (active IS NULL OR active = true)
-      AND regexp_replace(
-        btrim(regexp_replace(
-          upper(regexp_replace(normalize(display_name, NFD), ${COMBINING_MARKS_PATTERN}, '', 'g')),
-          '[[:space:]]+',
-          ' ',
-          'g'
-        )),
-        ' [.]$',
-        ''
-      ) = ${wantedName}
+      AND ${Prisma.raw(BASIC_NAME_SQL_EXPRESSION)} = ${wantedName}
     ORDER BY created_at DESC
     LIMIT ${MAX_DUPLICATE_MATCHES}
   `

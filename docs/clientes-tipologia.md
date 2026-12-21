@@ -69,7 +69,31 @@ Con el RFC genérico `XAXX010101000` Siigo no rechaza duplicados, así que el al
   - Transacción con tope de 60 s (Siigo expira a los 15 s) y espera de pool de 5 s.
 - **Orfandad:** si Siigo ya creó el cliente y la transacción falla después (expiración `P2028`, conexión perdida, fallo del `COMMIT`), la respuesta es el mismo `500` de conciliación pendiente (`data: { siigoCustomerId, synchronization: 'pending' }`: «No repitas la operación»). Un fallo anterior al POST no usa ese mensaje.
 
-**Residual aceptado (seguimiento, requiere migración):** el candado vive solo mientras dura la transacción y cada instancia de Vercel tiene su propio semáforo, así que con varias instancias pueden coincidir altas distintas (el dedup las detecta si la primera ya confirmó). La solución estructural es una tabla de reservas de claves (`usuario`/`nombre normalizado`) con restricción única, más índices sobre el nombre normalizado y `(created_by_email, created_at)`; no se incluyó por requerir migración.
+**Residual aceptado (seguimiento, requiere migración):** el candado vive solo mientras dura la transacción y cada instancia de Vercel tiene su propio semáforo, así que con varias instancias pueden coincidir altas distintas (el dedup las detecta si la primera ya confirmó). La solución estructural es una tabla de reservas de claves (`usuario`/`nombre normalizado`) con restricción única. **Sigue pendiente (seguimiento separado).** Los índices que acompañaban a esa propuesta **ya existen** (migración `20261221214522_siigo_customers_alta_basica_indices.sql`):
+
+- `siigo_customers_basic_name_idx`: índice parcial `(rfc_id, <nombre normalizado>) WHERE is_customer = true AND requires_invoice = false`. La expresión es `BASIC_NAME_SQL_EXPRESSION` (`server/utils/siigo-customer-dedup.ts`), idéntica carácter por carácter a la de la migración (lo verifica `tests/unit/siigo-customer-dedup.test.ts`). `findBasicDuplicate` la inyecta como literal fijo —nunca como parámetro enlazado— para que coincida también en plan genérico.
+- `siigo_customers_created_by_hour_idx`: `(lower(created_by_email), created_at)`. `countRecentBasicCreations` usa `lower(created_by_email) = lower($1)` (antes `ILIKE` de Prisma, que no usa un btree).
+- Prisma no expresa índices de expresión ni parciales: viven solo en SQL (comentario `///` en `SiigoCustomer`; `pnpm db:drift` sin diferencias).
+- El código funciona igual sin los índices (solo más lento), así que no hay orden obligatorio entre migración y despliegue. No cambia el contrato CVR↔Carolina.
+- **Rollback:** `DROP INDEX IF EXISTS siigo_customers_basic_name_idx; DROP INDEX IF EXISTS siigo_customers_created_by_hour_idx;` (también comentado en la migración). Sin efecto sobre datos ni código.
+
+Evidencia (Supabase local de Pinturas, 50 049 filas en `siigo_customers`; 50 000 sintéticas, ya borradas; `EXPLAIN (ANALYZE)` con `PREPARE`, tiempo de ejecución):
+
+| Consulta | Sin índices | Con índices |
+| --- | --- | --- |
+| Duplicados por nombre, parámetros enlazados (plan específico) | 74.7 ms, `Seq Scan` | 0.31 ms, `Bitmap Index Scan` en `siigo_customers_basic_name_idx` |
+| Duplicados por nombre, `plan_cache_mode = force_generic_plan` | 71.5 ms, `Index Scan` en `siigo_customers_rfc_id_idx` + filtro | 0.11 ms, `Index Scan` en `siigo_customers_basic_name_idx` |
+| Conteo horario, parámetros enlazados | 7.6 ms, `Seq Scan` | 0.06 ms, `Index Scan` en `siigo_customers_created_by_hour_idx` |
+| Conteo horario, plan genérico | 3.9 ms, `Seq Scan` | 0.02 ms, `Bitmap Index Scan` en `siigo_customers_created_by_hour_idx` |
+
+Cada índice pesa ~2.4 MB con 50 000 filas.
+
+Notas de operación:
+
+- `upper()` y `normalize()` dependen del motor de la base: tras actualizar PostgreSQL o su biblioteca de locale, ejecuta `REINDEX INDEX siigo_customers_basic_name_idx` para que el índice no quede desactualizado.
+- La normalización SQL quita solo las marcas combinantes U+0300–U+036F (acentos latinos); las marcas de otros alfabetos no se quitan (JS con `\p{M}` sí). No cambia el comportamiento previo, que usaba el mismo rango.
+- El conteo horario compara `lower(created_by_email) = lower($1)`. Antes Prisma usaba `ILIKE`, donde `_` y `%` del correo actuaban como comodines; ahora la comparación es exacta sin distinguir mayúsculas.
+- La migración fija `lock_timeout = 10 s`: si una alta abierta retiene la tabla, falla y se relanza `db-migrate` a mano.
 
 ## Activar «Requiere factura» en un cliente sin factura
 
