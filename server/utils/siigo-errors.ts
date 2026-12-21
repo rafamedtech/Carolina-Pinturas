@@ -45,3 +45,23 @@ export function siigoErrorMessages(data: unknown, includeDetails = false): strin
 
   return messages.length ? messages.join(' ') : null
 }
+
+// Errores de una escritura cuyo resultado en Siigo se desconoce: timeout, fallo de
+// red sin respuesta o 5xx. Siigo pudo haber aplicado el cambio, así que reintentar a
+// ciegas puede duplicarlo. Se marcan en un WeakSet para no alterar el status, el
+// mensaje ni los datos que ya consumen las rutas.
+const unknownOutcomeErrors = new WeakSet<object>()
+
+/** `true` si la petición no devolvió una respuesta que confirme el rechazo (sin respuesta o 5xx). */
+export function isSiigoOutcomeUnknownStatus(status: number | undefined) {
+  return !status || status >= 500
+}
+
+export function markSiigoOutcomeUnknown<T extends object>(error: T): T {
+  unknownOutcomeErrors.add(error)
+  return error
+}
+
+export function isSiigoOutcomeUnknown(error: unknown) {
+  return typeof error === 'object' && error !== null && unknownOutcomeErrors.has(error)
+}

@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { siigoErrorMessages } from './siigo-errors'
+import { isSiigoOutcomeUnknownStatus, markSiigoOutcomeUnknown, siigoErrorMessages } from './siigo-errors'
 
 interface AccessToken {
   value: string
@@ -158,13 +158,17 @@ function normalizeSiigoError(error: unknown) {
 
   const timedOut = error instanceof Error && /timeout/i.test(`${error.name} ${error.message}`)
 
-  throw createError({
+  const normalized = createError({
     statusCode: timedOut ? 504 : status && status >= 400 && status < 500 ? status : 502,
     statusMessage: timedOut
       ? 'Siigo tardó demasiado en responder. Intenta actualizar de nuevo.'
       : siigoErrorMessages(fetchError.data) || 'Siigo no pudo completar la consulta.',
     data: fetchError.data || fetchError.message
   })
+
+  // En una escritura, un timeout, un fallo de red o un 5xx no confirman que Siigo
+  // rechazó el cambio: quien reintenta debe verificar antes (`isSiigoOutcomeUnknown`).
+  return isSiigoOutcomeUnknownStatus(status) || timedOut ? markSiigoOutcomeUnknown(normalized) : normalized
 }
 
 export function listQuery(event: H3Event) {

@@ -19,6 +19,7 @@ import {
 import { upsertSiigoCustomer } from './siigo-persistence'
 import { usePrisma } from './prisma'
 import { siigoRequest } from './siigo'
+import { isSiigoOutcomeUnknown } from './siigo-errors'
 
 /** Altas básicas (sin factura) permitidas por usuario en `BASIC_CREATE_WINDOW_MS`. */
 export const BASIC_CREATE_LIMIT = 30
@@ -31,6 +32,15 @@ const BASIC_CREATE_POOL_WAIT_MS = 5_000
 // Altas básicas en vuelo por instancia: deja libres 2 de las 3 conexiones del pool.
 const MAX_BASIC_CREATIONS_IN_FLIGHT = 1
 let basicCreationsInFlight = 0
+
+// Intentos fallidos contra Siigo (rechazo, timeout, red, 5xx) por usuario. No suman
+// al tope por hora (ese cuenta solo altas guardadas) pero cada uno puede retener el
+// único hueco de alta hasta 15 s, así que se limitan aparte. Vive en memoria de la
+// instancia, igual que el semáforo: no requiere migración y se reinicia con la instancia.
+export const BASIC_CREATE_FAILURE_LIMIT = 5
+export const BASIC_CREATE_FAILURE_WINDOW_MS = 10 * 60 * 1000
+const MAX_TRACKED_FAILURE_USERS = 500
+const basicCreateFailures = new Map<string, number[]>()
 
 type SyncClient = Prisma.TransactionClient | PrismaClient
 
@@ -128,6 +138,16 @@ function defaultDependencies(): CustomerSyncDependencies {
   return buildDependencies(undefined)
 }
 
+// Después del POST/PUT Siigo ya cambió: una respuesta ilegible no debe filtrar el
+// cuerpo crudo de Siigo y sí debe indicar que se concilie antes de reintentar.
+function readCustomerAfterWrite(raw: SiigoCustomerApiResponse) {
+  try {
+    return normalizeSiigoCustomer(raw)
+  } catch {
+    throw unreadableSiigoResponseError(typeof raw?.id === 'string' ? raw.id : undefined)
+  }
+}
+
 async function synchronizeCustomer(
   input: CreateCustomerInput,
   updatedByEmail: string,
@@ -168,7 +188,7 @@ async function synchronizeCustomer(
   // fallan. El catálogo debe renovarse y la mutación externa no se reintenta.
   dependencies.invalidate()
   let externalResponse = response
-  let externalCustomer = normalizeSiigoCustomer(response)
+  let externalCustomer = readCustomerAfterWrite(response)
 
   if (customerId && externalCustomer.id !== customerId) {
     throw createError({
@@ -179,7 +199,7 @@ async function synchronizeCustomer(
 
   if (customerId) {
     externalResponse = await dependencies.request(path, { method: 'GET' })
-    externalCustomer = normalizeSiigoCustomer(externalResponse)
+    externalCustomer = readCustomerAfterWrite(externalResponse)
 
     if (externalCustomer.id !== customerId) {
       throw createError({
@@ -225,6 +245,60 @@ export interface BasicCustomerCreation {
   existing: boolean
 }
 
+function failureKey(email: string) {
+  return email.trim().toLowerCase()
+}
+
+function recentFailures(key: string, now: number) {
+  const recent = (basicCreateFailures.get(key) ?? []).filter(at => now - at < BASIC_CREATE_FAILURE_WINDOW_MS)
+  if (recent.length) basicCreateFailures.set(key, recent)
+  else basicCreateFailures.delete(key)
+  return recent
+}
+
+function recordBasicCreationFailure(email: string) {
+  const now = Date.now()
+  const key = failureKey(email)
+
+  if (!basicCreateFailures.has(key) && basicCreateFailures.size >= MAX_TRACKED_FAILURE_USERS) {
+    for (const tracked of [...basicCreateFailures.keys()]) recentFailures(tracked, now)
+    // Sin entradas vencidas que podar, cede el lugar al usuario más antiguo.
+    if (basicCreateFailures.size >= MAX_TRACKED_FAILURE_USERS) {
+      const oldest = basicCreateFailures.keys().next().value
+      if (oldest !== undefined) basicCreateFailures.delete(oldest)
+    }
+  }
+
+  basicCreateFailures.set(key, [...recentFailures(key, now), now])
+}
+
+function clearBasicCreationFailures(email: string) {
+  basicCreateFailures.delete(failureKey(email))
+}
+
+/** Solo para pruebas: reinicia el conteo de intentos fallidos. */
+export function resetBasicCreationFailures() {
+  basicCreateFailures.clear()
+}
+
+/** Rechaza sin tocar el semáforo ni la base si el usuario acumuló demasiados fallos seguidos. */
+function assertBasicCreationFailuresBelowLimit(email: string) {
+  const now = Date.now()
+  const recent = recentFailures(failureKey(email), now)
+  if (recent.length < BASIC_CREATE_FAILURE_LIMIT) return
+
+  // El hueco vuelve cuando vence el fallo que deja al usuario por debajo del límite.
+  const releasedAt = recent[recent.length - BASIC_CREATE_FAILURE_LIMIT]! + BASIC_CREATE_FAILURE_WINDOW_MS
+  const retryAfterSeconds = Math.max(1, Math.ceil((releasedAt - now) / 1000))
+  const minutes = Math.ceil(retryAfterSeconds / 60)
+
+  throw createError({
+    statusCode: 429,
+    statusMessage: `Hubo ${BASIC_CREATE_FAILURE_LIMIT} intentos fallidos seguidos al crear clientes. Revisa los datos, confirma en Siigo si algún cliente ya se creó y vuelve a intentar en ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}.`,
+    data: { code: 'failed_attempts', limit: BASIC_CREATE_FAILURE_LIMIT, retryAfterSeconds }
+  })
+}
+
 function busy(statusCode: 409 | 429 | 503, message: string) {
   return createError({ statusCode, statusMessage: message, data: { code: 'busy' } })
 }
@@ -237,11 +311,71 @@ function pendingSynchronizationError(siigoCustomerId: string | undefined) {
   })
 }
 
+function unreadableSiigoResponseError(siigoCustomerId: string | undefined) {
+  return createError({
+    statusCode: 502,
+    statusMessage: 'Siigo respondió, pero la respuesta del cliente no se pudo leer. Verifica en Siigo si el cliente ya existe y concilia por ID antes de reintentar.',
+    data: { siigoCustomerId, synchronization: 'pending' }
+  })
+}
+
+function siigoUnconfirmedError(error: unknown) {
+  const statusCode = (error as { statusCode?: unknown } | null)?.statusCode === 504 ? 504 : 502
+  return createError({
+    statusCode,
+    statusMessage: 'Siigo no confirmó el alta del cliente. Antes de reintentar, verifica en Siigo si ya se creó (búscalo por nombre); si existe, usa Actualizar para traerlo y no lo vuelvas a crear.',
+    data: { code: 'siigo_unconfirmed' },
+    cause: error
+  })
+}
+
+const SIIGO_CREDENTIAL_STATUSES = new Set([401, 403])
+
+function errorStatus(error: unknown) {
+  const status = (error as { statusCode?: unknown } | null)?.statusCode
+  return typeof status === 'number' ? status : undefined
+}
+
+/**
+ * ¿Cuenta como intento fallido del usuario? Sí: un rechazo de Siigo (4xx) o un POST
+ * sin confirmar (timeout, red, 5xx). No: credenciales o permisos de Siigo (401/403),
+ * ni la autenticación o la configuración (502/503 sin marcar), que no dependen de lo capturado.
+ */
+function countsAsUserFailure(error: unknown) {
+  if (isSiigoOutcomeUnknown(error)) return true
+  const status = errorStatus(error)
+  return isSiigoRejection(error) && !SIIGO_CREDENTIAL_STATUSES.has(status!)
+}
+
+function isSiigoRejection(error: unknown) {
+  const status = errorStatus(error)
+  return isError(error) && status !== undefined && status >= 400 && status < 500
+}
+
+/** Rechazo de Siigo (4xx) sin la respuesta cruda: solo el mensaje ya depurado. */
+function siigoRejectedError(error: unknown) {
+  const status = errorStatus(error)
+  if (status !== undefined && SIIGO_CREDENTIAL_STATUSES.has(status)) {
+    return createError({
+      statusCode: 502,
+      statusMessage: 'Siigo no aceptó la solicitud (credenciales o permisos). Avisa al administrador.',
+      data: { code: 'siigo_rejected' }
+    })
+  }
+
+  return createError({
+    statusCode: status ?? 502,
+    statusMessage: (error as { statusMessage?: string }).statusMessage || 'Siigo rechazó el alta del cliente.',
+    data: { code: 'siigo_rejected' }
+  })
+}
+
 /**
  * Alta básica (sin factura) idempotente. Con RFC genérico Siigo no rechaza
  * duplicados, así que aquí se evitan, sin esperar turno (la transacción retiene
  * una conexión del pool mientras Siigo responde):
  *
+ * 0. Tras demasiados intentos fallidos contra Siigo se rechaza sin ocupar el semáforo.
  * 1. Un semáforo en proceso permite una sola alta básica en vuelo por instancia.
  * 2. Candado `try` por usuario → tope por usuario y hora (429).
  * 3. Candado `try` por nombre → busca un cliente igual: nombre + teléfono se
@@ -262,16 +396,19 @@ export async function createBasicSiigoCustomer(
     throw createError({ statusCode: 400, statusMessage: 'Escribe el nombre del cliente.' })
   }
 
+  assertBasicCreationFailuresBelowLimit(updatedByEmail)
+
   if (basicCreationsInFlight >= MAX_BASIC_CREATIONS_IN_FLIGHT) {
     throw busy(429, 'Hay otra alta en curso, intenta en unos segundos.')
   }
   basicCreationsInFlight += 1
 
   let postedSiigoCustomerId: string | undefined
+  let attempted = false
   let posted = false
 
   try {
-    return await dependencies.withBasicCreationTransaction(async (scoped) => {
+    const result = await dependencies.withBasicCreationTransaction(async (scoped) => {
       if (!await scoped.tryBasicCreationLock(`siigo-basic-customer:user:${updatedByEmail.trim().toLowerCase()}`)) {
         throw busy(429, 'Hay otra alta en curso, intenta en unos segundos.')
       }
@@ -309,6 +446,7 @@ export async function createBasicSiigoCustomer(
       const tracked: CustomerSyncDependencies = {
         ...scoped,
         request: async (path, requestOptions) => {
+          attempted = true
           const response = await scoped.request(path, requestOptions)
           posted = true
           postedSiigoCustomerId = typeof response.id === 'string' ? response.id : undefined
@@ -318,7 +456,16 @@ export async function createBasicSiigoCustomer(
       const customer = await synchronizeCustomer(input, updatedByEmail, undefined, tracked)
       return { customer, existing: false }
     })
+    // Un alta nueva confirmada cierra la racha de fallos; reutilizar un cliente no.
+    if (!result.existing) clearBasicCreationFailures(updatedByEmail)
+    return result
   } catch (error) {
+    // Un POST que Siigo rechazó o que no respondió ocupó el hueco sin sumar al tope.
+    if (attempted && !posted && countsAsUserFailure(error)) recordBasicCreationFailure(updatedByEmail)
+    if (attempted && !posted && isSiigoOutcomeUnknown(error)) throw siigoUnconfirmedError(error)
+    // `data` de un rechazo de Siigo trae su respuesta completa: al navegador solo va el mensaje.
+    if (attempted && !posted && isSiigoRejection(error)) throw siigoRejectedError(error)
+
     // Los errores de la aplicación (createError) ya llevan su mensaje; lo demás
     // (P2028, conexión perdida, COMMIT) tras el POST deja a Siigo adelantado.
     if (posted && !isError(error)) throw pendingSynchronizationError(postedSiigoCustomerId)
