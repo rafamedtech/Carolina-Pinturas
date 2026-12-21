@@ -55,6 +55,8 @@ function initialState(): Schema {
 const state = reactive<Schema>(initialState())
 const saving = shallowRef(false)
 const submitError = shallowRef('')
+// `siigo_unconfirmed`: Siigo pudo haber creado el cliente; el aviso no debe decir que no se creó.
+const submitUnconfirmed = shallowRef(false)
 const form = useTemplateRef<{ submit: () => Promise<void> }>('form')
 // Posibles duplicados que devolvió el servidor (409) y confirmación explícita del usuario.
 const duplicateCandidates = shallowRef<DuplicateCandidate[]>([])
@@ -71,6 +73,7 @@ watch(open, (isOpen) => {
   if (!isOpen) return
 
   submitError.value = ''
+  submitUnconfirmed.value = false
   duplicateCandidates.value = []
   confirmDuplicate.value = false
   applyInitialName()
@@ -137,6 +140,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   if (saving.value) return
   saving.value = true
   submitError.value = ''
+  submitUnconfirmed.value = false
 
   const payload = buildPayload(event.data)
   const confirmed = confirmRequested
@@ -168,6 +172,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     } else {
       duplicateCandidates.value = []
       submitError.value = errorMessageFrom(error)
+      submitUnconfirmed.value = (error as { data?: { data?: { code?: string } } }).data?.data?.code === 'siigo_unconfirmed'
     }
   } finally {
     saving.value = false
@@ -196,9 +201,9 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       >
         <UAlert
           v-if="submitError"
-          color="error"
+          :color="submitUnconfirmed ? 'warning' : 'error'"
           variant="subtle"
-          title="No se pudo crear el cliente"
+          :title="submitUnconfirmed ? 'Siigo no confirmó el alta' : 'No se pudo crear el cliente'"
           :description="submitError"
           icon="i-lucide-circle-alert"
           role="alert"

@@ -318,7 +318,8 @@ describe('CustomerCreateModal', () => {
 
   it.each([
     ['rate_limited', 'Alcanzaste el límite de 30 clientes nuevos por hora. Intenta más tarde.'],
-    ['busy', 'Hay otra alta en curso, intenta en unos segundos.']
+    ['busy', 'Hay otra alta en curso, intenta en unos segundos.'],
+    ['failed_attempts', 'Hubo 5 intentos fallidos seguidos al crear clientes. Revisa los datos, confirma en Siigo si algún cliente ya se creó y vuelve a intentar en 10 minutos.']
   ])('429 %s: muestra el mensaje en la alerta de error, sin candidatos ni botón de confirmar', async (code, message) => {
     respond = () => {
       throw createError({ statusCode: 429, statusMessage: message, data: { code } })
@@ -354,6 +355,49 @@ describe('CustomerCreateModal', () => {
 
     expect(document.body.textContent).toContain('Hay otra alta con ese nombre en curso')
     expect(confirmButton()).toBeUndefined()
+  })
+
+  it.each([504, 502])('%s siigo_unconfirmed: avisa con título neutro (no dice que no se creó), conserva el formulario y no ofrece confirmar duplicado', async (statusCode) => {
+    const message = 'Siigo no confirmó el alta del cliente. Antes de reintentar, verifica en Siigo si ya se creó (búscalo por nombre); si existe, usa Actualizar para traerlo y no lo vuelvas a crear.'
+    respond = () => {
+      throw createError({ statusCode, statusMessage: message, data: { code: 'siigo_unconfirmed' } })
+    }
+
+    const mounted = await mountModal()
+    await fillBasicAndSubmit()
+    await vi.waitFor(() => {
+      if (!document.body.textContent?.includes('Siigo no confirmó el alta')) throw new Error('Aún no aparece el aviso.')
+    })
+
+    expect(document.body.textContent).toContain(message)
+    expect(document.body.textContent).not.toContain('No se pudo crear el cliente')
+    expect(confirmButton()).toBeUndefined()
+    expect(mounted.emitted('created')).toBeUndefined()
+    expect(inputByLabel('Domicilio').value).toBe('Calle 10 #123, Col. Centro')
+  })
+
+  it('tras siigo_unconfirmed un reenvío sale limpio (sin confirmDuplicate) y el título vuelve al normal con otro error', async () => {
+    respond = () => {
+      throw createError({ statusCode: 504, statusMessage: 'Siigo no confirmó el alta del cliente. Verifica en Siigo.', data: { code: 'siigo_unconfirmed' } })
+    }
+
+    await mountModal()
+    await fillBasicAndSubmit()
+    await vi.waitFor(() => {
+      if (!document.body.textContent?.includes('Siigo no confirmó el alta')) throw new Error('Aún no aparece el aviso.')
+    })
+
+    respond = () => {
+      throw createError({ statusCode: 400, statusMessage: 'El campo name es obligatorio', data: { code: 'siigo_rejected' } })
+    }
+    await submitForm()
+    await vi.waitFor(() => {
+      if (!document.body.textContent?.includes('No se pudo crear el cliente')) throw new Error('Aún no cambia el título.')
+    })
+
+    expect(requestCount).toBe(2)
+    expect(receivedBody).not.toHaveProperty('confirmDuplicate')
+    expect(document.body.textContent).not.toContain('Siigo no confirmó el alta')
   })
 
   it('la advertencia es un alert accesible con el foco y el botón en sus acciones', async () => {
