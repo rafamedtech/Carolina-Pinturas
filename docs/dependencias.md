@@ -58,21 +58,66 @@ por variante de peers) y los componentes montados con `mountSuspended` fallaban 
 router. El dedupe también movió `vue` a 3.5.48, `tailwindcss` a 4.3.5 y `@vueuse/core` a 14.4.0
 dentro de los rangos ya declarados.
 
-## Vulnerabilidades residuales
+## Vulnerabilidades (`pnpm audit --prod`)
 
-`pnpm audit --prod`: antes 82 high / 9 critical; después de esta subida 49 high / 7 critical.
-Clasificación de la revisión de seguridad:
+| Momento | low | moderate | high | critical |
+| --- | --- | --- | --- | --- |
+| Antes de la subida de marco | — | — | 82 | 9 |
+| Tras nuxt 4.7 / @nuxt/ui 4.13 (PR A) | 17 | 41 | 49 | 7 |
+| Tras overrides y limpieza (PR B) | 3 | 21 | 1 | 0 |
 
-- **Críticos (7)**: `@nuxt/devtools`, `simple-git`, `@simple-git/argv-parser`, `cross-spawn`,
-  `shell-quote`, `tar` y `maplibre-gl`. Son de build o devtools y ninguno aparece en
-  `.output/server` (de esa lista de módulos de build, allí solo llega `tailwindcss`).
-- **`zod` 4.4.3 (ALTO, corregido en ≥ 4.6.6)**: **está en `.output/server` y es alcanzable**.
-  Pendiente del PR B, con prioridad.
-- **`dompurify` 3.4.11 (ALTO, corregido en ≥ 3.5.0)**: está en `.output/server`, pero el código de
-  la app no lo alcanza: llega vía `jspdf`, que la app usa solo con `text`/`addImage` y con import
-  dinámico en el cliente.
-- **`@unovis/*`**: declarado en `package.json` pero sin uso en `app/` ni en la capa. Candidato a
-  eliminar en el PR B (arrastra `maplibre-gl`).
+Ningún paquete con hallazgos (de cualquier severidad) queda en `.output/server/node_modules`.
+
+### Cambios del PR B
+
+- **`@unovis/ts` y `@unovis/vue` eliminados** de `package.json`: sin imports en `app/`, `server/`,
+  `shared/` ni en la capa. Con ellos sale `maplibre-gl` (crítico) del lockfile, y su entrada en
+  `allowBuilds`.
+- **`zod` `^4.6.7`** como dependencia directa (antes `^4.4.3`, ALTO y alcanzable en el servidor). Es
+  la única instancia del lockfile, también para @nuxt/ui y la capa; no necesita override.
+
+### Overrides aplicados (`pnpm-workspace.yaml`)
+
+Cada uno se probó por separado con `pnpm install`, `pnpm test` y `pnpm build`.
+
+| Override | Llega por | Motivo |
+| --- | --- | --- |
+| `dompurify: ^3.5.0` | `jspdf`, `html2pdf.js` | ALTO; está en `.output/server` (no alcanzable) |
+| `tar: ^8.0.2` | `@vercel/nft` → `@mapbox/node-pre-gyp` (build) | crítico + altos. Salto mayor: tar 8 pide Node ≥ 22 (CI usa 22) y conserva la API CJS que usa node-pre-gyp; nft solo usa su `find` |
+| `'@nuxt/devtools': ^3.4.4` | `nuxt` → `@nuxt/devtools-onboard` (dev) | crítico. Con el override, DevTools **ya no se instala**: desaparece del lockfile junto con `simple-git`, `@simple-git/argv-parser`, `shell-quote` y `launch-editor`. `nuxt.config.ts` mantiene `devtools.enabled: true`, pero en `nuxt dev` pasa a ser opcional y pide confirmación para instalarlo. Si se quiere en local, instálalo como `devDependency` |
+| `cross-spawn: ^7.1.1` | `eslint`, `execa`, `@prisma/dev` (dev/build) | crítico; mismo mayor |
+| `node-forge: ^1.4.1` | `nitropack` → `listhen` (dev server) | ALTO; mismo mayor |
+| `mysql2: ^3.22.0` | `db0` vía `unstorage`/`nitropack` (no se usa MySQL) | ALTO; mismo mayor |
+| `fast-uri: ^3.1.7` | `prisma` → `ajv` (CLI) | ALTO; mismo mayor |
+| `effect: ^3.22.1` | `@prisma/config` (CLI, fija 3.20.0 exacto) | ALTO; mismo mayor |
+| `deepmerge-ts: ^8.0.0` | `@prisma/config` (CLI, fija 7.1.5 exacto) | ALTO. Salto mayor: solo lo usa `c12` para fusionar la configuración; `prisma generate` y `prisma validate` funcionan |
+| `prosemirror-view: ^1.42.3`, `prosemirror-model: ^1.25.13`, `prosemirror-transform: ^1.13.0` | `@nuxt/ui` → `@tiptap/pm` | ALTO en `prosemirror-view`. Los dos overrides adicionales dejan una sola versión de `prosemirror-model` y `prosemirror-transform` en todo el editor (sin ellos, `prosemirror-view` 1.44 y `prosemirror-state`/`-tables`/`-schema-list` usaban copias distintas) |
+
+`package.json` declara `engines.node: ">=22"` porque `tar` 8 lo exige (CI usa Node 22; Vercel y local, 24.x).
+
+Al subir `prisma`, `nuxt` o `@nuxt/ui`, revisa si el padre ya trae la versión corregida y retira el
+override correspondiente.
+
+### Overrides probados y retirados
+
+- **`ws: ^8.23.0`**: tras subir `@nuxt/devtools` el lockfile ya resuelve `ws` 8.23.4; el override no
+  cambiaba nada.
+- **`simple-git`, `shell-quote`**: innecesarios; desaparecen con `@nuxt/devtools` 3.4.
+
+### Residual
+
+- **`@tiptap/core` 3.24.0 (ALTO, corregido en ≥ 3.30.5)**: @nuxt/ui 4.13 declara los 17 paquetes
+  `@tiptap/*` como dependencias y también como peers `^3`, y pnpm conserva en el lockfile las
+  versiones 3.24 auto-instaladas (`pnpm update --depth Infinity "@tiptap/*"` no las mueve). Forzar
+  solo `@tiptap/core` mezclaría versiones del editor. **No alcanzable**: la app no usa `UEditor` ni
+  ningún `@tiptap/*`, y no aparece en `.output/server` ni en `.output/public/_nuxt`. Se resolverá al
+  refrescar los peers de @nuxt/ui.
+
+Fuera de `--prod` (solo desarrollo y pruebas) quedan altos en `brace-expansion` 2.1.0
+(`@vue/test-utils` → `js-beautify` → `minimatch`), `js-yaml` 4.1.1 (`@nuxt/eslint` →
+`eslint-typegen`) y `happy-dom` 20.10.6 (`@nuxt/test-utils`). Quedan fuera de este cambio, cuya
+meta es `--prod`. Hay corrección dentro del mismo mayor (`brace-expansion` 2.1.6, `js-yaml` 4.3.2,
+`happy-dom` 20.14.7); no fuerces `brace-expansion` a ≥ 5 sin revisar a sus consumidores.
 
 ## Avisos de peers conocidos
 

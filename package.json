@@ -2,6 +2,9 @@
   "name": "nuxt-ui-template-dashboard",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "prisma generate && nuxt build",
     "db:drift": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
@@ -38,8 +41,6 @@
     "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.110.0",
     "@tanstack/table-core": "^8.21.3",
-    "@unovis/ts": "^1.6.7",
-    "@unovis/vue": "^1.6.7",
     "@vueuse/core": "^14.3.0",
     "@vueuse/nuxt": "^14.3.0",
     "date-fns": "^4.4.0",
@@ -51,7 +52,7 @@
     "scule": "^1.3.0",
     "tailwindcss": "^4.3.1",
     "vue": "^3.5.38",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nuxt/eslint": "^1.16.0",
