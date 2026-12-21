@@ -132,9 +132,12 @@ export const basicCustomerSchema = z.object({
  * candado y tope por usuario): el modo `basic` y también el contrato anterior
  * (sin `billingMode`) con RFC genérico. `confirmDuplicate` indica que el usuario ya
  * vio los posibles duplicados y confirmó crear el cliente de todos modos.
+ * `siigoManaged` marca las altas con factura (`billingMode: 'invoice'` o contrato
+ * anterior con RFC real): esos clientes se crean solo en Siigo y no hay datos que usar.
  */
 type CreateCustomerRequestResult
-  = | { success: true, data: CreateCustomerInput, basic?: { confirmDuplicate: boolean } }
+  = | { success: true, siigoManaged?: undefined, data: CreateCustomerInput, basic: { confirmDuplicate: boolean } }
+    | { success: true, siigoManaged: true }
     | { success: false, error: z.ZodError }
 
 function billingModeOf(body: unknown) {
@@ -149,21 +152,11 @@ function confirmDuplicateOf(body: unknown) {
 }
 
 /**
- * La bandera «requiere factura» del alta solo la decide el modo validado en
- * servidor; nunca el cuerpo del navegador (patrón: revisor-seguridad MEDIO-1).
- */
-function internalWithoutBrowserRequiresInvoice(
-  internal: CustomerInternalInput | undefined,
-  requiresInvoice: boolean
-): CustomerInternalInput {
-  return { code: internal?.code, notes: internal?.notes, tags: internal?.tags ?? [], requiresInvoice }
-}
-
-/**
  * Cuerpo de `POST /api/siigo/customers`. `billingMode: 'basic'` crea un cliente sin
- * factura; `'invoice'` exige además régimen fiscal, correo y código postal; sin
- * `billingMode` se conserva el contrato anterior (alta rápida del pedido). Cualquier
- * otro valor se rechaza: no cae al contrato antiguo por accidente.
+ * factura; sin `billingMode` se conserva el contrato anterior (alta rápida del
+ * pedido) solo con RFC genérico. `'invoice'` y el contrato anterior con RFC real
+ * devuelven `siigoManaged`: los clientes con factura se crean en Siigo. Cualquier
+ * otro `billingMode` se rechaza: no cae al contrato antiguo por accidente.
  */
 export function parseCreateCustomerRequest(body: unknown): CreateCustomerRequestResult {
   const mode = billingModeOf(body)
@@ -177,6 +170,8 @@ export function parseCreateCustomerRequest(body: unknown): CreateCustomerRequest
     }
   }
 
+  if (mode === 'invoice') return { success: true, siigoManaged: true }
+
   if (mode === 'basic') {
     const parsed = basicCustomerSchema.safeParse(body)
     if (!parsed.success) return parsed
@@ -186,30 +181,22 @@ export function parseCreateCustomerRequest(body: unknown): CreateCustomerRequest
   const parsed = createCustomerSchema.safeParse(body)
   if (!parsed.success) return parsed
 
-  if (mode !== 'invoice') {
-    return {
-      success: true,
-      data: { ...parsed.data, internal: internalWithoutBrowserRequiresInvoice(parsed.data.internal, false) },
-      // Con RFC genérico Siigo no detecta duplicados: mismo camino que el modo básico.
-      ...(isGenericRfc(parsed.data.rfcId) ? { basic: { confirmDuplicate: confirmDuplicateOf(body) } } : {})
-    }
-  }
-
-  const issues: z.core.$ZodIssue[] = []
-  const requireField = (path: string[], message: string) =>
-    issues.push({ code: 'custom', path, message, input: undefined })
-
-  if (!parsed.data.fiscalRegime) requireField(['fiscalRegime'], 'Selecciona el régimen fiscal.')
-  if (!parsed.data.email) requireField(['email'], 'Escribe el correo del cliente.')
-  if (!parsed.data.address.postalCode) requireField(['address', 'postalCode'], 'Escribe el código postal fiscal.')
-  if (issues.length) return { success: false, error: new z.ZodError(issues) }
+  // Con RFC genérico Siigo no detecta duplicados: mismo camino que el modo básico.
+  if (!isGenericRfc(parsed.data.rfcId)) return { success: true, siigoManaged: true }
 
   return {
     success: true,
+    // La bandera «requiere factura» no viene nunca del navegador (revisor-seguridad MEDIO-1).
     data: {
       ...parsed.data,
-      internal: internalWithoutBrowserRequiresInvoice(parsed.data.internal, true)
-    }
+      internal: {
+        code: parsed.data.internal?.code,
+        notes: parsed.data.internal?.notes,
+        tags: parsed.data.internal?.tags ?? [],
+        requiresInvoice: false
+      }
+    },
+    basic: { confirmDuplicate: confirmDuplicateOf(body) }
   }
 }
 

@@ -92,41 +92,31 @@ describe('POST /api/siigo/customers', () => {
     expect(mocks.regular).not.toHaveBeenCalled()
   })
 
-  it('sin billingMode y con RFC real: conserva el contrato anterior', async () => {
-    await call(physical)
-
-    expect(mocks.regular).toHaveBeenCalledOnce()
-    expect(mocks.basic).not.toHaveBeenCalled()
-  })
-
-  it('invoice con datos fiscales reales: alta regular con requiresInvoice forzado', async () => {
-    await call(invoiceBody)
-
-    expect(mocks.regular.mock.calls[0]![0]).toMatchObject({ internal: { requiresInvoice: true } })
-    expect(mocks.basic).not.toHaveBeenCalled()
-  })
-
-  it('invoice con RFC genérico: 400 con los datos fiscales que faltan y sin llamar a Siigo', async () => {
-    await expect(call({ ...invoiceBody, rfcId: 'XAXX010101000' })).rejects.toMatchObject({
-      statusCode: 400,
-      statusMessage: 'Para requerir factura faltan datos fiscales: RFC.'
+  it('sin billingMode y con RFC real: 409 siigo_managed sin llamar a Siigo', async () => {
+    await expect(call(physical)).rejects.toMatchObject({
+      statusCode: 409,
+      statusMessage: 'Los clientes con factura se crean en Siigo; usa Actualizar para traerlos.',
+      data: { code: 'siigo_managed' }
     })
     expect(mocks.regular).not.toHaveBeenCalled()
     expect(mocks.basic).not.toHaveBeenCalled()
   })
 
-  it('invoice con correo sintético: 400', async () => {
-    await expect(call({ ...invoiceBody, email: 'xaxx010101000@sincorreo.mx' })).rejects.toMatchObject({
-      statusCode: 400,
-      statusMessage: 'Para requerir factura faltan datos fiscales: correo.'
+  it('billingMode invoice: 409 siigo_managed sin llamar a Siigo ni leer datos internos', async () => {
+    await expect(call(invoiceBody)).rejects.toMatchObject({
+      statusCode: 409,
+      data: { code: 'siigo_managed' }
     })
     expect(mocks.regular).not.toHaveBeenCalled()
+    expect(mocks.basic).not.toHaveBeenCalled()
+    expect(mocks.internal).not.toHaveBeenCalled()
   })
 
-  it('invoice con RFC genérico y correo sintético: lista ambos', async () => {
+  it('billingMode invoice incompleto también responde 409, no 400', async () => {
     await expect(call({ ...invoiceBody, rfcId: 'XAXX010101000', email: 'x@sincorreo.mx' })).rejects.toMatchObject({
-      statusMessage: 'Para requerir factura faltan datos fiscales: RFC, correo.'
+      statusCode: 409
     })
+    await expect(call({ billingMode: 'invoice' })).rejects.toMatchObject({ statusCode: 409 })
   })
 
   it('rechaza cuerpos inválidos con 400 antes de tocar el alta', async () => {

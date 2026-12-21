@@ -14,7 +14,7 @@ Patrón: páginas finas que montan un componente de módulo. Listados con `ListP
 /ventas/[id] → OrdersOrderDetail → /api/orders/[id] (+ payments, siigo-invoice, status…)
 /ventas/[id]/cotizacion, /ventas/[id]/ticket → impresión (sin layout; usePrinterSettings, useTicketPrinter, useBluetoothPrinter)
 /clientes → CustomersCustomerCatalog (useCustomersCatalog) → /api/siigo/customers
-/clientes/[id], /proveedores/[id] → detalle Siigo (tipología: Interno / Regular · factura / Sin factura) + CustomerEditForm, CustomerRolesCard, CustomerOrdersTable
+/clientes/[id], /proveedores/[id] → detalle Siigo (tipología: Interno / Regular · factura / Sin factura; `docs/clientes-tipologia.md`) + CustomerEditForm, CustomerRolesCard, CustomerOrdersTable
 /proveedores → redirige a /clientes?view=proveedores
 /productos → ProductsProductCatalog (useProductManagementCatalog)
 /productos/[id] → ProductDetailFields, InventoryProductStock, ProductActivity
@@ -36,8 +36,8 @@ list: ListFilterFields, ListFiltersModal, ListLayout, ListPage, ListViews
 orders/: OrderList(+Cards), OrderEditor (columna derecha: OrderHistoryPanel `card`; «Agregar producto» = OrderProductAddModal abierto desde el header de OrderLinesTable), OrderDetail, OrderDetailItems, OrderLinesTable, OrderLineCards, OrderProductAddModal (+OrderProductPicker), OrderCustomerFields (alta rápida = CustomersCustomerCreateModal), OrderCustomerBalance, OrderCancelModal, OrderHistoryPanel (sección en OrderStatusPanel o tarjeta en el editor; modal «Ver todos»), OrderHistoryList, OrderItemComposition, OrderItemDeleteModal, OrderFormActions, OrderDatePicker, OrderDateRangePicker, InternalOrderCustomersModal, InternalOrderTypeModal (Nuevo › Pedido interno), CvrServiceOrderPicker, OrderWorkshopJobCard (detalle de Carrocería: «Trabajo del taller», vincular OT; «Cambiar orden» y «Quitar» solo admin, sin dato «Vinculada»), …
 orders/payments/: OrderPaymentsCard, OrderPaymentsModal, OrderPaymentSiigoModal, OrderPaymentVoidModal, OrderHistoricalReceiptModal · orders/: OrderCreditCard, OrderCreditModal (crédito del pedido)
 receivables/: ReceivableList, ReceivableOverview, ReceiptModal, ReceiptDetail
-orders/siigo/: OrderSiigoInvoiceCard, OrderSiigoInvoiceModal, OrderInvoiceCustomerModal, OrderHistoricalInvoiceModal
-customers/: CustomerCatalog (Nuevo registro + columna Tipo), CustomerCreateModal (alta básica / con factura), CustomerEditForm (`basic-mode`, `activate-invoice`), CustomerInvoiceRequirement, CustomerOrdersTable, CustomerRolesCard, DeleteModal
+orders/siigo/: OrderSiigoInvoiceCard, OrderSiigoInvoiceModal, OrderHistoricalInvoiceModal
+customers/: CustomerCatalog (Nuevo registro + columna Tipo), CustomerCreateModal (solo alta básica; con factura se crea en Siigo), CustomerEditForm (`basic-mode`; clientes con factura de solo lectura en el detalle, `customerManagedInSiigo`), CustomerInvoiceRequirement, CustomerOrdersTable, CustomerRolesCard, DeleteModal
 products/: ProductCatalog, ProductEditor, ProductForm, Product{General,Price,Availability,Composition,Brand,Image}Fields, ProductDetailFields, ProductActivity(+Table), ProductPurchaseCost, ProductSearch, ProductStatusAction, ProductWriteRecovery, SatPicker
 purchases/: PurchaseList, PurchaseDraftForm, PurchaseDraftTotals, PurchaseDetail, PurchaseReceipts, PurchaseInvoice(s), PurchasePayables, PurchaseHistory, PayablesOverview, PayablesProviders, PayablePaymentModal, PayableSupplierSelect, OpeningInvoiceModal, OpeningInvoiceDetail, SupplierStatementList, SupplierStatementDetail, PurchaseDate, PurchaseReasonModal
 inventory/: InventoryDashboard, InventoryStockTable, InventoryMovementForm, InventoryMovementsTable, InventoryRecentMovements, InventoryCountForm, InventoryCountProductPicker, InventoryWarehouseForm, InventoryWarehousePicker (selector; `readonly` para roles sin permiso en el pedido), InventoryOrderStock, InventoryProductStock, InventorySummary(+Metrics), InventoryValuation

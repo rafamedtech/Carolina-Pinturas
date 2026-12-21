@@ -5,11 +5,12 @@ import type { SiigoCustomer, SiigoCustomerMutationInput } from '~/types/siigo'
 import { SAT_FISCAL_REGIMES } from '~/utils/satFiscalRegimes'
 import { siigoCustomerPhone, siigoCustomerAddress } from '~/utils/siigoCustomer'
 import { missingSiigoCustomerFields, siigoCustomerMutationInput } from '~/utils/siigoCustomerMutation'
-import { canManageOrderLogistics } from '~/utils/roleAccess'
+import { canClearInvoiceRequirement, canManageOrderLogistics } from '~/utils/roleAccess'
 import {
   basicCustomerName,
   CUSTOMER_TYPOLOGY_COLORS,
   CUSTOMER_TYPOLOGY_LABELS,
+  customerManagedInSiigo,
   customerTypology,
   missingInvoiceFiscalFields
 } from '~/utils/customerTypology'
@@ -42,6 +43,10 @@ const { data: customer, status, error, refresh } = useLazyFetch<SiigoCustomer>(
 // Tipología solo para clientes (los proveedores conservan todos sus datos fiscales).
 const typology = computed(() => customer.value && !isSupplierContext ? customerTypology(customer.value) : null)
 const isBasicCustomer = computed(() => typology.value === 'basic')
+// Con factura (interno o regular·factura): se administra solo en Siigo. Se decide por los
+// roles del registro y no por la ruta: un cliente + proveedor con factura también se
+// bloquea al verlo desde /proveedores, porque el servidor rechaza su PUT.
+const managedInSiigo = computed(() => Boolean(customer.value) && customerManagedInSiigo(customer.value!))
 const fullName = computed(() =>
   (isBasicCustomer.value ? basicCustomerName(customer.value?.name) : customer.value?.name?.filter(Boolean).join(' '))
   || entityLabel)
@@ -87,12 +92,11 @@ const activeOverride = shallowRef<boolean | undefined>(undefined)
 const archiveOpen = shallowRef(false)
 const rolesSaving = shallowRef(false)
 const invoiceSaving = shallowRef(false)
-// Pasar un cliente sin factura a «Requiere factura» pide primero los datos fiscales.
-const activatingInvoice = shallowRef(false)
-const editBasic = computed(() => isBasicCustomer.value && !activatingInvoice.value)
+// Cambiarlo remonta el control de factura para descartar un interruptor ya movido.
+const invoiceControlKey = shallowRef(0)
+const editBasic = computed(() => isBasicCustomer.value)
 
-function startEditing(options: { active?: boolean, notice?: string, activateInvoice?: boolean } = {}) {
-  activatingInvoice.value = options.activateInvoice ?? false
+function startEditing(options: { active?: boolean, notice?: string } = {}) {
   activeOverride.value = options.active
   editNotice.value = options.notice || ''
   submitError.value = ''
@@ -101,7 +105,6 @@ function startEditing(options: { active?: boolean, notice?: string, activateInvo
 
 function cancelEditing() {
   editing.value = false
-  activatingInvoice.value = false
   activeOverride.value = undefined
   editNotice.value = ''
   submitError.value = ''
@@ -134,7 +137,11 @@ async function saveCustomer(
       icon: 'i-lucide-circle-check'
     })
   } catch (fetchError: unknown) {
-    const response = fetchError as { data?: { statusMessage?: string }, message?: string }
+    const response = fetchError as {
+      statusCode?: number
+      data?: { statusMessage?: string, data?: { code?: string } }
+      message?: string
+    }
     submitError.value = response.data?.statusMessage || response.message || 'Intenta nuevamente.'
     toast.add({
       title: `No se pudo actualizar el ${entityLabelLower}`,
@@ -142,6 +149,16 @@ async function saveCustomer(
       color: 'error',
       icon: 'i-lucide-circle-alert'
     })
+
+    // El cliente pasó a gestionarse en Siigo (o aún no está sincronizado) mientras
+    // se editaba: se cierra el formulario y se recarga para mostrar el aviso y los
+    // botones correctos, en vez de dejar al usuario atascado en un guardado imposible.
+    const code = response.data?.data?.code
+    if (response.statusCode === 409 && (code === 'siigo_managed' || code === 'not_synced')) {
+      cancelEditing()
+      archiveOpen.value = false
+      await refresh()
+    }
   } finally {
     saving.value = false
   }
@@ -204,10 +221,14 @@ async function saveInvoiceRequirement(requiresInvoice: boolean) {
   if (requiresInvoice && isBasicCustomer.value) {
     const missing = missingInvoiceFiscalFields(customer.value)
     if (missing.length) {
-      // Siigo guarda los datos fiscales y la bandera se persiste en la misma operación.
-      startEditing({
-        activateInvoice: true,
-        notice: `Para que este cliente requiera factura, completa sus datos fiscales: ${missing.join(', ')}.`
+      // Los datos fiscales se capturan solo en Siigo; aquí solo se avisa. Se remonta el
+      // control para que el interruptor vuelva al estado real (sin factura).
+      invoiceControlKey.value += 1
+      toast.add({
+        title: 'Faltan datos fiscales',
+        description: `Completa en Siigo: ${missing.join(', ')}, pulsa Actualizar y vuelve a activarlo.`,
+        color: 'warning',
+        icon: 'i-lucide-triangle-alert'
       })
       return
     }
@@ -232,13 +253,24 @@ async function saveInvoiceRequirement(requiresInvoice: boolean) {
       icon: 'i-lucide-circle-check'
     })
   } catch (fetchError: unknown) {
-    const response = fetchError as { data?: { statusMessage?: string }, message?: string }
+    const response = fetchError as {
+      statusCode?: number
+      data?: { statusMessage?: string, data?: { code?: string } }
+      message?: string
+    }
     toast.add({
       title: 'No se pudo actualizar la facturación',
       description: response.data?.statusMessage || response.message || 'Intenta nuevamente.',
       color: 'error',
       icon: 'i-lucide-circle-alert'
     })
+
+    // El servidor dice que este cliente se administra en Siigo: se recarga para
+    // mostrar el estado real y se restablece el interruptor.
+    if (response.statusCode === 403 && response.data?.data?.code === 'siigo_managed') {
+      invoiceControlKey.value += 1
+      await refresh()
+    }
   } finally {
     invoiceSaving.value = false
   }
@@ -325,6 +357,16 @@ useSeoMeta({ title: () => fullName.value })
           </div>
         </div>
 
+        <UAlert
+          v-if="managedInSiigo"
+          color="info"
+          variant="subtle"
+          title="Cliente administrado en Siigo"
+          description="Este cliente factura: se administra en Siigo. Edítalo, actívalo o archívalo allí y pulsa Actualizar aquí."
+          icon="i-lucide-info"
+          role="status"
+        />
+
         <CustomersCustomerEditForm
           v-if="editing"
           :customer="customer"
@@ -333,7 +375,7 @@ useSeoMeta({ title: () => fullName.value })
           :active-override="activeOverride"
           :notice="editNotice"
           :basic-mode="editBasic"
-          :activate-invoice="activatingInvoice"
+          :entity-label="entityLabelLower"
           @submit="saveCustomer"
           @cancel="cancelEditing"
         />
@@ -421,6 +463,8 @@ useSeoMeta({ title: () => fullName.value })
                 <dd class="mt-1">
                   <CustomersCustomerInvoiceRequirement
                     v-if="customer.internal"
+                    :key="invoiceControlKey"
+                    :managed-in-siigo="managedInSiigo"
                     :requires-invoice="customer.internal.requires_invoice ?? false"
                     :saving="invoiceSaving"
                     @save="saveInvoiceRequirement"
@@ -469,7 +513,7 @@ useSeoMeta({ title: () => fullName.value })
             v-if="customer.internal"
             :customer="customer.internal.roles?.customer === true"
             :supplier="customer.internal.roles?.supplier === true"
-            :editable="canManageRoles"
+            :editable="canManageRoles && (!managedInSiigo || canClearInvoiceRequirement(user?.role))"
             :saving="rolesSaving"
             @save="saveRoles"
           />
@@ -480,7 +524,7 @@ useSeoMeta({ title: () => fullName.value })
           :customer-id="customer.id"
         />
 
-        <div v-if="canWrite && !editing" class="flex flex-wrap gap-2 border-t border-default pt-4">
+        <div v-if="canWrite && !editing && !managedInSiigo" class="flex flex-wrap gap-2 border-t border-default pt-4">
           <UButton :label="`Editar ${entityLabelLower}`" icon="i-lucide-pencil" @click="startEditing()" />
           <UButton
             :label="customer.active === false ? `Activar ${entityLabelLower}` : `Desactivar ${entityLabelLower}`"

@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { SiigoCustomer } from '../../app/types/siigo'
 import {
   basicCustomerName,
+  customerManagedInSiigo,
   customerTypology,
   customerTypologyLabel,
   genericEmailFor,
   isGenericRfc,
+  isSupplierOnlyRoles,
   isSyntheticEmail,
   missingInvoiceFiscalFields,
   splitPhysicalName
@@ -41,6 +43,39 @@ describe('customerTypology', () => {
     expect(customerTypologyLabel({ id: '1', name: ['A'], internal: internal({ internal_orders: true }) })).toBe('Interno')
     expect(customerTypologyLabel({ id: '2', name: ['A'], internal: internal({ requires_invoice: true }) })).toBe('Regular · factura')
     expect(customerTypologyLabel({ id: '3', name: ['A'], internal: internal() })).toBe('Sin factura')
+  })
+})
+
+describe('customerManagedInSiigo', () => {
+  it('los clientes internos y regulares con factura se gestionan en Siigo', () => {
+    expect(customerManagedInSiigo({ id: '1', name: ['A'], internal: internal({ internal_orders: true }) })).toBe(true)
+    expect(customerManagedInSiigo({ id: '2', name: ['A'], internal: internal({ requires_invoice: true }) })).toBe(true)
+  })
+
+  it('los clientes sin factura, proveedores y registros sin datos locales no', () => {
+    expect(customerManagedInSiigo({ id: '3', name: ['A'], internal: internal() })).toBe(false)
+    expect(customerManagedInSiigo({
+      id: '4',
+      name: ['A'],
+      internal: internal({ requires_invoice: true, roles: { customer: false, supplier: true } })
+    })).toBe(false)
+    expect(customerManagedInSiigo({ id: '5', name: ['A'] })).toBe(false)
+  })
+
+  it('un cliente + proveedor con factura se gestiona en Siigo sin importar la pantalla', () => {
+    expect(customerManagedInSiigo({
+      id: '6',
+      name: ['A'],
+      internal: internal({ requires_invoice: true, roles: { customer: true, supplier: true } })
+    })).toBe(true)
+  })
+})
+
+describe('isSupplierOnlyRoles', () => {
+  it('solo el registro proveedor sin rol cliente cuenta como solo-proveedor', () => {
+    expect(isSupplierOnlyRoles({ customer: false, supplier: true })).toBe(true)
+    expect(isSupplierOnlyRoles({ customer: true, supplier: true })).toBe(false)
+    expect(isSupplierOnlyRoles({ customer: true, supplier: false })).toBe(false)
   })
 })
 

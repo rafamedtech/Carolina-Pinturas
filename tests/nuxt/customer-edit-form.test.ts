@@ -255,29 +255,6 @@ describe('CustomerEditForm', () => {
       .find(button => button.props('label') === 'Guardar cambios')?.props('disabled')).toBe(true)
   })
 
-  it('exige régimen fiscal y código postal en el modo previo a facturación', async () => {
-    wrapper = await mountSuspended(CustomerEditForm, {
-      props: {
-        customer: {
-          ...customer,
-          fiscal_regime: undefined,
-          address: { ...customer.address, postal_code: undefined }
-        },
-        invoiceMode: true
-      }
-    })
-
-    expect(wrapper.text()).not.toContain('Control interno')
-    expect(wrapper.text()).toContain('Guardar y continuar')
-    wrapper.find('form').element.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
-
-    await vi.waitFor(() => {
-      expect(wrapper?.text()).toContain('Selecciona el régimen fiscal.')
-      expect(wrapper?.text()).toContain('El código postal fiscal debe tener 5 dígitos.')
-    })
-    expect(wrapper.emitted('submit')).toBeUndefined()
-  })
-
   describe('cliente sin factura', () => {
     const basicCustomer: SiigoCustomer = {
       id: '6b6ceb28-b2eb-4b98-b3dd-26648a933c81',
@@ -349,50 +326,22 @@ describe('CustomerEditForm', () => {
       })
     })
 
-    it('al activar factura rechaza el RFC genérico y exige correo y régimen', async () => {
-      wrapper = await mountSuspended(CustomerEditForm, {
-        props: { customer: basicCustomer, activateInvoice: true }
-      })
+    it('avisa que Siigo Nube abrevia un domicilio de más de 20 caracteres, solo si se cambió', async () => {
+      wrapper = await mountSuspended(CustomerEditForm, { props: { customer: basicCustomer, basicMode: true } })
 
-      // Los valores genéricos se vacían para capturar los reales.
-      expect(inputByLabel('RFC').value).toBe('')
-      expect(inputByLabel('Correo').value).toBe('')
-      expect(inputByLabel('Apellidos').value).toBe('PÉREZ')
-      expect(wrapper.text()).toContain('Guardar y activar factura')
+      // El domicilio vigente (calle + colonia) supera 20 caracteres pero no se envía: sin aviso.
+      expect(wrapper.find('[data-testid="street-limit-warning"]').exists()).toBe(false)
 
-      await wrapper.find(`#${inputByLabel('RFC').id}`).setValue('XAXX010101000')
-      await wrapper.find('form').trigger('submit')
-      await vi.waitFor(() => {
-        expect(wrapper?.text()).toContain('el genérico no sirve para facturar')
-        expect(wrapper?.text()).toContain('Escribe el correo del cliente.')
-        expect(wrapper?.text()).toContain('Selecciona el régimen fiscal.')
-      })
-      expect(wrapper.emitted('submit')).toBeUndefined()
-    })
+      await wrapper.find(`#${inputByLabel('Domicilio').id}`).setValue('BOULEVARD (BLVD.) MANUEL J. CLOUTHIER')
 
-    it('al activar factura envía los datos fiscales con requiresInvoice', async () => {
-      wrapper = await mountSuspended(CustomerEditForm, {
-        props: { customer: basicCustomer, activateInvoice: true }
-      })
+      const warning = wrapper.find('[data-testid="street-limit-warning"]')
+      expect(warning.exists()).toBe(true)
+      expect(warning.text()).toContain('20 caracteres')
+      expect(warning.attributes('role')).toBe('status')
+      expect(warning.text()).toContain('BLVD MAN. CLOUTHIER')
 
-      await wrapper.find(`#${inputByLabel('RFC').id}`).setValue('PEJU850101AB1')
-      await wrapper.find(`#${inputByLabel('Correo').id}`).setValue('juan@example.com')
-      await wrapper.find(`#${inputByLabel('Código postal').id}`).setValue('22000')
-      const regimeSelect = wrapper.findAllComponents({ name: 'USelectMenu' })
-        .find(component => component.props('items') === SAT_FISCAL_REGIMES)
-      regimeSelect?.vm.$emit('update:modelValue', '616')
-      await nextTick()
-      await wrapper.find('form').trigger('submit')
-
-      await vi.waitFor(() => {
-        if (!wrapper?.emitted('submit')) throw new Error(`Aún no se emite submit. ${wrapper?.text()}`)
-      })
-      expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({
-        rfcId: 'PEJU850101AB1',
-        email: 'juan@example.com',
-        fiscalRegime: '616',
-        internal: { requiresInvoice: true }
-      })
+      await wrapper.find(`#${inputByLabel('Domicilio').id}`).setValue('Calle 5')
+      expect(wrapper.find('[data-testid="street-limit-warning"]').exists()).toBe(false)
     })
   })
 })

@@ -9,6 +9,7 @@ import {
   reconcileSiigoCustomer,
   siigoStreetForPublicApi
 } from '../../server/utils/siigo-customers'
+import { SIIGO_UPDATE_STREET_MAX_LENGTH, siigoStreetShortening } from '~/utils/siigoStreet'
 
 function physicalInput(overrides: Partial<CreateCustomerInput> = {}): CreateCustomerInput {
   return {
@@ -249,7 +250,59 @@ describe('buildSiigoCustomerUpdatePayload', () => {
   })
 })
 
+describe('PUT de clientes con calle larga', () => {
+  it('envía la calle completa en address y la acotada a 20 en street, aunque mida 256', () => {
+    const longStreet = `${`AVENIDA ${'DE LOS INSURGENTES '.repeat(14)}`.slice(0, 255)}X`
+    const payload = buildSiigoCustomerUpdatePayload(physicalInput({
+      address: { ...physicalInput().address, street: longStreet }
+    }), { id: '9bf22cf2-ba6b-4030-b9a6-3286ea440b61', name: ['María', 'López'] })
+
+    expect(longStreet).toHaveLength(256)
+    expect(payload.address.address).toBe(longStreet)
+    expect(payload.address.street.length).toBeLessThanOrEqual(SIIGO_UPDATE_STREET_MAX_LENGTH)
+  })
+
+  it('no vuelve a acortar una calle que ya cabe (editar sin tocar el domicilio)', () => {
+    const payload = buildSiigoCustomerUpdatePayload(physicalInput({
+      address: { ...physicalInput().address, street: 'BLVD MAN. CLOUTHIER' }
+    }), { id: '9bf22cf2-ba6b-4030-b9a6-3286ea440b61', name: ['María', 'López'] })
+
+    expect(payload.address.street).toBe('BLVD MAN. CLOUTHIER')
+  })
+})
+
+describe('siigoStreetShortening', () => {
+  it('no avisa cuando la calle cabe en los 20 caracteres de Siigo Nube', () => {
+    expect(siigoStreetShortening('Calle 5')).toBeNull()
+    expect(siigoStreetShortening('A'.repeat(SIIGO_UPDATE_STREET_MAX_LENGTH))).toBeNull()
+    expect(siigoStreetShortening('  Calle   5  ')).toBeNull()
+  })
+
+  it('indica con qué texto se guardará una calle que no cabe', () => {
+    expect(siigoStreetShortening('BOULEVARD (BLVD.) MANUEL J. CLOUTHIER')).toEqual({
+      typed: 'BOULEVARD (BLVD.) MANUEL J. CLOUTHIER',
+      saved: 'BLVD MAN. CLOUTHIER'
+    })
+  })
+})
+
 describe('siigoStreetForPublicApi', () => {
+  // Sonda real contra Siigo (2026-12-20): `street` de 21+ caracteres responde
+  // 400 `length_max`, así que ninguna longitud puede superar el límite.
+  it.each([20, 21, 40, 100, 256])('nunca excede el límite de Siigo con una calle de %i caracteres', (length) => {
+    const street = Array.from({ length: Math.ceil(length / 9) }, (_, index) => `CALLE${index}XX`).join(' ').slice(0, length)
+    const saved = siigoStreetForPublicApi(street)
+
+    expect(saved.length).toBeGreaterThan(0)
+    expect(saved.length).toBeLessThanOrEqual(SIIGO_UPDATE_STREET_MAX_LENGTH)
+  })
+
+  it('es idempotente: reenviar la calle ya abreviada no la cambia', () => {
+    const saved = siigoStreetForPublicApi('BOULEVARD (BLVD.) MANUEL J. CLOUTHIER')
+
+    expect(siigoStreetForPublicApi(saved)).toBe(saved)
+  })
+
   it('deja intacta una calle que ya cabe', () => {
     expect(siigoStreetForPublicApi('Calle 5')).toBe('Calle 5')
   })
@@ -287,6 +340,27 @@ describe('normalizeSiigoCustomer', () => {
     const customer = normalizeSiigoCustomer({ id, name: ['María', 'López'], rfc_id: 'LOMA850101AB1' })
     expect(customer.id).toBe(id)
     expect(customer.name).toEqual(['María', 'López'])
+  })
+
+  it('conserva la calle más completa cuando la respuesta trae street y address', () => {
+    const full = 'BOULEVARD (BLVD.) MANUEL J. CLOUTHIER'
+    const address = { city: { country_code: 'Mx', state_code: '02', city_code: '004' } }
+
+    expect(normalizeSiigoCustomer({
+      id, name: 'Pinturas SA', address: { ...address, street: 'BLVD MAN. CLOUTHIER', address: full }
+    }).address?.street).toBe(full)
+    expect(normalizeSiigoCustomer({
+      id, name: 'Pinturas SA', address: { ...address, street: full, address: 'BLVD MAN. CLOUTHIER' }
+    }).address?.street).toBe(full)
+  })
+
+  it('usa street cuando Siigo no devuelve address (comportamiento observado en la sonda real)', () => {
+    expect(normalizeSiigoCustomer({
+      id, name: 'Pinturas SA', address: { street: 'BLVD MAN. CLOUTHIER' }
+    }).address?.street).toBe('BLVD MAN. CLOUTHIER')
+    expect(normalizeSiigoCustomer({
+      id, name: 'Pinturas SA', address: { address: 'Calle 5' }
+    }).address?.street).toBe('Calle 5')
   })
 
   it('convierte name string a arreglo', () => {
