@@ -173,7 +173,7 @@ const listConfig = computed<ListLayoutConfig>(() => ({
     :loading="loading"
     :error="Boolean(error)"
     error-title="No se pudieron cargar las compras."
-    :error-message="error?.data?.statusMessage"
+    :error-message="apiErrorMessage(error)"
     @refresh="refresh()"
     @clear="status = 'all'"
   >

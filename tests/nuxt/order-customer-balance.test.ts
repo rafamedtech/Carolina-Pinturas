@@ -1,8 +1,12 @@
 // @vitest-environment nuxt
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import OrderCustomerBalance from '~/components/orders/OrderCustomerBalance.vue'
+
+// Nuxt 4.7 auto-importa `$fetch` desde `#build/fetch` en lugar de leer el global.
+// Se delega en `globalThis.$fetch` para que los dobles de prueba de este archivo sigan aplicando.
+mockNuxtImport('$fetch', () => ((...args: unknown[]) => (globalThis.$fetch as (...params: unknown[]) => unknown)(...args)) as unknown as typeof $fetch)
 
 let wrapper: VueWrapper | undefined
 afterEach(() => {

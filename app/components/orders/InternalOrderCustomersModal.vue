@@ -33,7 +33,7 @@ const filteredCustomers = computed(() => {
   })
 })
 const loading = computed(() => status.value === 'pending')
-const loadError = computed(() => error.value?.data?.statusMessage || '')
+const loadError = computed(() => apiErrorMessage(error.value) || '')
 
 watch(open, (isOpen) => {
   if (isOpen) {

@@ -86,10 +86,10 @@ const {
 const suppliers = computed(() => supplierCatalog.value?.results || [])
 const suppliersLoading = computed(() => supplierStatus.value === 'pending')
 const suppliersErrorMessage = computed(() => supplierError.value
-  ? supplierError.value.data?.statusMessage || 'No fue posible cargar los proveedores.'
+  ? apiErrorMessage(supplierError.value) || 'No fue posible cargar los proveedores.'
   : '')
 const expenseErrorMessage = computed(() =>
-  expenseError.value?.data?.statusMessage || 'No fue posible cargar los gastos.'
+  apiErrorMessage(expenseError.value) || 'No fue posible cargar los gastos.'
 )
 const loading = computed(() => expenseStatus.value === 'idle' || expenseStatus.value === 'pending')
 

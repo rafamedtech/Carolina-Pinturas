@@ -16,7 +16,7 @@ const { data: repartidor, status, error, refresh } = useLazyFetch<RepartidorDeta
 )
 
 const currency = createCurrencyFormatter('MXN')
-const message = computed(() => error.value?.data?.statusMessage || 'No fue posible cargar el repartidor.')
+const message = computed(() => apiErrorMessage(error.value) || 'No fue posible cargar el repartidor.')
 
 useSeoMeta({ title: () => repartidor.value?.nombre || 'Detalle del repartidor' })
 

@@ -39,7 +39,7 @@ const {
 )
 
 const errorMessage = computed(() =>
-  error.value?.data?.statusMessage || 'No fue posible consultar los pagos del pedido.'
+  apiErrorMessage(error.value) || 'No fue posible consultar los pagos del pedido.'
 )
 
 const paymentAmounts = computed(() => {

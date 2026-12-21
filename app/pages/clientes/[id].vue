@@ -82,7 +82,7 @@ const customerSince = computed(() => {
   return created ? formatMexicoDate(created) : '—'
 })
 const message = computed(() =>
-  error.value?.data?.statusMessage || `No fue posible cargar el ${entityLabelLower}.`
+  apiErrorMessage(error.value) || `No fue posible cargar el ${entityLabelLower}.`
 )
 const editing = shallowRef(false)
 const saving = shallowRef(false)

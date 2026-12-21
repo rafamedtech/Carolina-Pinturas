@@ -56,7 +56,7 @@ const {
 })
 
 const errorMessage = computed(() =>
-  error.value?.data?.statusMessage || 'No fue posible cargar los pagos.'
+  apiErrorMessage(error.value) || 'No fue posible cargar los pagos.'
 )
 const loading = computed(() => status.value === 'idle' || status.value === 'pending')
 

@@ -164,7 +164,7 @@ function print() {
       <UAlert
         v-if="loadError"
         title="No se pudo cargar el estado de cuenta."
-        :description="loadError.data?.statusMessage"
+        :description="apiErrorMessage(loadError)"
         color="error"
         variant="subtle"
         icon="i-lucide-circle-alert"

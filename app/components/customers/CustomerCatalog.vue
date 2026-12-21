@@ -96,7 +96,7 @@ const columns = computed<TableColumn<SiigoCustomer>[]>(() => [{
 }])
 
 const message = computed(() =>
-  error.value?.data?.statusMessage || 'No fue posible cargar los clientes y proveedores.'
+  apiErrorMessage(error.value) || 'No fue posible cargar los clientes y proveedores.'
 )
 
 function recordPath(record: SiigoCustomer) {

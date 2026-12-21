@@ -11,7 +11,7 @@ const formattedUpdate = computed(() => {
   return formatMexicoDateTime(updatedAt.value)
 })
 
-const errorMessage = computed(() => error.value?.data?.statusMessage || 'No fue posible consultar los precios. Intenta de nuevo más tarde.')
+const errorMessage = computed(() => apiErrorMessage(error.value) || 'No fue posible consultar los precios. Intenta de nuevo más tarde.')
 
 function showProductDetails(product: CatalogPrice) {
   selectedProduct.value = product

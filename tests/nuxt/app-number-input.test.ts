@@ -35,6 +35,8 @@ describe('AppNumberInput', () => {
       await increment.trigger('pointerdown', { button: 0 })
       window.dispatchEvent(new PointerEvent('pointerup'))
       expect(amount.value).toBe(1234.57)
+      // Desde @nuxt/ui 4.13 el botón se deshabilita en el siguiente ciclo de render.
+      await wrapper.vm.$nextTick()
       expect(increment.attributes('disabled')).toBeDefined()
 
       await input.setValue('')

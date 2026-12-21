@@ -121,7 +121,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
         color="error"
         variant="subtle"
         title="No se pudieron consultar los pagos de Siigo"
-        :description="error.data?.statusMessage || error.message"
+        :description="apiErrorMessage(error) || error.message"
       />
 
       <div v-if="!loadingReceipts && !error && context" class="mb-4 rounded-lg bg-elevated p-3 text-sm">

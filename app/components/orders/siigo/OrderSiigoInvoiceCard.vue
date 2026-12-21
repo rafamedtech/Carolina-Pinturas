@@ -53,7 +53,7 @@ async function checkInvoice() {
     if (contextError.value) {
       toast.add({
         title: 'No se pudo verificar la factura en Siigo',
-        description: contextError.value.data?.statusMessage || contextError.value.message,
+        description: apiErrorMessage(contextError.value) || contextError.value.message,
         color: 'error',
         icon: 'i-lucide-circle-alert'
       })
@@ -88,7 +88,7 @@ watch(open, async (shouldOpen) => {
     open.value = false
     toast.add({
       title: 'No se pudo verificar la factura en Siigo',
-      description: contextError.value.data?.statusMessage || contextError.value.message,
+      description: apiErrorMessage(contextError.value) || contextError.value.message,
       color: 'error',
       icon: 'i-lucide-circle-alert'
     })

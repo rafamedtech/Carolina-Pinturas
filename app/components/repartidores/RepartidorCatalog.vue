@@ -51,7 +51,7 @@ const columns: TableColumn<Repartidor>[] = [{
   cell: ({ row }) => row.getValue('activo') === false ? 'Inactivo' : 'Activo'
 }]
 
-const message = computed(() => error.value?.data?.statusMessage || 'No fue posible cargar los repartidores.')
+const message = computed(() => apiErrorMessage(error.value) || 'No fue posible cargar los repartidores.')
 
 function repartidorPath(record: Repartidor) {
   return { path: `/repartidores/${encodeURIComponent(record.id)}`, query: { returnTo: returnTo.value } }
