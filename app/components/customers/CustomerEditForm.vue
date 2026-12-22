@@ -171,12 +171,32 @@ const domicilioShortening = computed(() => {
 // admin (el servidor responde 403), así que el interruptor no se ofrece a otros roles.
 const invoiceRequirementLocked = computed(() =>
   initialRequiresInvoice.value && !canClearInvoiceRequirement(user.value?.role))
-const invoiceNoteId = useId()
 // Igual que el domicilio del modo básico: solo avisa si la calle cambió.
 const streetShortening = computed(() => {
   const typed = state.street.trim()
   return typed === initialStreet.value ? null : siigoStreetShortening(typed)
 })
+
+// Los avisos van en la prop `help`, no solo en el slot #help: Nuxt UI solo enlaza el
+// campo con `aria-describedby` cuando la prop está definida (el slot solo pinta el
+// marcado de prueba), y así la asociación queda a cargo del propio Nuxt UI.
+const streetLimitWarning = computed(() => {
+  const shortening = streetShortening.value
+  if (!shortening) return undefined
+  return `Siigo Nube solo guarda ${SIIGO_UPDATE_STREET_MAX_LENGTH} caracteres de la calle: se guardará «${shortening.saved}».`
+})
+const domicilioLimitWarning = computed(() => {
+  const shortening = domicilioShortening.value
+  if (!shortening) return undefined
+  return `Siigo Nube solo guarda ${SIIGO_UPDATE_STREET_MAX_LENGTH} caracteres del domicilio: se guardará «${shortening.saved}».`
+})
+
+// Nota del interruptor bloqueado: al ir en la prop `help`, `aria-describedby` la
+// incluye y Nuxt UI la compone con cualquier hint/help que se añada después.
+const invoiceNote = computed(() =>
+  invoiceRequirementLocked.value
+    ? 'Solo un administrador puede dejar de requerir factura.'
+    : undefined)
 
 watch(() => [props.customer, props.activeOverride] as const, () => {
   const input = siigoCustomerMutationInput(props.customer, { active: props.activeOverride })
@@ -366,10 +386,11 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
           required
           hint="Texto libre: calle, número y colonia"
           class="sm:col-span-2"
+          :help="domicilioLimitWarning"
         >
-          <template v-if="domicilioShortening" #help>
+          <template v-if="domicilioLimitWarning" #help>
             <span class="text-warning" data-testid="street-limit-warning" role="status">
-              Siigo Nube solo guarda {{ SIIGO_UPDATE_STREET_MAX_LENGTH }} caracteres del domicilio: se guardará «{{ domicilioShortening.saved }}».
+              {{ domicilioLimitWarning }}
             </span>
           </template>
           <UTextarea
@@ -413,20 +434,18 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
             <UFormField name="active">
               <USwitch v-model="state.active" label="Cliente activo" :disabled="saving" />
             </UFormField>
-            <UFormField name="internalRequiresInvoice">
+            <UFormField name="internalRequiresInvoice" :help="invoiceNote">
               <USwitch
                 v-model="state.internalRequiresInvoice"
                 label="Requiere factura"
                 :disabled="saving || invoiceRequirementLocked"
-                :aria-describedby="invoiceRequirementLocked ? invoiceNoteId : undefined"
               />
-              <template v-if="invoiceRequirementLocked" #help>
+              <template v-if="invoiceNote" #help>
                 <span
-                  :id="invoiceNoteId"
                   class="text-muted"
                   data-testid="invoice-requirement-locked"
                 >
-                  Solo un administrador puede dejar de requerir factura.
+                  {{ invoiceNote }}
                 </span>
               </template>
             </UFormField>
@@ -513,10 +532,11 @@ function onSubmit(event: FormSubmitEvent<Schema>) {
           label="Calle"
           name="street"
           required
+          :help="streetLimitWarning"
         >
-          <template v-if="streetShortening" #help>
+          <template v-if="streetLimitWarning" #help>
             <span class="text-warning" data-testid="street-limit-warning" role="status">
-              Siigo Nube solo guarda {{ SIIGO_UPDATE_STREET_MAX_LENGTH }} caracteres de la calle: se guardará «{{ streetShortening.saved }}».
+              {{ streetLimitWarning }}
             </span>
           </template>
           <UInput v-model="state.street" class="w-full" :disabled="saving" />
