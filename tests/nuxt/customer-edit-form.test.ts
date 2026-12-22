@@ -357,6 +357,12 @@ describe('CustomerEditForm', () => {
       expect(warning.attributes('role')).toBe('status')
       expect(warning.text()).toContain('BLVD MAN. CLOUTHIER')
 
+      // El aviso queda enlazado al textarea del domicilio con aria-describedby.
+      const describedBy = wrapper.find(`#${inputByLabel('Domicilio').id}`).attributes('aria-describedby')
+      expect(describedBy).toBeTruthy()
+      expect(String(describedBy).split(/\s+/).some(id => wrapper!.find(`#${id}`).element.contains(warning.element)))
+        .toBe(true)
+
       await wrapper.find(`#${inputByLabel('Domicilio').id}`).setValue('Calle 5')
       expect(wrapper.find('[data-testid="street-limit-warning"]').exists()).toBe(false)
     })
@@ -371,6 +377,7 @@ describe('CustomerEditForm', () => {
 
       // La calle vigente no se tocó: sin aviso aunque exceda 20 caracteres.
       expect(wrapper.find('[data-testid="street-limit-warning"]').exists()).toBe(false)
+      expect(streetInput().attributes('aria-describedby')).toBeUndefined()
 
       await streetInput().setValue('AVENIDA REVOLUCION NUMERO UNO')
       const warning = wrapper.find('[data-testid="street-limit-warning"]')
@@ -379,8 +386,15 @@ describe('CustomerEditForm', () => {
       expect(warning.text()).toContain('20 caracteres')
       expect(warning.text()).toContain('se guardará «')
 
+      // El aviso queda enlazado al input de «Calle» con aria-describedby.
+      const describedBy = streetInput().attributes('aria-describedby')
+      expect(describedBy).toBeTruthy()
+      expect(String(describedBy).split(/\s+/).some(id => wrapper!.find(`#${id}`).element.contains(warning.element)))
+        .toBe(true)
+
       await streetInput().setValue('Calle 5')
       expect(wrapper.find('[data-testid="street-limit-warning"]').exists()).toBe(false)
+      expect(streetInput().attributes('aria-describedby')).toBeUndefined()
     })
 
     it('«Requiere factura» queda deshabilitado con nota enlazada para un no-admin cuando ya es true', async () => {
@@ -392,7 +406,11 @@ describe('CustomerEditForm', () => {
       const note = wrapper.find('[data-testid="invoice-requirement-locked"]')
       expect(control.attributes('disabled')).toBeDefined()
       expect(note.text()).toBe('Solo un administrador puede dejar de requerir factura.')
-      expect(control.attributes('aria-describedby')).toBe(note.attributes('id'))
+      // La nota vive en el slot #help de un campo con prop `help`: `aria-describedby`
+      // (gestionado por Nuxt UI) apunta al contenedor que envuelve la nota.
+      const describedById = control.attributes('aria-describedby')
+      expect(describedById).toBeTruthy()
+      expect(wrapper.find(`#${describedById}`).find('[data-testid="invoice-requirement-locked"]').exists()).toBe(true)
     })
 
     it('«Requiere factura» sigue editable si el valor inicial es false', async () => {
@@ -403,6 +421,7 @@ describe('CustomerEditForm', () => {
         .find(component => component.props('label') === 'Requiere factura')!.find('[role="switch"]')
       expect(control.attributes('disabled')).toBeUndefined()
       expect(wrapper.find('[data-testid="invoice-requirement-locked"]').exists()).toBe(false)
+      expect(control.attributes('aria-describedby')).toBeUndefined()
     })
   })
 })

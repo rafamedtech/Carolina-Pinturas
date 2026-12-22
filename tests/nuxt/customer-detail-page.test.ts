@@ -265,12 +265,16 @@ describe('detalle de cliente: gestión en Siigo', () => {
 
     const requirementSwitch = invoiceSwitch()
     if (!requirementSwitch) throw new Error('No se encontró el interruptor «Requiere factura».')
+    // El restablecimiento debe conservar el nodo del interruptor (misma referencia),
+    // como hace el `reset-signal` que la página pasa a `CustomerInvoiceRequirement`.
+    const switchElement = requirementSwitch.element
     await requirementSwitch.trigger('click')
     await wrapper!.findAll('button').find(button => button.text().includes('Guardar facturación'))!.trigger('click')
 
     await vi.waitFor(() => {
       const toast = useToast().toasts.value[0]
       if (!toast) throw new Error('Aún no aparece el aviso.')
+      expect(toast.title).toBe('Faltan datos fiscales')
       expect(toast.description).toMatch(/^Completa en Siigo: .+, pulsa Actualizar y vuelve a activarlo\.$/)
     })
     expect(wrapper!.find('form').exists()).toBe(false)
@@ -278,6 +282,8 @@ describe('detalle de cliente: gestión en Siigo', () => {
     expect(putBodies).toHaveLength(0)
     // El interruptor vuelve al estado real (sin factura) en vez de quedarse activado.
     expect(invoiceSwitch()?.attributes('aria-checked')).toBe('false')
+    // El `invoiceResetSignal` restableció el control sin remontarlo.
+    expect(invoiceSwitch()?.element).toBe(switchElement)
   })
 
   describe('bandera «Requiere factura» de un cliente que factura', () => {
