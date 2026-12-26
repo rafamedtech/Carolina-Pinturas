@@ -6,9 +6,10 @@ import type { AppUser, SiigoProduct } from '../../app/types/siigo'
 
 const mocks = vi.hoisted(() => ({ findFirst: vi.fn(), transaction: vi.fn(), snapshot: vi.fn() }))
 vi.mock('../../server/utils/prisma', () => ({ usePrisma: () => ({ salesOrder: { findFirst: mocks.findFirst }, siigoCustomer: { findUnique: async () => null }, $transaction: mocks.transaction }) }))
+vi.mock('../../server/utils/product-catalog-persistence', () => ({ fillProductAccountGroups: mocks.snapshot }))
 vi.mock('../../server/utils/siigo-persistence', () => ({
   siigoCustomerDisplayName: () => 'Cliente',
-  siigoJson: (value: unknown) => value, upsertSiigoCustomer: mocks.snapshot, upsertSiigoProduct: mocks.snapshot
+  siigoJson: (value: unknown) => value, upsertSiigoCustomer: mocks.snapshot
 }))
 vi.stubGlobal('createError', createError)
 const id = '00000000-0000-4000-8000-000000000001'
