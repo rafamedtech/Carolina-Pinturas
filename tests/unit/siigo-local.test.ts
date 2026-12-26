@@ -110,6 +110,20 @@ describe('simulador local de Siigo', () => {
     expect(sinStreet.body.address).toEqual({ street: '' })
   })
 
+  it('al editar un producto completa los impuestos desde el catálogo', async () => {
+    const created = await call('/v1/products', { method: 'POST', body: { code: 'IVA-PUT', name: 'Impuestos', account_group: 1, taxes: [{ id: 1 }] } })
+    expect(created.body.taxes).toMatchObject([{ id: 1, percentage: 16 }])
+    const path = `/v1/products/${created.body.id}`
+
+    const sixteen = await call(path, { method: 'PUT', body: { name: 'Editado', taxes: [{ id: 1 }] } })
+    expect(sixteen.body.taxes).toMatchObject([{ id: 1, percentage: 16 }])
+    expect((await call(path, { method: 'PUT', body: { name: 'Sin taxes' } })).body.taxes).toEqual(sixteen.body.taxes)
+
+    await call(path, { method: 'PUT', body: { taxes: [{ id: 2 }] } })
+    expect((await call(path)).body.taxes).toMatchObject([{ id: 2, percentage: 0 }])
+    expect((await call(path, { method: 'PUT', body: { taxes: [] } })).body.taxes).toEqual([])
+  })
+
   it('no permite códigos de producto duplicados', async () => {
     const duplicate = await call('/v1/products', { method: 'POST', body: { code: 'VIN-BL-19', name: 'Otro', account_group: 1 } })
     expect(duplicate.status).toBe(400)

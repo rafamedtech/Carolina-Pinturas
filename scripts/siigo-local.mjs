@@ -146,6 +146,11 @@ export function createCustomer(body) {
   }
 }
 
+// Siigo recibe solo `{ id }` y responde el impuesto completo, con su porcentaje.
+function catalogTaxes(taxes) {
+  return (taxes ?? []).map(tax => STATIC_CATALOGS.taxes.find(item => item.id === Number(tax.id)) ?? tax)
+}
+
 export function createProduct(body) {
   const missing = ['code', 'name', 'account_group'].filter(key => body?.[key] === undefined)
   if (missing.length) return { status: 400, body: siigoError('invalid_data', 'Faltan campos obligatorios.', missing) }
@@ -158,7 +163,7 @@ export function createProduct(body) {
       type: 'Product', active: true, stock_control: false, tax_classification: 'Taxed', ...body,
       id,
       account_group: group ? { id: group.id, name: group.name } : body.account_group,
-      taxes: (body.taxes ?? []).map(tax => STATIC_CATALOGS.taxes.find(item => item.id === Number(tax.id)) ?? tax),
+      taxes: catalogTaxes(body.taxes),
       unit: typeof body.unit === 'string' ? { code: body.unit } : body.unit,
       key: typeof body.key === 'string' ? { code: body.key } : body.key,
       available_quantity: 0,
@@ -344,6 +349,7 @@ export function createHandler(repository, log = () => {}) {
               const group = STATIC_CATALOGS['account-groups'].find(item => item.id === body.account_group)
               merged.account_group = group ? { id: group.id, name: group.name } : body.account_group
             }
+            if (body.taxes !== undefined) merged.taxes = catalogTaxes(body.taxes)
             if (typeof body.unit === 'string') merged.unit = { code: body.unit }
             if (typeof body.key === 'string') merged.key = { code: body.key }
           }

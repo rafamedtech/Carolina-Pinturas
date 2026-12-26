@@ -8,6 +8,7 @@ import { fillOrderRecipeUnits } from './order-recipe-units'
 import { inventoryRecipeSchema } from '#shared/schemas/product'
 import Decimal from 'decimal.js'
 import { orderLineAmounts as lineAmounts, orderAmounts as orderTotals, orderMoney } from '#shared/utils/orderAmounts'
+import { missingTaxPercentageMessage, productTaxPercentages } from '#shared/utils/productTaxes'
 import type { Prisma, SalesOrder } from '../../generated/prisma/client'
 import type { AppUser, SiigoCustomer, SiigoProduct } from '~/types/siigo'
 import type { SalesOrderDetail, SalesOrderListItem } from '~/types/orders'
@@ -244,7 +245,10 @@ function buildLine(
   // queda auditado en sales_order_item_price_history al guardar.
   const unitPrice = line.unitPrice != null ? orderMoney(line.unitPrice) : selectedPrice.value
   const priceOverridden = !unitPrice.equals(selectedPrice.value)
-  const percentage = (product.taxes || []).map(tax => Number(tax.percentage) || 0)
+  const percentage = productTaxPercentages(product.taxes)
+  if (!percentage) {
+    throw createError({ statusCode: 422, statusMessage: missingTaxPercentageMessage(product.code, 'guardar el pedido') })
+  }
   const { subtotal, discountAmount, taxAmount, total } = lineAmounts(
     quantity,
     unitPrice,

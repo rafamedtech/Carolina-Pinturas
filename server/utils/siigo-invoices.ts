@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 import { orderMoney as money, orderDiscount } from '#shared/utils/orderAmounts'
+import { missingTaxPercentageMessage, productTaxPercentages } from '#shared/utils/productTaxes'
 import * as z from 'zod'
 import type { SiigoCustomer, SiigoProduct } from '~/types/siigo'
 import type {
@@ -451,7 +452,10 @@ export function buildSiigoInvoiceDraftPayload(options: {
     // `unitPrice` conserva el precio mostrado al usuario y puede incluir IVA.
     // Siigo vuelve a calcular los impuestos enviados en `taxes`, por lo que la
     // factura debe recibir el valor unitario de la base antes de impuestos.
-    const taxRates = (product.taxes || []).map(tax => Number(tax.percentage) || 0)
+    const taxRates = productTaxPercentages(product.taxes)
+    if (!taxRates) {
+      throw createError({ statusCode: 422, statusMessage: missingTaxPercentageMessage(line.code, 'facturar') })
+    }
     const taxRate = taxRates.reduce((sum, rate) => sum.plus(rate), new Decimal(0)).div(100)
     // Siigo México documents up to 6 decimals for price in invalid_amount
     // (checked 2026-10-26), despite the create-invoice table saying two:
