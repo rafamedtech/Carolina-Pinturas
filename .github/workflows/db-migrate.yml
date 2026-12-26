@@ -4,6 +4,9 @@ name: db-migrate
 # Runs when migrations change on main, and can be triggered manually to apply
 # a pending migration without waiting for a new push.
 #
+# The `ci-gate` job runs first: nothing is applied unless `ci` passed for exactly
+# these files (see scripts/ci-gate.sh).
+#
 # Required repo secrets (Settings > Secrets and variables > Actions):
 #   SUPABASE_ACCESS_TOKEN  - personal access token (supabase.com/dashboard/account/tokens)
 #   SUPABASE_DB_PASSWORD   - the production database password
@@ -20,7 +23,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  ci-gate:
+    # A manual run from another branch must not reach production.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Require a green ci run
+        run: bash scripts/ci-gate.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   migrate:
+    needs: ci-gate
     runs-on: ubuntu-latest
     environment: production
     env:

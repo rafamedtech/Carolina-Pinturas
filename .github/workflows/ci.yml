@@ -37,5 +37,9 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
 
-      - name: CVR read contract
-        run: pnpm exec vitest run tests/unit/cvr-carolina-contract.test.ts
+      # Includes the CVR read contract (tests/unit/cvr-carolina-contract.test.ts).
+      - name: Test
+        run: pnpm run test
+
+      - name: Build
+        run: pnpm run build

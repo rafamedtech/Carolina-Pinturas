@@ -44,7 +44,7 @@ Componentes Detail*/List*/Reports*/Auth*/App*, catálogo Siigo México (`2/4` en
 nuxt `^4.7.1` y @nuxt/ui `^4.13.3` (`engines.node` >=22); `@rafamedtech/nuxt-shared` sigue en `0.13.0`. `@unovis` fuera (sin imports; sale `maplibre-gl` del lockfile). Overrides de transitivas y `minimumReleaseAgeExclude` en `pnpm-workspace.yaml`. Detalle y changelog: `docs/dependencias.md`.
 
 ## Despliegue
-Vercel. CI: `.github/workflows/ci.yml` (lint + typecheck), `db-migrate.yml` (migraciones Supabase).
+Vercel. CI: `.github/workflows/ci.yml` (lint, typecheck, test, build), `db-migrate.yml` (migraciones Supabase, tras `scripts/ci-gate.sh`).
 
 ## Aviso a CVR: gasto de la orden de Carrocería (CVR-23)
 `server/plugins/cvr-order-expense-sync.ts` (hook `beforeResponse`) detecta respuestas exitosas que cambian total, estado o vínculo de un pedido (`server/utils/cvr-order-expense-sync.ts`: alta, edición, `status`, `cvr-order`, borrar partida, cantidad, precio) y, si cambió el vínculo (`cvr-order` avisa siempre), el pedido tiene orden vinculada o su cliente es Carrocería, llama `notifyCvrSalesOrderChanged` → `POST CVRTRANSPORT /api/integrations/carolina/sales-orders/[id]/sync` con `NUXT_CVR_SYNC_TOKEN` (si falta, no avisa y lo registra en el log; nunca usa el de consulta), timeout 5 s, sin cuerpo ni importes. Nunca falla la petición: si CVR no responde, su cron diario reconcilia. No renombres ni cambies el significado de `cvr_service_order_id`, `status_key`, `total`, `currency_code`, `order_date` o `folio` sin coordinar con CVR.
