@@ -20,7 +20,7 @@ pnpm lint:fix
 pnpm typecheck      # nuxt typecheck (vue-tsc)
 ```
 
-CI (`.github/workflows/ci.yml`) runs `lint` + `typecheck` only. Full local verification: `pnpm db:validate && pnpm lint && pnpm typecheck && pnpm build`.
+CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, `test` (unit) and `build`. `db-migrate.yml` applies migrations only after `ci` passed for the same files (`scripts/ci-gate.sh`). The `test:*-db` suites are not in CI. Full local verification: `pnpm db:validate && pnpm test && pnpm lint && pnpm typecheck && pnpm build`.
 
 ### Database
 
