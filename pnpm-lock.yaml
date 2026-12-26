@@ -99,7 +99,10 @@ importers:
         version: 1.16.0(@nuxt/schema@4.7.1)(@typescript-eslint/utils@8.61.0(eslint@10.5.0(jiti@2.7.0))(typescript@6.0.3))(@vue/compiler-sfc@3.5.48)(confbox@0.3.2)(crossws@0.4.17(srvx@1.0.11))(dotenv@17.4.2)(esbuild@0.28.2)(eslint@10.5.0(jiti@2.7.0))(giget@3.2.0)(jiti@2.7.0)(magic-string@1.5.1)(oxc-parser@0.132.0)(rolldown@1.5.1)(rollup@4.71.1)(typescript@6.0.3)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)))(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
       '@nuxt/test-utils':
         specifier: ^4.5.0
-        version: 4.5.0(2a13346f26fe43b072f543f9f96a6585)
+        version: 4.5.0(6e2864f56d8bd36048f79a7494e2df88)
+      '@playwright/test':
+        specifier: 1.66.1
+        version: 1.66.1
       '@types/node':
         specifier: ^26.0.0
         version: 26.0.0
@@ -336,6 +339,7 @@ packages:
 
   '@electric-sql/pglite-socket@0.1.1':
     resolution: {integrity: sha512-p2hoXw3Z3LQHwTeikdZNsFBOvXGqKY2hk51BBw+8NKND8eoH+8LFOtW9Z8CQKmTJ2qqGYu82ipqiyFZOTTXNfw==}
+    hasBin: true
     peerDependencies:
       '@electric-sql/pglite': 0.4.1
 
@@ -554,6 +558,7 @@ packages:
   '@eslint/config-inspector@3.0.4':
     resolution: {integrity: sha512-qyb1cjiiwD2mlg5GJC4JiO/EOO/rvEtm+GgLtgJ054bu8ZPj6hK1PLCRzxOnBghlPKWVqSjs4i+fXoPkt488Yw==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+    hasBin: true
     peerDependencies:
       eslint: ^8.50.0 || ^9.0.0 || ^10.0.0
 
@@ -701,6 +706,7 @@ packages:
   '@nuxt/cli@4.2.0':
     resolution: {integrity: sha512-2ivAus9ulQto83AHaHHghUqNaPONTrq7q+wn8Zuot+nNdNjDQztMCEM4PMn9BRkZeGmd/BFIRE+zpXbTrqxiTg==}
     engines: {node: ^22.21.0 || ^24.11.0 || >=26.0.0}
+    hasBin: true
     peerDependencies:
       '@nuxt/docs': ^4.0.0 || ^5.0.0-0
       '@nuxt/schema': ^3.0.0 || ^4.0.0-0 || ^5.0.0-0
@@ -878,6 +884,7 @@ packages:
   '@nuxt/telemetry@2.9.2':
     resolution: {integrity: sha512-uQvcCiy+rF4YXXY7cMa5lV7R9CNMruRRh7xAF8OLsx/zU87E8qoM92froKTxS6yqVuk8g5T2gDZGko6jROtroA==}
     engines: {node: '>=18.12.0'}
+    hasBin: true
     peerDependencies:
       '@nuxt/kit': '>=3.0.0'
 
@@ -1302,6 +1309,11 @@ packages:
   '@pkgjs/parseargs@0.11.0':
     resolution: {integrity: sha512-+1VkjdD0QBLPodGrJUeqarH8VAIvQODIbwh9XpP5Syisf7YoQgsJKPNFoqqLQlu+VQ/tVSshMR6loPMn8U+dPg==}
     engines: {node: '>=14'}
+
+  '@playwright/test@1.66.1':
+    resolution: {integrity: sha512-JDVkFvGJAOGyod8pCw6ts/Xz/IWaL0zo9VFLMRwZhrHocq2jEohmLJo1urZBTISHj2OGodaJX9y+O5Jpi85TgA==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   '@point-of-sale/codepage-encoder@3.0.2':
     resolution: {integrity: sha512-Sx+0sE/XgPtMUNKScHpwTIZiHNd/+Mg0udACQJVwPsxH9kUAgIkRi9kRlmWBMCruwOJadjKLyKs8MO8Bh+VS/A==}
@@ -2869,6 +2881,7 @@ packages:
   autoprefixer@10.7.1:
     resolution: {integrity: sha512-31gytPEDUG/d6BMWYKP32EyyLmA0fxcR1sRuLsaOXrxq4qNVFcRLx9SUuWRqqoNzpynlxcyDHvCuOMjnWNJ9mQ==}
     engines: {node: ^10 || ^12 || >=14}
+    hasBin: true
     peerDependencies:
       postcss: ^8.1.0
 
@@ -3277,6 +3290,7 @@ packages:
 
   devframe@1.5.0:
     resolution: {integrity: sha512-6Gx8i32e7+PrmxE0yZ6UTsOQLbYoFr0WEScFBG3yf0e0HGbrBjYCpT5D71CWGMnXGwPowbSPYSU2QJjFx1/S+w==}
+    hasBin: true
     peerDependencies:
       '@devframes/agentic': 1.5.0
       cac: ^7.0.0
@@ -3530,6 +3544,7 @@ packages:
   eslint@10.5.0:
     resolution: {integrity: sha512-1y+7C+vi12bUK1IpZeaV3gsH9fHLBmPvYmPx42pvT/E9yG0IC8g3PUZZgp0+JLJl7ZDK0flc2gc+Aw9dpCvIsQ==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+    hasBin: true
     peerDependencies:
       jiti: '*'
     peerDependenciesMeta:
@@ -3857,6 +3872,7 @@ packages:
   h3@2.0.1-rc.22:
     resolution: {integrity: sha512-Esv0DMIuPkCTSWCA0vO73vcTqwzH1wjSrAO1TXNu/K3up1sZHa9EKMapbmxCDYBeymC3fVTk4qxp7ogQWQ+KgA==}
     engines: {node: '>=20.11.1'}
+    hasBin: true
     peerDependencies:
       crossws: ^0.4.1
     peerDependenciesMeta:
@@ -3866,6 +3882,7 @@ packages:
   h3@2.1.1:
     resolution: {integrity: sha512-yRUnPlR5YTaEjF7QMv1EupeJK8AiWot2VVyIJzMM/7dgdEvWGYCD1bDlTfm0o0tglpagRBlQKmnDliLS+0nFmA==}
     engines: {node: '>=20.19.0'}
+    hasBin: true
     peerDependencies:
       crossws: ^0.4.12
       ocache: '>=0.3.0'
@@ -4208,6 +4225,7 @@ packages:
 
   listhen@1.10.1:
     resolution: {integrity: sha512-6nt/86SkqUQSLW1ofz8MxC6RhRMqOl3ONISe6qqvJ3xj09aJWQx6DhgSZpugs3PX4PXdOas/WD6A9jx6J2N19A==}
+    hasBin: true
     peerDependencies:
       '@parcel/watcher': ^2.5.6
     peerDependenciesMeta:
@@ -4399,6 +4417,7 @@ packages:
   nitropack@2.14.0:
     resolution: {integrity: sha512-QfKn/WcQ+aJoSv9TCvh2TAknAzlcSCF0SNiLyqTlOVelLxod/u6AdQM+Z5MLgE8UrOU1SbwhbG1/q8us2yp8Pg==}
     engines: {node: ^20.19.0 || >=22.12.0}
+    hasBin: true
     peerDependencies:
       xml2js: ^0.6.2
     peerDependenciesMeta:
@@ -4462,6 +4481,7 @@ packages:
   nuxt@4.7.1:
     resolution: {integrity: sha512-VcXdf665AufKXfoNY3wnomAqi764KHL5zMYkTyeBLgrjI6tTW7mKfbiBsDuqg8wIrS51H4jkQnQzddtNzhWuYA==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
+    hasBin: true
     peerDependencies:
       '@parcel/watcher': ^2.1.0
       '@types/node': '>=18.12.0'
@@ -4660,6 +4680,16 @@ packages:
   pkg-types@2.4.0:
     resolution: {integrity: sha512-07Fys7iVx0X6TcviMOgogM1Lk33ZyqOezMnU79S+kffWqwolG/5W9V8EgQSeYCIfFTYVgssRbnH630Oa2+soBA==}
 
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright@1.66.1:
+    resolution: {integrity: sha512-dc9JMi1mUPTn0lNKkxLZQBFbFV3pU2xJjjCKx6mNi20ipII36WjWGsf+Yh/J7HrL5dxl4QtR3G892K/FLabMPw==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   pluralize@8.0.0:
     resolution: {integrity: sha512-Nc3IT5yHzflTfbjgqWcCPpo7DaKy4FnpB0l/zCAW0Tc7jxAiuqSxHasntB3D7887LSrA93kDJ9IXovxJYxyLCA==}
     engines: {node: '>=4'}
@@ -4720,6 +4750,7 @@ packages:
   prisma@7.8.0:
     resolution: {integrity: sha512-yfN4yrw7HV9kEJhoy1+jgah0jafEIQsf7uWouSsM8MvJtlubsk+kM7AIBWZ8+GJl74Yj3c+nbYqBkMOxtsZ3Lw==}
     engines: {node: ^20.19 || ^22.12 || >=24.0}
+    hasBin: true
     peerDependencies:
       better-sqlite3: '>=9.0.0'
       typescript: '>=5.4.0'
@@ -4922,6 +4953,7 @@ packages:
   rollup-plugin-visualizer@7.3.0:
     resolution: {integrity: sha512-m0NuTHu7vRzNVEQexWaj8BqXNBl9Jhj2OGbD7zW5qfXzxMAEUH/nlyIjcpfwchk3gbD1dTBq0Z18AjTWm9Feow==}
     engines: {node: '>=22'}
+    hasBin: true
     peerDependencies:
       rolldown: 1.x || ^1.0.0-beta || ^1.0.0-rc
       rollup: 2.x || 3.x || 4.x
@@ -5071,6 +5103,7 @@ packages:
   srvx@0.11.15:
     resolution: {integrity: sha512-iXsux0UcOjdvs0LCMa2Ws3WwcDUozA3JN3BquNXkaFPP7TpRqgunKdEgoZ/uwb1J6xaYHfxtz9Twlh6yzwM6Tg==}
     engines: {node: '>=20.16.0'}
+    hasBin: true
 
   srvx@1.0.11:
     resolution: {integrity: sha512-EiQ9BorpHby+cp3qjYhQ/zIV4TYW7MrFqj20c64nkpScOpSC5Vx66kvmonm61q4oWm3dlk94KpWFntbo9sLVmg==}
@@ -5509,6 +5542,7 @@ packages:
 
   update-browserslist-db@1.4.0:
     resolution: {integrity: sha512-WPJuOnjI9FWDct4fB+ej4Mz8opLaw5CDcZ2t44tFZ0vIQVYWzBhWR3mkixuUj/A7+vY4V9+ApOZ2YYLwdgq46w==}
+    hasBin: true
     peerDependencies:
       browserslist: '>= 4.21.0'
 
@@ -5597,6 +5631,7 @@ packages:
   vite@8.4.4:
     resolution: {integrity: sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
+    hasBin: true
     peerDependencies:
       '@types/node': ^20.19.0 || >=22.12.0
       '@vitejs/devtools': ^0.7.1 || ^0.8.0 || ^0.9.0
@@ -5642,6 +5677,7 @@ packages:
   vitest@4.1.9:
     resolution: {integrity: sha512-nE3/LEyc0z87uHYLZebqCUOaJr2hdtuPp7BQ4BosVFnfltxgAvMG08NyrSGlPpOUWvR27c5flSmYFTNr78L9GQ==}
     engines: {node: ^20.0.0 || ^22.0.0 || >=24.0.0}
+    hasBin: true
     peerDependencies:
       '@edge-runtime/vm': '*'
       '@opentelemetry/api': ^1.9.0
@@ -5691,6 +5727,7 @@ packages:
   vue-demi@0.14.10:
     resolution: {integrity: sha512-nMZBOwuzabUO0nLgIcc6rycZEebF6eeUfaiQx9+WSk8e29IbLvPU9feI6tqW4kTo3hvoYAJkMh8n8D0fuISphg==}
     engines: {node: '>=12'}
+    hasBin: true
     peerDependencies:
       '@vue/composition-api': ^1.0.0-rc.1
       vue: ^3.0.0-0 || ^2.6.0
@@ -5727,6 +5764,7 @@ packages:
 
   vue-tsc@3.3.5:
     resolution: {integrity: sha512-Rzh/G2MmNlMSAMTiQEjDrsb4dgB/jbtEM47rVN2NtidF1dfb/q4w4QvpQBtW5+y3y5H27Hjh7deVwk+YB02fNg==}
+    hasBin: true
     peerDependencies:
       typescript: '>=5.0.0'
 
@@ -7014,7 +7052,7 @@ snapshots:
       rc9: 3.1.0
       std-env: 4.3.0
 
-  '@nuxt/test-utils@4.0.3(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3)))(crossws@0.4.17(srvx@1.0.11))(esbuild@0.28.2)(happy-dom@21.0.4)(magicast@0.5.5)(rolldown@1.5.1)(rollup@4.71.1)(typescript@6.0.3)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))(vitest@4.1.9(@types/node@26.0.0)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)))':
+  '@nuxt/test-utils@4.0.3(@playwright/test@1.66.1)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3)))(crossws@0.4.17(srvx@1.0.11))(esbuild@0.28.2)(happy-dom@21.0.4)(magicast@0.5.5)(playwright-core@1.66.1)(rolldown@1.5.1)(rollup@4.71.1)(typescript@6.0.3)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))(vitest@4.1.9(@types/node@26.0.0)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)))':
     dependencies:
       '@clack/prompts': 1.2.0
       '@nuxt/devtools-kit': 2.7.0(magicast@0.5.5)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
@@ -7043,11 +7081,13 @@ snapshots:
       tinyexec: 1.5.1
       ufo: 1.6.4
       unplugin: 3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
-      vitest-environment-nuxt: 2.0.0(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3)))(crossws@0.4.17(srvx@1.0.11))(esbuild@0.28.2)(happy-dom@21.0.4)(magicast@0.5.5)(rolldown@1.5.1)(rollup@4.71.1)(typescript@6.0.3)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))(vitest@4.1.9(@types/node@26.0.0)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)))
+      vitest-environment-nuxt: 2.0.0(@playwright/test@1.66.1)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3)))(crossws@0.4.17(srvx@1.0.11))(esbuild@0.28.2)(happy-dom@21.0.4)(magicast@0.5.5)(playwright-core@1.66.1)(rolldown@1.5.1)(rollup@4.71.1)(typescript@6.0.3)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))(vitest@4.1.9(@types/node@26.0.0)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)))
       vue: 3.5.48(typescript@6.0.3)
     optionalDependencies:
+      '@playwright/test': 1.66.1
       '@vue/test-utils': 2.4.11(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3))
       happy-dom: 21.0.4
+      playwright-core: 1.66.1
       vitest: 4.1.9(@types/node@26.0.0)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
     transitivePeerDependencies:
       - '@farmfe/core'
@@ -7064,7 +7104,7 @@ snapshots:
       - vite
       - webpack
 
-  '@nuxt/test-utils@4.5.0(2a13346f26fe43b072f543f9f96a6585)':
+  '@nuxt/test-utils@4.5.0(6e2864f56d8bd36048f79a7494e2df88)':
     dependencies:
       '@clack/prompts': 1.9.0
       '@nuxt/devtools-kit': 3.4.4(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.2.0)(jiti@2.7.0)(magic-string@1.5.1)(mlly@1.8.2)(oxc-parser@0.132.0)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)))(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
@@ -7085,14 +7125,16 @@ snapshots:
       tinyexec: 1.5.1
       ufo: 1.6.4
       unplugin: 3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
-      vitest-environment-nuxt: 2.0.0(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3)))(crossws@0.4.17(srvx@1.0.11))(esbuild@0.28.2)(happy-dom@21.0.4)(magicast@0.5.5)(rolldown@1.5.1)(rollup@4.71.1)(typescript@6.0.3)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))(vitest@4.1.9(@types/node@26.0.0)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)))
+      vitest-environment-nuxt: 2.0.0(@playwright/test@1.66.1)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3)))(crossws@0.4.17(srvx@1.0.11))(esbuild@0.28.2)(happy-dom@21.0.4)(magicast@0.5.5)(playwright-core@1.66.1)(rolldown@1.5.1)(rollup@4.71.1)(typescript@6.0.3)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))(vitest@4.1.9(@types/node@26.0.0)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)))
       vue: 3.5.48(typescript@6.0.3)
     optionalDependencies:
       '@nuxt/schema': 4.7.1
+      '@playwright/test': 1.66.1
       '@vue/test-utils': 2.4.11(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3))
       h3: 1.15.11
       happy-dom: 21.0.4
       nuxt: 4.7.1(@babel/plugin-syntax-jsx@7.28.6(@babel/core@7.29.21))(@babel/plugin-syntax-typescript@7.29.17(@babel/core@7.29.21))(@electric-sql/pglite@0.4.1)(@oxc-project/types@0.163.0)(@parcel/watcher@2.5.6)(@types/node@26.0.0)(@vue/compiler-sfc@3.5.48)(acorn@8.19.2)(confbox@0.3.2)(db0@0.3.4(@electric-sql/pglite@0.4.1)(mysql2@3.27.0(@types/node@26.0.0)))(dotenv@17.4.2)(esbuild@0.28.2)(eslint@10.5.0(jiti@2.7.0))(giget@3.2.0)(ioredis@5.10.1)(lightningcss@1.33.0)(mlly@1.8.2)(mysql2@3.27.0(@types/node@26.0.0))(optionator@0.9.4)(oxc-parser@0.132.0)(rolldown@1.5.1)(rollup-plugin-visualizer@7.3.0(rolldown@1.5.1)(rollup@4.71.1))(rollup@4.71.1)(srvx@1.0.11)(terser@5.51.4)(typescript@6.0.3)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))(vue-tsc@3.3.5(typescript@6.0.3))(yaml@2.9.0)
+      playwright-core: 1.66.1
       vite: 8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)
       vitest: 4.1.9(@types/node@26.0.0)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
       vue-router: 5.7.6(@vue/compiler-sfc@3.5.48)(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))(vue@3.5.48(typescript@6.0.3))
@@ -7513,6 +7555,10 @@ snapshots:
 
   '@pkgjs/parseargs@0.11.0':
     optional: true
+
+  '@playwright/test@1.66.1':
+    dependencies:
+      playwright: 1.66.1
 
   '@point-of-sale/codepage-encoder@3.0.2': {}
 
@@ -11072,6 +11118,12 @@ snapshots:
       exsolve: 1.3.1
       pathe: 2.0.3
 
+  playwright-core@1.66.1: {}
+
+  playwright@1.66.1:
+    dependencies:
+      playwright-core: 1.66.1
+
   pluralize@8.0.0: {}
 
   postcss-calc@11.3.1(postcss@8.5.35):
@@ -12142,9 +12194,9 @@ snapshots:
       terser: 5.51.4
       yaml: 2.9.0
 
-  vitest-environment-nuxt@2.0.0(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3)))(crossws@0.4.17(srvx@1.0.11))(esbuild@0.28.2)(happy-dom@21.0.4)(magicast@0.5.5)(rolldown@1.5.1)(rollup@4.71.1)(typescript@6.0.3)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))(vitest@4.1.9(@types/node@26.0.0)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))):
+  vitest-environment-nuxt@2.0.0(@playwright/test@1.66.1)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3)))(crossws@0.4.17(srvx@1.0.11))(esbuild@0.28.2)(happy-dom@21.0.4)(magicast@0.5.5)(playwright-core@1.66.1)(rolldown@1.5.1)(rollup@4.71.1)(typescript@6.0.3)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))(vitest@4.1.9(@types/node@26.0.0)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))):
     dependencies:
-      '@nuxt/test-utils': 4.0.3(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3)))(crossws@0.4.17(srvx@1.0.11))(esbuild@0.28.2)(happy-dom@21.0.4)(magicast@0.5.5)(rolldown@1.5.1)(rollup@4.71.1)(typescript@6.0.3)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))(vitest@4.1.9(@types/node@26.0.0)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)))
+      '@nuxt/test-utils': 4.0.3(@playwright/test@1.66.1)(@vue/test-utils@2.4.11(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3)))(crossws@0.4.17(srvx@1.0.11))(esbuild@0.28.2)(happy-dom@21.0.4)(magicast@0.5.5)(playwright-core@1.66.1)(rolldown@1.5.1)(rollup@4.71.1)(typescript@6.0.3)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))(vitest@4.1.9(@types/node@26.0.0)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.0.0)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)))
     transitivePeerDependencies:
       - '@cucumber/cucumber'
       - '@farmfe/core'

@@ -13,6 +13,10 @@
 node_modules
 generated/prisma
 supabase/.temp
+e2e/.auth
+playwright-report
+test-results
+blob-report
 logs
 *.log
 .DS_Store

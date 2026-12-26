@@ -10,6 +10,10 @@
 // documentos responden 403. Solo escucha en 127.0.0.1 y solo lee una base
 // local (mismas validaciones que scripts/local-stack-env.mjs).
 //
+// Para probar caídas (e2e/): `PUT /_simulador/estado` con `{ "caido": true }`
+// hace que `/auth` y `/v1/*` respondan 503 hasta enviar `{ "caido": false }`.
+// Arranca siempre en normal.
+//
 // Uso:
 //   node scripts/siigo-local.mjs            # inicia en 127.0.0.1:55328 (SIIGO_LOCAL_URL)
 //   node scripts/siigo-local.mjs --reset    # borra las altas guardadas y sale
@@ -245,7 +249,11 @@ export function localHost(host) {
   return name === '127.0.0.1' || name === 'localhost'
 }
 
+export const SIMULATOR_STATE_PATH = '/_simulador/estado'
+
 export function createHandler(repository, log = () => {}) {
+  let down = false
+
   return async function handle(request, response) {
     if (!localHost(request.headers.host)) return send(response, 403, siigoError('forbidden_host', 'El simulador solo atiende peticiones a localhost.'))
     const url = new URL(request.url ?? '/', SIIGO_LOCAL_URL)
@@ -254,6 +262,23 @@ export function createHandler(repository, log = () => {}) {
     log(`${method} ${url.pathname}${url.search}`)
 
     try {
+      if (url.pathname === SIMULATOR_STATE_PATH) {
+        if (method === 'PUT') {
+          // Exigir JSON obliga al navegador a hacer preflight, que no se responde:
+          // una página ajena no puede tumbar el simulador.
+          if (!request.headers['content-type']?.startsWith('application/json')) {
+            return send(response, 415, siigoError('unsupported_media_type', 'Usa Content-Type application/json.'))
+          }
+          const body = await readBody(request)
+          if (typeof body?.caido !== 'boolean') return send(response, 400, siigoError('invalid_data', 'Envía { "caido": true | false }.', ['caido']))
+          down = body.caido
+        } else if (method !== 'GET') {
+          return send(response, 405, siigoError('not_supported', 'Usa GET o PUT.'))
+        }
+        return send(response, 200, { caido: down })
+      }
+      if (down) return send(response, 503, siigoError('service_unavailable', 'Simulador: Siigo fuera de servicio.'))
+
       if (method === 'POST' && url.pathname === '/auth') {
         const body = await readBody(request)
         if (body?.username !== SIIGO_LOCAL_USERNAME || body?.access_key !== SIIGO_LOCAL_ACCESS_KEY) {

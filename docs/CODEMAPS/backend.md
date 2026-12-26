@@ -101,4 +101,4 @@ Otros: expenses, internal-expenses, repartidores, repartidor-validation, reports
 schemas/{inventory,product,purchase,payables,internal-expense}.ts (Zod) · types/{inventory,ticket,customerBalance,product-activity,purchase-history,receivables,internal-expense} · utils/receivables (antigüedad, `paymentCountsAsOf`) · utils/{datetime (MEXICO_TIME_ZONE), internalExpense, orderAmounts, paymentMethods (SAT), purchaseTotals, siigoReceiptDates, ticketEscpos, businessInfo}
 
 ## Pruebas
-`vitest run`: tests/unit (97), tests/nuxt (62, componentes). BD real: `test:inventory-db`, `test:purchases-db`, `test:receivables-db` → tests/integration.
+`vitest run`: tests/unit (99), tests/nuxt (62, componentes). E2E en navegador contra el entorno local: `test:e2e` (Playwright, `e2e/`, 6 pruebas en 5 flujos; fuera de CI). BD real: `test:inventory-db`, `test:purchases-db`, `test:receivables-db` → tests/integration.

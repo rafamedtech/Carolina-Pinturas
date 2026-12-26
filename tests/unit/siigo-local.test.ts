@@ -129,4 +129,24 @@ describe('simulador local de Siigo', () => {
     expect(paginate([1, 2, 3], query)).toMatchObject({ pagination: { page: 2, page_size: 1, total_results: 3 }, results: [2] })
     expect(filterCustomers([{ identification: 'X', branch_office: 0 }, { identification: 'Y' }], new URLSearchParams({ identification: 'X', branch_office: '0' }))).toHaveLength(1)
   })
+
+  it('simula la caída de Siigo (503) y vuelve a normal', async () => {
+    const state = '/_simulador/estado'
+    expect((await call(state)).body).toEqual({ caido: false })
+    try {
+      expect((await call(state, { method: 'PUT', body: { caido: true } })).body).toEqual({ caido: true })
+      expect((await call('/v1/products')).status).toBe(503)
+      expect((await call('/auth', { method: 'POST', token: null, body: { username: SIIGO_LOCAL_USERNAME, access_key: SIIGO_LOCAL_ACCESS_KEY } })).status).toBe(503)
+    } finally {
+      await call(state, { method: 'PUT', body: { caido: false } })
+    }
+    expect((await call('/v1/products')).status).toBe(200)
+  })
+
+  it('no cambia de estado sin un cuerpo JSON válido', async () => {
+    const plain = await fetch(`${base}/_simulador/estado`, { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: '{"caido":true}' })
+    expect(plain.status).toBe(415)
+    expect((await call('/_simulador/estado', { method: 'PUT', body: { caido: 'si' } })).status).toBe(400)
+    expect((await call('/_simulador/estado')).body).toEqual({ caido: false })
+  })
 })
