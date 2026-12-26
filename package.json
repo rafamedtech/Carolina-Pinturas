@@ -24,6 +24,7 @@
     "siigo:local": "node scripts/siigo-local.mjs",
     "siigo:local:reset": "node scripts/siigo-local.mjs --reset",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "typecheck": "nuxt typecheck",
     "test:purchases-db": "vitest run --config vitest.purchases.config.ts",
     "test:inventory-db": "vitest run --config vitest.inventory.config.ts",
@@ -57,6 +58,7 @@
   "devDependencies": {
     "@nuxt/eslint": "^1.16.0",
     "@nuxt/test-utils": "^4.5.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "^26.0.0",
     "@types/pg": "^8.20.0",
     "@types/web-bluetooth": "^0.0.21",

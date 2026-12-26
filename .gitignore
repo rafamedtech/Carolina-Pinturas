@@ -31,3 +31,9 @@ logs
 
 # Simulador local de Siigo (altas guardadas)
 .local
+
+# Playwright (pnpm test:e2e): reportes, trazas y sesiones locales
+playwright-report
+test-results
+blob-report
+e2e/.auth

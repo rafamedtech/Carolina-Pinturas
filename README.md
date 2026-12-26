@@ -111,6 +111,38 @@ la API de Siigo México que usa la app, con credenciales ficticias
 Sin el simulador encendido, las pantallas que consultan Siigo muestran el error
 de conexión; el resto de la app funciona.
 
+#### Pruebas E2E
+
+Playwright (Chromium de escritorio) prueba los flujos de dinero e inventario
+contra el entorno local ya arriba. No arranca servidores ni reinicia bases.
+
+```bash
+pnpm exec playwright install chromium   # una sola vez
+node scripts/local.mjs up               # desde la raíz del workspace
+pnpm test:e2e                           # o: pnpm test:e2e cobro reporte
+```
+
+| Archivo (`e2e/`) | Comprueba |
+| --- | --- |
+| `pedido` | Total, IVA y reserva; doble clic crea un pedido; con Siigo caído no se guarda |
+| `cobro-parcial` | Saldo tras dos abonos; rechaza cobrar de más; `requestId` repetido no duplica |
+| `anulacion` | Anular restaura saldo; mostrador recibe 403; cancelar libera la reserva |
+| `compra-inventario` | Recepción parcial y total; no se recibe de más; mostrador sin costos |
+| `reporte-consolidado` | `/reportes` de CVR: ventas sin IVA y cobros con IVA, y su reversión |
+
+- Solo acepta `localhost`/`127.0.0.1` en los puertos 3001, 3000 y 55328, y
+  comprueba que cada uno sea la app esperada con Supabase local. Si otro
+  proyecto ocupa `localhost:3000`, levanta CVR en IPv4
+  (`pnpm dev:local --host 127.0.0.1 --port 3000`) y usa
+  `E2E_CVR_URL=http://127.0.0.1:3000`.
+- Comparan antes y después, así que se pueden repetir sin `--reset`. Cancelan
+  sus pedidos; las compras de prueba quedan y suben existencias.
+- Los precios y el IVA de `ESM-NE-4` y `THI-ST-1` deben ser los del seed.
+- El simulador se puede «caer» con `PUT /_simulador/estado`
+  `{ "caido": true }` (503 en `/auth` y `/v1/*`); las pruebas lo restauran.
+- Trazas y capturas solo al fallar, en `test-results/` (ignorado por git).
+  No corren en CI.
+
 #### Capa compartida local (`NUXT_SHARED_LOCAL`)
 
 Para probar un cambio de `@rafamedtech/nuxt-shared` sin publicar ni empaquetar:
