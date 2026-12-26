@@ -316,7 +316,9 @@ La revisión visual de la adaptación está documentada en [`design-qa.md`](./de
    `6543`). Usa en `DIRECT_URL` la conexión directa o Session Pooler (puerto
    `5432`) para comandos de esquema.
 4. No expongas ninguna URL de PostgreSQL como variable `NUXT_PUBLIC_*`.
-5. Usa el dominio propio una vez que la vista previa haya validado el inicio de
+5. `vercel.json` fija las funciones en `pdx1` (Oregón), junto a la base de
+   Supabase (`us-west-2`). Si la base cambia de región, actualiza ese valor.
+6. Usa el dominio propio una vez que la vista previa haya validado el inicio de
    sesión, la creación de pedidos y los cambios de estado.
 
 ## Inventario interno y almacenes
