@@ -10,6 +10,7 @@ import { submittedOrderStatusKey, canCreateInternalOrders, canManageOrderLogisti
 import { DEFAULT_PAYMENT_STATUS, paymentMethodLabel } from '~/utils/orderPayment'
 import { discountAmountOf } from '~/utils/orderDiscount'
 import { orderMoney } from '#shared/utils/orderAmounts'
+import { missingTaxPercentageMessage, productTaxPercentages } from '#shared/utils/productTaxes'
 import { orderListReturnPath } from '~/utils/orderNavigation'
 import { resolveCreatedOrderStatusKey } from '~/utils/orderCreation'
 import { draftLineTotal } from '~/composables/useOrderDraft'
@@ -580,6 +581,8 @@ function documentMessage(message: string) {
   if (!isQuoteMode.value) return message
 
   return message
+    .replace(/\bEl pedido\b/g, 'La cotización')
+    .replace(/\bel pedido\b/g, 'la cotización')
     .replace(/\bPedidos\b/g, 'Cotizaciones')
     .replace(/\bpedidos\b/g, 'cotizaciones')
     .replace(/\bPedido\b/g, 'Cotización')
@@ -606,6 +609,18 @@ async function onCounterCustomerSelected(customer: SiigoCustomer) {
 }
 
 async function addSelectedProduct(product: SiigoProduct, quantity: number) {
+  // Aviso temprano; el servidor aplica la misma regla al guardar.
+  const taxPercentages = productTaxPercentages(product.taxes)
+  if (!taxPercentages) {
+    toast.add({
+      title: 'No se agregó el producto',
+      description: documentMessage(missingTaxPercentageMessage(product.code, 'guardar el pedido')),
+      color: 'error',
+      icon: 'i-lucide-circle-alert'
+    })
+    return
+  }
+
   let unit = siigoProductUnitParts(product)
 
   // The bulk product list omits the full unit name; fetch the single-product
@@ -624,9 +639,8 @@ async function addSelectedProduct(product: SiigoProduct, quantity: number) {
     quantity,
     unitPrice: productPrice(product),
     taxIncluded: product.tax_included ?? false,
-    taxPercentage: (product.taxes || []).reduce((sum, tax) =>
-      sum + (Number(tax.percentage) || 0), 0),
-    taxPercentages: (product.taxes || []).map(tax => Number(tax.percentage) || 0)
+    taxPercentage: taxPercentages.reduce((sum, rate) => sum + rate, 0),
+    taxPercentages
   })
   if (productModalOpen.value) {
     toast.add({

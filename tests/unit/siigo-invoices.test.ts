@@ -206,6 +206,23 @@ describe('Siigo invoice drafts', () => {
         items: [{ code: 'P1', description: null, quantity: 1, unitPrice: 100, subtotal: 100, discountAmount: 0, taxAmount: 8, total: 108 }] }
     })).toThrow('no coincide')
   })
+  it.each([undefined, null, ''])('rechaza un impuesto sin porcentaje (%j) aunque el total coincida con IVA 0', (percentage) => {
+    const product = normalizeInvoiceProduct({ id: 'product', code: 'P1', name: 'Pintura', taxes: [{ id: 1, percentage }] })
+    let error: unknown
+    try {
+      buildSiigoInvoiceDraftPayload({
+        input, customerRfc: 'MELM8305281H0', products: new Map([['P1', product]]), documentType, costCenterId: null,
+        order: { folio: 1, observations: null, discountAmount: 0, total: 100,
+          items: [{ code: 'P1', description: null, quantity: 1, unitPrice: 100, subtotal: 100, discountAmount: 0, taxAmount: 0, total: 100 }] }
+      })
+    } catch (cause) {
+      error = cause
+    }
+    expect(error).toMatchObject({
+      statusCode: 422,
+      statusMessage: 'El producto P1 tiene un impuesto sin porcentaje. Actualiza el producto desde Siigo antes de facturar.'
+    })
+  })
   it('lista únicamente facturas históricas timbradas del mismo cliente y total', () => {
     const accepted = {
       id: '63f918c2-ca65-4edc-a7db-66bcdd5159fb',

@@ -101,6 +101,33 @@ describe('OrderEditor · agregar producto en modal e historial', () => {
     expect(modal.props('open')).toBe(true)
   })
 
+  it('no agrega un producto con un impuesto sin porcentaje y explica el motivo', async () => {
+    wrapper = await mountSuspended(OrderEditor, { props: { mode: 'order', saleType: 'delivery' } })
+    const table = wrapper.findComponent(OrderLinesTable)
+    const modal = wrapper.findComponent(OrderProductAddModal)
+
+    modal.vm.$emit('add', { ...product, taxes: [{ id: 1, name: 'IVA 16%' }] }, 1)
+    await vi.waitFor(() => expect(useToast().toasts.value).toContainEqual(expect.objectContaining({
+      color: 'error',
+      description: 'El producto PINTURA tiene un impuesto sin porcentaje. Actualiza el producto desde Siigo antes de guardar el pedido.'
+    })))
+    expect(table.props('lines')).toEqual([])
+
+    // IVA 0 % es válido.
+    modal.vm.$emit('add', { ...product, taxes: [{ id: 2, name: 'IVA 0%', percentage: 0 }] }, 1)
+    await vi.waitFor(() => expect(table.text()).toContain('1 producto agregado'))
+  })
+
+  it('en una cotización, el motivo del rechazo habla de la cotización', async () => {
+    wrapper = await mountSuspended(OrderEditor, { props: { mode: 'quote', saleType: 'delivery' } })
+
+    wrapper.findComponent(OrderProductAddModal).vm.$emit('add', { ...product, taxes: [{ id: 1 }] }, 1)
+    await vi.waitFor(() => expect(useToast().toasts.value).toContainEqual(expect.objectContaining({
+      color: 'error',
+      description: 'El producto PINTURA tiene un impuesto sin porcentaje. Actualiza el producto desde Siigo antes de guardar la cotización.'
+    })))
+  })
+
   it('muestra el historial vacío en un pedido nuevo', async () => {
     wrapper = await mountSuspended(OrderEditor, { props: { mode: 'order', saleType: 'delivery' } })
 
