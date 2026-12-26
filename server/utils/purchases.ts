@@ -12,7 +12,7 @@ import { receiveInventory, voidReceiptInventory } from './inventory'
 import { refreshProductCosts } from './product-costs'
 import { getSiigoCustomerDetail } from './siigo-customer-detail'
 import { getStoredProduct } from './stored-products'
-import { upsertSiigoProduct } from './siigo-persistence'
+import { fillProductAccountGroups } from './product-catalog-persistence'
 import { assertNoPendingProductWrites, lockCompositions } from './product-compositions'
 import { purchaseAssert, purchaseLineTotal, purchaseOrderStatus, assertReceipt } from './purchase-domain'
 import { applyPurchasePayment, assertUniqueInvoiceFolio, payableInvoiceView, voidPurchasePayment } from './payables'
@@ -76,13 +76,6 @@ async function replay(requestId: string, requestHash: string) {
   purchaseAssert(event.requestHash === requestHash, 'Identificador de solicitud reutilizado con otros datos.')
   return purchaseView(await getPurchase(event.orderId))
 }
-async function persistProductSnapshots(products: SiigoProduct[]) {
-  const prisma = usePrisma()
-  // These catalog snapshots are idempotent and independent from the purchase.
-  // Keeping their nested relation writes inside the interactive transaction can
-  // exhaust its timeout before the order items are replaced.
-  for (const product of products) await upsertSiigoProduct(prisma, product)
-}
 async function assertSimplePurchaseProducts(tx: Prisma.TransactionClient, ids: string[]) {
   await lockCompositions(tx)
   const products = await tx.siigoProduct.findMany({ where: { id: { in: ids } } })
@@ -95,7 +88,7 @@ export async function createPurchase(input: { requestId: string, draft: Purchase
   const prior = await replay(input.requestId, requestHash)
   if (prior) return prior
   const prepared = await prepareDraft(input.draft)
-  await persistProductSnapshots(prepared.products)
+  await fillProductAccountGroups(usePrisma(), prepared.products.map(product => product.id))
   try {
     const id = await usePrisma().$transaction(async (tx) => {
       await assertSimplePurchaseProducts(tx, input.draft.items.map(i => i.productId))
@@ -118,7 +111,7 @@ export async function mutatePurchase(id: string, input: PurchaseCommand, user: A
   const c = input.command
   const before = await getPurchase(id)
   const prepared = c.action === 'edit' ? await prepareDraft(c.draft) : c.action === 'confirm' ? await prepareDraft({ providerId: before.providerId, date: day(before.date), currencyCode: before.currencyCode as 'MXN' | 'USD', vatRate: before.vatRate as PurchaseDraft['vatRate'], notes: before.notes, items: before.items.map(i => ({ productId: i.productId, quantity: Number(i.quantity), unitCost: Number(i.unitCost) })) }) : null
-  if (prepared) await persistProductSnapshots(prepared.products)
+  if (prepared) await fillProductAccountGroups(usePrisma(), prepared.products.map(product => product.id))
   try {
     await usePrisma().$transaction(async (tx) => {
       // This conditional UPDATE locks the order until commit. Every child write uses the same lock.

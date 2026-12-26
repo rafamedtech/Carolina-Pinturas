@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { inventoryRequest, inventorySettings, syncOrderInventory, assertOrderInventoryEditable } from './inventory'
 import { orderWarehouseForSave } from './order-warehouse'
 import { ACTIVE_ORDER_PAYMENT, activeOrderPaidTotal, orderPaymentTotals, paymentStatus } from './order-payments'
+import { fillProductAccountGroups } from './product-catalog-persistence'
 import { captureInventoryRecipes } from './product-compositions'
 import { fillOrderRecipeUnits } from './order-recipe-units'
 import { inventoryRecipeSchema } from '#shared/schemas/product'
@@ -49,8 +50,7 @@ import { paymentMethodDisplayLabel } from '#shared/utils/paymentMethods'
 import {
   siigoCustomerDisplayName,
   siigoJson,
-  upsertSiigoCustomer,
-  upsertSiigoProduct
+  upsertSiigoCustomer
 } from './siigo-persistence'
 
 const orderDetailInclude = {
@@ -656,14 +656,11 @@ export async function createOrder(
     throw createError({ statusCode: 422, statusMessage: 'El estado seleccionado no está disponible.' })
   }
 
-  // Los snapshots de Siigo se sincronizan antes y fuera de la transacción:
-  // son upserts idempotentes e independientes del pedido. Mantenerlos dentro
-  // multiplicaba los round trips y agotaba el timeout interactivo en
-  // producción cuando el pedido trae varios productos.
+  // El cliente recién leído de Siigo se guarda antes y fuera de la transacción.
+  // Los productos ya vienen del catálogo local: reescribirlos costaba 15 consultas
+  // por producto. Solo se completa su línea, que leen los reportes.
   await upsertSiigoCustomer(prisma, customer)
-  for (const product of products.values()) {
-    await upsertSiigoProduct(prisma, product)
-  }
+  await fillProductAccountGroups(prisma, [...products.keys()])
 
   const createdOrderId = await inventoryRequest({ requestId: input.requestId ?? input.initialPayment?.requestId ?? randomUUID(), command: input }, user, async (tx) => {
     const customerSettings = await tx.siigoCustomer.findUniqueOrThrow({
@@ -846,14 +843,11 @@ export async function updateOrder(
   const totals = orderTotals(lines, input.discountType, input.discountValue)
   const displayName = siigoCustomerDisplayName(customer)
 
-  // Los snapshots de Siigo se sincronizan antes y fuera de la transacción:
-  // son upserts idempotentes e independientes del pedido. Mantenerlos dentro
-  // multiplicaba los round trips y agotaba el timeout interactivo en
-  // producción cuando el pedido trae varios productos.
+  // El cliente recién leído de Siigo se guarda antes y fuera de la transacción.
+  // Los productos ya vienen del catálogo local: reescribirlos costaba 15 consultas
+  // por producto. Solo se completa su línea, que leen los reportes.
   await upsertSiigoCustomer(prisma, customer)
-  for (const product of products.values()) {
-    await upsertSiigoProduct(prisma, product)
-  }
+  await fillProductAccountGroups(prisma, [...products.keys()])
 
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM sales_orders WHERE id = ${id}::uuid FOR UPDATE`

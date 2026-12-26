@@ -24,7 +24,7 @@ const { executeInventory, listInventory, orderInventoryView, orderReturnContext 
 const { getOrder, createOrder, updateOrder, updateOrderStatus, updateOrderItemQuantity } = await import('../../server/utils/orders')
 const { createPurchase, mutatePurchase } = await import('../../server/utils/purchases')
 const { listPurchaseHistory } = await import('../../server/utils/purchase-history')
-const { persistProductCatalog } = await import('../../server/utils/product-catalog-persistence')
+const { persistProductCatalog, fillProductAccountGroups } = await import('../../server/utils/product-catalog-persistence')
 const { saveManagedProduct, recoverProductWrite, retryProductWrite, reviewProductWrite } = await import('../../server/utils/managed-products')
 const { attachProductCompositions, validateComposition } = await import('../../server/utils/product-compositions')
 const { productMutationInput } = await import('../../app/utils/siigoProductMutation')
@@ -210,6 +210,28 @@ suite('inventario: PostgreSQL aislado, sin conexión Siigo', () => {
     await persistProductCatalog(db, [{ id: initialProduct, code: 'COST', name: 'Pintura prueba', type: 'Product', active: true }])
     expect((await currentCost()).unitCost?.toString()).toBe('8.123456')
     mocks.product.mockResolvedValue({ id: historicalProduct, code: 'HIST', name: 'Producto histórico', active: true })
+  })
+  it('guarda la línea de producto al sincronizar y la completa sin reescribir filas al día', async () => {
+    const [first, second, empty] = [await product(), await product(), await product()]
+    const read = (id: string) => db.siigoProduct.findUniqueOrThrow({ where: { id } })
+    const base = await read(first)
+    const snapshot: SiigoProduct = { id: first, code: base.code, name: base.name, type: 'Product', active: true }
+    await persistProductCatalog(db, [{ ...snapshot, account_group: { id: 7, name: 'Pinturas' } }])
+    expect(await read(first)).toMatchObject({ accountGroupId: 7, accountGroupName: 'Pinturas' })
+    // Una respuesta sin línea no borra la que ya estaba guardada.
+    await persistProductCatalog(db, [snapshot])
+    expect(await read(first)).toMatchObject({ accountGroupId: 7, accountGroupName: 'Pinturas' })
+    // Fila sincronizada antes de guardar la línea: solo existe en raw_payload.
+    await db.siigoProduct.update({ where: { id: second }, data: { rawPayload: { account_group: { id: 9, name: 'Solventes' } } } })
+    const before = await Promise.all([first, second, empty].map(read))
+    const execute = vi.spyOn(db, '$executeRaw')
+    await fillProductAccountGroups(db, [first, second, empty, second])
+    expect(execute).toHaveBeenCalledTimes(1)
+    execute.mockRestore()
+    const after = await Promise.all([first, second, empty].map(read))
+    expect(after[0]).toEqual(before[0])
+    expect(after[1]).toEqual({ ...before[1], accountGroupId: 9, accountGroupName: 'Solventes' })
+    expect(after[2]).toEqual(before[2])
   })
   it('serializa costos de recepciones simultáneas en almacenes distintos y vuelve a null sin costo inicial', async () => {
     const id = await product()

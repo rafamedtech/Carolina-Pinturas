@@ -21,11 +21,11 @@ const mocks = vi.hoisted(() => {
   }
 })
 vi.mock('../../server/utils/prisma', () => ({ usePrisma: () => ({ salesOrder: { findFirst: mocks.findFirst }, $transaction: mocks.transaction }) }))
+vi.mock('../../server/utils/product-catalog-persistence', () => ({ fillProductAccountGroups: mocks.snapshot }))
 vi.mock('../../server/utils/siigo-persistence', () => ({
   siigoCustomerDisplayName: () => 'Cliente',
   siigoJson: (value: unknown) => value,
-  upsertSiigoCustomer: mocks.snapshot,
-  upsertSiigoProduct: mocks.snapshot
+  upsertSiigoCustomer: mocks.snapshot
 }))
 vi.mock('../../server/utils/order-warehouse', () => ({ orderWarehouseForSave: vi.fn(async () => undefined) }))
 vi.mock('../../server/utils/inventory', () => ({ inventorySettings: vi.fn(), assertOrderInventoryEditable: mocks.inventory }))

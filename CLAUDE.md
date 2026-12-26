@@ -55,7 +55,7 @@ OAuth token fetched server-side only, cached in module memory (~23h), never expo
 
 ### Orders — Prisma models in `prisma/schema.prisma`
 
-On save, the server **re-fetches the customer and every product from Siigo** rather than trusting the browser payload, then stores immutable snapshots: `SiigoProduct` keeps queryable columns with prices/taxes/warehouses normalized into related tables; `raw_payload` keeps the full Siigo JSON for forward-compat; each order line snapshots code/name/unit/price/tax/payload as they were at creation. Every status change records timestamp, user, role, and optional note (`SalesOrderStatusHistory`). Order statuses are DB-driven (`order_statuses` table / `OrderStatus` model).
+On save, the server **re-fetches the customer from Siigo and reads every product from the local catalog (`getStoredProducts`)** rather than trusting the browser payload; it does not rewrite the products (only `fillProductAccountGroups` completes a missing product line, in one query). It then stores immutable snapshots: `SiigoProduct` keeps queryable columns with prices/taxes/warehouses normalized into related tables; `raw_payload` keeps the full Siigo JSON for forward-compat; each order line snapshots code/name/unit/price/tax/payload as they were at creation. Every status change records timestamp, user, role, and optional note (`SalesOrderStatusHistory`). Order statuses are DB-driven (`order_statuses` table / `OrderStatus` model).
 
 ### Layout
 

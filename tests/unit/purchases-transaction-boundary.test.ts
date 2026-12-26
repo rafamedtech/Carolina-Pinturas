@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../server/utils/prisma', () => ({ usePrisma: () => mocks.db }))
 vi.mock('../../server/utils/siigo-customer-detail', () => ({ getSiigoCustomerDetail: mocks.supplier }))
 vi.mock('../../server/utils/stored-products', () => ({ getStoredProduct: mocks.product }))
-vi.mock('../../server/utils/siigo-persistence', () => ({ upsertSiigoProduct: mocks.snapshot }))
+vi.mock('../../server/utils/product-catalog-persistence', () => ({ fillProductAccountGroups: mocks.snapshot }))
 
 const { mutatePurchase } = await import('../../server/utils/purchases')
 
@@ -101,7 +101,7 @@ describe('compras: límite de la transacción', () => {
     mocks.snapshot.mockResolvedValue(undefined)
   })
 
-  it('sincroniza snapshots antes de abrir la transacción que reemplaza las partidas', async () => {
+  it('completa las líneas de producto en una sola llamada antes de abrir la transacción que reemplaza las partidas', async () => {
     const result = await mutatePurchase(orderId, {
       requestId: randomUUID(),
       version: 1,
@@ -119,7 +119,7 @@ describe('compras: límite de la transacción', () => {
     }, user)
 
     expect(result.id).toBe(orderId)
-    expect(mocks.snapshot).toHaveBeenCalledWith(mocks.db, product)
+    expect(mocks.snapshot).toHaveBeenCalledExactlyOnceWith(mocks.db, [productId])
     expect(mocks.snapshot.mock.invocationCallOrder[0]).toBeLessThan(mocks.transaction.mock.invocationCallOrder[0]!)
   })
 })
