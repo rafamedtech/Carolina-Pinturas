@@ -6,8 +6,8 @@
  * Solo lee CVR (`GET /api/integrations/carolina/service-orders/[id]`) y solo toca pedidos sin Unidad:
  * - sin copia: escribe `cvr_vehicle_unit`, `cvr_vehicle` y `cvr_customer_name`;
  * - con copia anterior a la Unidad (CVR-22.1): escribe solo `cvr_vehicle_unit`, si CVR la tiene.
- * La Unidad viene siempre de CVR, nunca de las placas. No lee ni cambia `cvr_vehicle_plate`, y tampoco
- * cambia versión, folio, vínculo ni `updated_at`. Se puede volver a correr: omite lo ya copiado.
+ * La Unidad viene siempre de CVR. No cambia versión, folio, vínculo ni `updated_at`. Se puede volver a
+ * correr: omite lo ya copiado.
  * La salida no muestra datos personales (solo folio del pedido y de la OT).
  *
  * Uso:
@@ -92,7 +92,7 @@ let failed = 0
 try {
   const { rows } = await client.query(`
     SELECT id, folio, cvr_service_order_id, cvr_service_order_folio,
-      (cvr_vehicle IS NOT NULL OR cvr_vehicle_plate IS NOT NULL OR cvr_customer_name IS NOT NULL) AS has_copy
+      (cvr_vehicle IS NOT NULL OR cvr_customer_name IS NOT NULL) AS has_copy
     FROM sales_orders
     WHERE cvr_service_order_id IS NOT NULL AND cvr_vehicle_unit IS NULL
     ORDER BY folio
@@ -136,7 +136,7 @@ try {
       UPDATE sales_orders
       SET cvr_vehicle_unit = $2, cvr_vehicle = $3, cvr_customer_name = $4
       WHERE id = $1 AND cvr_service_order_id = $5 AND cvr_vehicle_unit IS NULL
-        AND cvr_vehicle IS NULL AND cvr_vehicle_plate IS NULL AND cvr_customer_name IS NULL
+        AND cvr_vehicle IS NULL AND cvr_customer_name IS NULL
     `, [row.id, copy.unit, copy.vehicle, copy.customerName, row.cvr_service_order_id])
     updated += result.rowCount ?? 0
   }

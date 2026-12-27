@@ -19,8 +19,6 @@ export interface OrderCvrLink {
   cvrLinkedByEmail: string
   cvrVehicle: string | null
   cvrVehicleUnit: string | null
-  /** Solo histórico: un vínculo nuevo la deja en null para no conservar la placa de otra orden. */
-  cvrVehiclePlate: null
   cvrCustomerName: string | null
 }
 
@@ -33,7 +31,6 @@ export function cvrServiceOrderSnapshot(serviceOrder: CvrServiceOrder) {
   return {
     cvrVehicle: vehicle.slice(0, 160) || null,
     cvrVehicleUnit: serviceOrder.vehicle.unitAlias?.trim().slice(0, 60) || null,
-    cvrVehiclePlate: null,
     cvrCustomerName: serviceOrder.customerName.trim().slice(0, 200) || null
   }
 }
@@ -153,7 +150,6 @@ export async function updateOrderCvrServiceOrder(
       cvrLinkedByEmail: null,
       cvrVehicle: null,
       cvrVehicleUnit: null,
-      cvrVehiclePlate: null,
       cvrCustomerName: null
     }
   } else {
