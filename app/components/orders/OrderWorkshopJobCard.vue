@@ -3,7 +3,7 @@ import type { SalesOrderDetail } from '~/types/orders'
 
 /**
  * Trabajo del taller de un pedido interno de Carrocería: orden de trabajo de CVR vinculada y la copia
- * de vehículo y cliente guardada al vincularla (CVR-21). Las placas no se muestran aquí.
+ * de Unidad, vehículo y cliente guardada al vincularla (CVR-21, CVR-22.1). Sin Unidad se muestra solo el vehículo.
  * El selector aparece solo si el cliente del pedido representa a Carrocería: sin vínculo, para los
  * roles que vinculan; con vínculo («Cambiar orden» y «Quitar»), solo para admin.
  * Un vínculo ya guardado se muestra siempre, aunque el cliente haya cambiado.
@@ -82,7 +82,8 @@ async function link(serviceOrderId: string | null) {
           Vehículo
         </dt>
         <dd class="mt-1 font-medium">
-          {{ cvrServiceOrder.vehicle || '—' }}
+          {{ cvrServiceOrder.unit || cvrServiceOrder.vehicle || '—' }}
+          <span v-if="cvrServiceOrder.unit && cvrServiceOrder.vehicle" class="font-normal text-muted">· {{ cvrServiceOrder.vehicle }}</span>
         </dd>
       </div>
       <div>
@@ -110,15 +111,15 @@ async function link(serviceOrderId: string | null) {
         ignore-filter
         :loading="loading"
         :disabled="saving"
-        :search-input="{ placeholder: 'Buscar por folio, placa o cliente', icon: 'i-lucide-search' }"
+        :search-input="{ placeholder: 'Buscar por folio, Unidad o cliente', icon: 'i-lucide-search' }"
         :placeholder="cvrServiceOrder ? 'Cambiar orden' : 'Seleccionar orden'"
         aria-label="Orden de trabajo de CVR"
         class="w-full max-w-xs"
         @update:model-value="(value: string) => link(value)"
       >
         <template #item-label="{ item }">
-          <span class="font-semibold text-highlighted">{{ item.vehicle }}</span>
-          <span v-if="item.plate" class="text-muted"> · {{ item.plate }}</span>
+          <span class="font-semibold text-highlighted">{{ item.unit || item.vehicle }}</span>
+          <span v-if="item.unit" class="text-muted"> · {{ item.vehicle }}</span>
         </template>
         <template #item-description="{ item }">
           <span class="font-medium text-default">{{ item.customerName }}</span>

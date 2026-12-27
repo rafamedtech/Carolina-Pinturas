@@ -6,5 +6,5 @@ export interface CvrServiceOrderOption {
   createdAt: string
   workshop: { slug: string, name: string }
   customerName: string
-  vehicle: { make: string, model: string, year: number, licensePlate: string | null }
+  vehicle: { make: string, model: string, year: number, unitAlias: string | null }
 }

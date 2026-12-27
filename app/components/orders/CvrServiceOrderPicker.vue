@@ -14,6 +14,9 @@ const props = withDefaults(defineProps<{
 
 const selected = defineModel<CvrServiceOrderOption | null>({ required: true })
 const { searchTerm, menuOpen, loading, loadError, results, items, refresh } = useCvrServiceOrderSearch(() => !props.disabled)
+const selectedVehicle = computed(() => selected.value
+  ? `${selected.value.vehicle.make} ${selected.value.vehicle.model} ${selected.value.vehicle.year}`
+  : '')
 
 function select(serviceOrderId: string) {
   const order = results.value.find(candidate => candidate.id === serviceOrderId)
@@ -27,7 +30,7 @@ function select(serviceOrderId: string) {
     <UFormField
       name="cvrServiceOrderId"
       label="Orden de trabajo de CVR"
-      description="El pedido queda ligado a esta orden. Busca por folio, placa o cliente."
+      description="El pedido queda ligado a esta orden. Busca por folio, Unidad o cliente."
       required
     >
       <USelectMenu
@@ -39,15 +42,15 @@ function select(serviceOrderId: string) {
         ignore-filter
         :loading="loading"
         :disabled="disabled"
-        :search-input="{ placeholder: 'Buscar por folio, placa o cliente', icon: 'i-lucide-search' }"
+        :search-input="{ placeholder: 'Buscar por folio, Unidad o cliente', icon: 'i-lucide-search' }"
         :placeholder="selected ? 'Cambiar orden' : 'Seleccionar orden'"
         aria-label="Orden de trabajo de CVR"
         class="w-full"
         @update:model-value="(value: string) => select(value)"
       >
         <template #item-label="{ item }">
-          <span class="font-semibold text-highlighted">{{ item.vehicle }}</span>
-          <span v-if="item.plate" class="text-muted"> · {{ item.plate }}</span>
+          <span class="font-semibold text-highlighted">{{ item.unit || item.vehicle }}</span>
+          <span v-if="item.unit" class="text-muted"> · {{ item.vehicle }}</span>
         </template>
         <template #item-description="{ item }">
           <span class="font-medium text-default">{{ item.customerName }}</span>
@@ -82,8 +85,8 @@ function select(serviceOrderId: string) {
             Vehículo
           </p>
           <p class="font-semibold text-highlighted">
-            {{ selected.vehicle.make }} {{ selected.vehicle.model }} {{ selected.vehicle.year }}
-            <span v-if="selected.vehicle.licensePlate" class="font-normal text-muted">· {{ selected.vehicle.licensePlate }}</span>
+            {{ selected.vehicle.unitAlias || selectedVehicle }}
+            <span v-if="selected.vehicle.unitAlias" class="font-normal text-muted">· {{ selectedVehicle }}</span>
           </p>
         </div>
         <div>

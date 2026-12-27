@@ -14,7 +14,7 @@ const serviceOrder = {
   createdAt: '2026-12-01T10:00:00.000Z',
   workshop: { slug: 'carroceria', name: 'Carrocería' },
   customerName: 'Cliente Demo',
-  vehicle: { make: 'Nissan', model: 'Versa', year: 2020, licensePlate: 'ABC123' }
+  vehicle: { make: 'Nissan', model: 'Versa', year: 2020, unitAlias: 'Unidad 12' }
 }
 
 describe('CvrServiceOrderPicker', () => {
@@ -24,14 +24,23 @@ describe('CvrServiceOrderPicker', () => {
     expect(wrapper.text()).toContain('Es obligatoria para guardar el pedido')
   })
 
-  it('con orden muestra vehículo, placa, cliente y folio, sin estado', async () => {
+  it('con orden muestra Unidad, vehículo, cliente y folio, sin estado', async () => {
     const wrapper = await mountSuspended(CvrServiceOrderPicker, { props: { modelValue: serviceOrder } })
     expect(wrapper.text()).toContain('CAR-0007')
     expect(wrapper.text()).toContain('Nissan Versa 2020')
-    expect(wrapper.text()).toContain('ABC123')
+    expect(wrapper.text()).toContain('Unidad 12')
     expect(wrapper.text()).toContain('Cliente Demo')
     expect(wrapper.text()).not.toContain('Estado en CVR')
     expect(wrapper.text()).not.toContain('En proceso')
+  })
+
+  it('sin Unidad identifica la orden por marca, modelo y año', async () => {
+    const wrapper = await mountSuspended(CvrServiceOrderPicker, {
+      props: { modelValue: { ...serviceOrder, vehicle: { ...serviceOrder.vehicle, unitAlias: null } } }
+    })
+    expect(wrapper.text()).toContain('Nissan Versa 2020')
+    expect(wrapper.text()).not.toContain('·')
+    expect(wrapper.text()).not.toContain('null')
   })
 })
 

@@ -67,7 +67,7 @@ const serviceOrder: CvrServiceOrderOption = {
   createdAt: '2026-12-09T18:00:00.000Z',
   workshop: { slug: 'carroceria', name: 'Carrocería' },
   customerName: 'Cliente del taller',
-  vehicle: { make: 'Nissan', model: 'Versa', year: 2020, licensePlate: 'ABC-123' }
+  vehicle: { make: 'Nissan', model: 'Versa', year: 2020, unitAlias: 'Unidad 12' }
 }
 
 // Carrocería no descarga el catálogo de clientes: si el editor lo pidiera, esta ruta lo delataría.

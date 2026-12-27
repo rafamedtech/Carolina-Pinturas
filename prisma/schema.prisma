@@ -336,9 +336,11 @@ model SalesOrder {
   cvrServiceOrderFolio       String?   @map("cvr_service_order_folio") @db.VarChar(64)
   cvrLinkedAt                DateTime? @map("cvr_linked_at") @db.Timestamptz(6)
   cvrLinkedByEmail           String?   @map("cvr_linked_by_email")
-  /// Copia del trabajo del taller al vincular la OT (vehículo «Marca Modelo Año», placas y cliente de CVR).
+  /// Copia del trabajo del taller al vincular la OT (vehículo «Marca Modelo Año», Unidad y cliente de CVR).
   cvrVehicle                 String?   @map("cvr_vehicle") @db.VarChar(160)
+  /// Solo histórico: los pedidos nuevos guardan la Unidad (CVR-22.1).
   cvrVehiclePlate            String?   @map("cvr_vehicle_plate") @db.VarChar(32)
+  cvrVehicleUnit             String?   @map("cvr_vehicle_unit") @db.VarChar(60)
   cvrCustomerName            String?   @map("cvr_customer_name") @db.VarChar(200)
   warehouse                  InventoryWarehouse? @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   inventoryReservations      InventoryReservation[]
