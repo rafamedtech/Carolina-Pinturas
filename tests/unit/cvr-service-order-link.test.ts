@@ -141,7 +141,7 @@ describe('vínculo del pedido', () => {
     expect(call.where).toEqual({ id: 'pedido', version: 3 })
     expect(Object.keys(call.data).sort()).toEqual([
       'cvrCustomerName', 'cvrLinkedAt', 'cvrLinkedByEmail', 'cvrServiceOrderFolio', 'cvrServiceOrderId',
-      'cvrVehicle', 'cvrVehiclePlate', 'cvrVehicleUnit', 'updatedByEmail', 'version'
+      'cvrVehicle', 'cvrVehicleUnit', 'updatedByEmail', 'version'
     ])
     expect(call.data).toMatchObject({
       cvrServiceOrderId: serviceOrderId,
@@ -149,7 +149,6 @@ describe('vínculo del pedido', () => {
       cvrLinkedByEmail: 'mostrador@example.test',
       cvrVehicle: 'Nissan Versa 2020',
       cvrVehicleUnit: 'Unidad 12',
-      cvrVehiclePlate: null,
       cvrCustomerName: 'Cliente Demo'
     })
   })
@@ -192,7 +191,6 @@ describe('vínculo del pedido', () => {
       cvrServiceOrderFolio: null,
       cvrVehicle: null,
       cvrVehicleUnit: null,
-      cvrVehiclePlate: null,
       cvrCustomerName: null
     })
     await expect(updateOrderCvrServiceOrder('pedido', { cvrServiceOrderId: null, version: 2 }, admin))
@@ -271,7 +269,6 @@ describe('pedido interno de Carrocería nuevo', () => {
       cvrLinkedByEmail: 'mostrador@example.test',
       cvrVehicle: 'Nissan Versa 2020',
       cvrVehicleUnit: 'Unidad 12',
-      cvrVehiclePlate: null,
       cvrCustomerName: 'Cliente Demo'
     })
     expect(link?.cvrLinkedAt).toBeInstanceOf(Date)
@@ -354,7 +351,7 @@ describe('conservación del vínculo', () => {
 describe('copia del trabajo del taller', () => {
   it('sin Unidad ni cliente guarda null, y recorta al tamaño de las columnas', () => {
     expect(cvrServiceOrderSnapshot({ ...serviceOrder, customerName: '  ', vehicle: { ...serviceOrder.vehicle, unitAlias: '  ' } }))
-      .toEqual({ cvrVehicle: 'Nissan Versa 2020', cvrVehicleUnit: null, cvrVehiclePlate: null, cvrCustomerName: null })
+      .toEqual({ cvrVehicle: 'Nissan Versa 2020', cvrVehicleUnit: null, cvrCustomerName: null })
     const long = cvrServiceOrderSnapshot({ ...serviceOrder, customerName: 'x'.repeat(300), vehicle: { ...serviceOrder.vehicle, model: 'm'.repeat(300) } })
     expect(long.cvrVehicle).toHaveLength(160)
     expect(long.cvrCustomerName).toHaveLength(200)

@@ -217,13 +217,13 @@ describe('listado de pedidos', () => {
       total: 100, _count: { items: 1 }, paymentStatus: 'pendiente_pago', paymentMethod: null,
       siigoInvoice: null,
       cvrServiceOrderId: '3f2b6c1e-8a4d-4f7e-9b2a-1c5d7e9f0a12', cvrServiceOrderFolio: 'CAR-0007',
-      cvrVehicle: 'Nissan Versa 2020', cvrVehicleUnit: 'Unidad 12', cvrVehiclePlate: 'ABC123', cvrCustomerName: 'Cliente Demo',
+      cvrVehicle: 'Nissan Versa 2020', cvrVehicleUnit: 'Unidad 12', cvrCustomerName: 'Cliente Demo',
       createdAt: new Date(), updatedAt: new Date()
     }
     const vendedor: AppUser = { ...admin, id: 'vendedor-1', role: 'vendedor' }
     const searchFields = (call: unknown) => JSON.stringify(call)
 
-    it('admin recibe vehículo, Unidad y cliente del taller, sin placas', async () => {
+    it('admin recibe vehículo, Unidad y cliente del taller', async () => {
       mocks.findMany.mockResolvedValue([linkedOrder])
       const result = await listOrders({ page: 1, pageSize: 25, internalCustomers: true }, admin)
       expect(result.results[0]?.cvrServiceOrder).toEqual({
@@ -231,7 +231,7 @@ describe('listado de pedidos', () => {
       })
     })
 
-    it('un pedido histórico sin Unidad conserva folio y vehículo, y no expone su placa', async () => {
+    it('un pedido histórico sin Unidad conserva folio y vehículo', async () => {
       mocks.findMany.mockResolvedValue([{ ...linkedOrder, cvrVehicleUnit: null }])
       const result = await listOrders({ page: 1, pageSize: 25, internalCustomers: true }, admin)
       expect(result.results[0]?.cvrServiceOrder).toEqual({
@@ -250,7 +250,6 @@ describe('listado de pedidos', () => {
       const adminWhere = searchFields(mocks.findMany.mock.calls[0]![0])
       expect(adminWhere).toContain('cvrVehicleUnit')
       expect(adminWhere).toContain('cvrServiceOrderFolio')
-      expect(adminWhere).not.toContain('cvrVehiclePlate')
       await listOrders({ page: 1, pageSize: 25, search: 'Unidad 12' }, vendedor)
       const vendedorWhere = searchFields(mocks.findMany.mock.calls[1]![0])
       expect(vendedorWhere).not.toContain('cvrVehicleUnit')
