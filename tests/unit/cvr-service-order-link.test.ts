@@ -44,7 +44,7 @@ const serviceOrder = {
   createdAt: '2026-12-01T10:00:00.000Z',
   workshop: { slug: 'carroceria', name: 'Carrocería' },
   customerName: 'Cliente Demo',
-  vehicle: { make: 'Nissan', model: 'Versa', year: 2020, unitAlias: 'Unidad 12', licensePlate: 'ABC123' }
+  vehicle: { make: 'Nissan', model: 'Versa', year: 2020, unitAlias: 'Unidad 12' }
 }
 const mostrador = { role: 'mostrador', email: 'mostrador@example.test' } as never
 const admin = { role: 'admin', email: 'admin@example.test' } as never
@@ -104,10 +104,9 @@ describe('cliente de CVR', () => {
     await expect(getCvrServiceOrder(serviceOrderId)).resolves.toBeNull()
   })
 
-  it('acepta la respuesta con o sin placa y con Unidad vacía; exige el campo Unidad (CVR-22.1)', async () => {
-    const { licensePlate: _plate, ...withoutPlate } = serviceOrder.vehicle
-    for (const vehicle of [withoutPlate, { ...withoutPlate, unitAlias: null }, { ...withoutPlate, licensePlate: null }]) {
-      mocks.fetch.mockResolvedValueOnce({ ...serviceOrder, vehicle })
+  it('acepta Unidad vacía, descarta una placa y exige el campo Unidad (CVR-22.1)', async () => {
+    for (const vehicle of [serviceOrder.vehicle, { ...serviceOrder.vehicle, unitAlias: null }]) {
+      mocks.fetch.mockResolvedValueOnce({ ...serviceOrder, vehicle: { ...vehicle, licensePlate: 'ABC123' } })
       await expect(getCvrServiceOrder(serviceOrderId)).resolves.toEqual({ ...serviceOrder, vehicle })
     }
     const { unitAlias: _unit, ...withoutUnit } = serviceOrder.vehicle

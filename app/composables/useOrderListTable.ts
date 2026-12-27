@@ -96,6 +96,15 @@ export function useOrderListTable(options: { returnTo: MaybeRefOrGetter<string>,
       return muted(row.original.customer.name)
     }
   }, {
+    id: 'cvrVehicleUnit',
+    accessorFn: row => row.cvrServiceOrder?.unit || row.cvrServiceOrder?.vehicle || '',
+    header: sortableHeader('Unidad'),
+    cell: ({ row }) => {
+      const serviceOrder = row.original.cvrServiceOrder
+      // Sin Unidad se identifica por marca, modelo y año, atenuado para distinguirlo de un alias.
+      return serviceOrder?.unit || muted(serviceOrder?.vehicle || '—')
+    }
+  }, {
     id: 'cvrVehicle',
     accessorFn: row => row.cvrServiceOrder?.vehicle ?? '',
     header: sortableHeader('Vehículo'),
