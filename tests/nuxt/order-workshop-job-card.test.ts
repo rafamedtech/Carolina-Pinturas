@@ -11,7 +11,7 @@ const linked = {
   id: '3f2b6c1e-8a4d-4f7e-9b2a-1c5d7e9f0a12',
   folio: 'CAR-0007',
   vehicle: 'Nissan Versa 2020',
-  plate: 'ABC123',
+  unit: 'Unidad 12',
   customerName: 'Cliente Demo',
   linkedAt: '2026-12-09T20:00:00.000Z',
   linkedByEmail: 'mostrador@example.test'
@@ -97,18 +97,24 @@ describe('OrderWorkshopJobCard', () => {
     expect(wrapper.emitted('saved')).toHaveLength(1)
   })
 
-  it('muestra vehículo y cliente del taller sin placas; sin copia muestra guiones', async () => {
+  it('muestra Unidad, vehículo y cliente del taller; sin Unidad queda el vehículo y sin copia, guiones', async () => {
     const wrapper = await mountSuspended(OrderWorkshopJobCard, {
       props: { orderId: 'pedido', version: 1, cvrWorkshop: 'carroceria', cvrServiceOrder: linked, canEdit: false }
     })
     expect(wrapper.text()).toContain('Trabajo del taller')
     expect(wrapper.text()).toContain('Nissan Versa 2020')
     expect(wrapper.text()).toContain('Cliente Demo')
+    expect(wrapper.text()).toContain('Unidad 12')
     expect(wrapper.text()).not.toContain('Placas')
-    expect(wrapper.text()).not.toContain('ABC123')
+
+    const withoutUnit = await mountSuspended(OrderWorkshopJobCard, {
+      props: { orderId: 'pedido', version: 1, cvrWorkshop: 'carroceria', cvrServiceOrder: { ...linked, unit: null }, canEdit: false }
+    })
+    expect(withoutUnit.text()).toContain('Nissan Versa 2020')
+    expect(withoutUnit.text()).not.toContain('·')
 
     const legacy = await mountSuspended(OrderWorkshopJobCard, {
-      props: { orderId: 'pedido', version: 1, cvrWorkshop: 'carroceria', cvrServiceOrder: { ...linked, vehicle: null, plate: null, customerName: null }, canEdit: false }
+      props: { orderId: 'pedido', version: 1, cvrWorkshop: 'carroceria', cvrServiceOrder: { ...linked, vehicle: null, unit: null, customerName: null }, canEdit: false }
     })
     expect(legacy.text()).toContain('CAR-0007')
     expect(legacy.text()).not.toContain('Nissan')

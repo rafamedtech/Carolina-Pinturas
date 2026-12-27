@@ -31,7 +31,7 @@ export function useCvrServiceOrderSearch(enabled: MaybeRefOrGetter<boolean> = tr
     label: order.orderNumber,
     // Partes sueltas para resaltar vehículo y cliente en las opciones del menú (slots del selector).
     vehicle: `${order.vehicle.make} ${order.vehicle.model} ${order.vehicle.year}`,
-    plate: order.vehicle.licensePlate,
+    unit: order.vehicle.unitAlias,
     customerName: order.customerName
   })))
 
@@ -40,8 +40,8 @@ export function useCvrServiceOrderSearch(enabled: MaybeRefOrGetter<boolean> = tr
 
 export function cvrServiceOrderDescription(order: CvrServiceOrderOption) {
   return [
+    order.vehicle.unitAlias,
     `${order.vehicle.make} ${order.vehicle.model} ${order.vehicle.year}`,
-    order.vehicle.licensePlate,
     order.customerName
   ].filter(Boolean).join(' · ')
 }

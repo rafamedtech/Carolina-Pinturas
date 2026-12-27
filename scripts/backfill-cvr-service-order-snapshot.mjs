@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * Rellena la copia del trabajo del taller (vehículo, placas y cliente) en pedidos ya vinculados a
- * una orden de trabajo de CVR antes de la migración 20261210210000_cvr_service_order_snapshot.
+ * Rellena la copia del trabajo del taller (Unidad, vehículo y cliente) en pedidos ya vinculados a
+ * una orden de trabajo de CVR. Requiere la migración 20261227180000_cvr_vehicle_unit.
  *
- * Solo lee CVR (`GET /api/integrations/carolina/service-orders/[id]`) y solo escribe
- * `cvr_vehicle`, `cvr_vehicle_plate` y `cvr_customer_name` en pedidos que aún no tienen copia.
- * No cambia versión, folio, vínculo ni `updated_at`. Se puede volver a correr: omite lo ya copiado.
+ * Solo lee CVR (`GET /api/integrations/carolina/service-orders/[id]`) y solo toca pedidos sin Unidad:
+ * - sin copia: escribe `cvr_vehicle_unit`, `cvr_vehicle` y `cvr_customer_name`;
+ * - con copia anterior a la Unidad (CVR-22.1): escribe solo `cvr_vehicle_unit`, si CVR la tiene.
+ * La Unidad viene siempre de CVR, nunca de las placas. No lee ni cambia `cvr_vehicle_plate`, y tampoco
+ * cambia versión, folio, vínculo ni `updated_at`. Se puede volver a correr: omite lo ya copiado.
  * La salida no muestra datos personales (solo folio del pedido y de la OT).
  *
  * Uso:
@@ -49,7 +51,7 @@ function isServiceOrder(value) {
     && typeof value.vehicle.make === 'string'
     && typeof value.vehicle.model === 'string'
     && Number.isInteger(value.vehicle.year)
-    && (value.vehicle.licensePlate === null || typeof value.vehicle.licensePlate === 'string')
+    && (value.vehicle.unitAlias === null || typeof value.vehicle.unitAlias === 'string')
 }
 
 /** Igual que server/utils/order-cvr-link.ts › cvrServiceOrderSnapshot. */
@@ -60,7 +62,7 @@ function snapshot(serviceOrder) {
     .join(' ')
   return {
     vehicle: vehicle.slice(0, 160) || null,
-    plate: serviceOrder.vehicle.licensePlate?.trim().slice(0, 32) || null,
+    unit: serviceOrder.vehicle.unitAlias?.trim().slice(0, 60) || null,
     customerName: serviceOrder.customerName.trim().slice(0, 200) || null
   }
 }
@@ -89,16 +91,17 @@ await client.connect()
 let failed = 0
 try {
   const { rows } = await client.query(`
-    SELECT id, folio, cvr_service_order_id, cvr_service_order_folio
+    SELECT id, folio, cvr_service_order_id, cvr_service_order_folio,
+      (cvr_vehicle IS NOT NULL OR cvr_vehicle_plate IS NOT NULL OR cvr_customer_name IS NOT NULL) AS has_copy
     FROM sales_orders
-    WHERE cvr_service_order_id IS NOT NULL
-      AND cvr_vehicle IS NULL AND cvr_vehicle_plate IS NULL AND cvr_customer_name IS NULL
+    WHERE cvr_service_order_id IS NOT NULL AND cvr_vehicle_unit IS NULL
     ORDER BY folio
   `)
-  console.log(`${rows.length} pedido(s) vinculados sin copia del trabajo del taller.${apply ? '' : ' Simulación: no se escribe nada.'}`)
+  console.log(`${rows.length} pedido(s) vinculados sin Unidad copiada.${apply ? '' : ' Simulación: no se escribe nada.'}`)
 
   let updated = 0
   let missing = 0
+  let withoutUnit = 0
   for (const row of rows) {
     const label = `PED-${row.folio} · ${row.cvr_service_order_folio}`
     let serviceOrder
@@ -115,20 +118,32 @@ try {
       continue
     }
     const copy = snapshot(serviceOrder)
-    console.log(`${label}: vehículo ${copy.vehicle ? 'sí' : 'no'} · placas ${copy.plate ? 'sí' : 'no'} · cliente ${copy.customerName ? 'sí' : 'no'}`)
+    if (!copy.unit) withoutUnit++
+    if (row.has_copy) {
+      console.log(`${label}: ya tiene copia · Unidad ${copy.unit ? 'sí' : 'no'}`)
+      if (!apply || !copy.unit) continue
+      const result = await client.query(`
+        UPDATE sales_orders
+        SET cvr_vehicle_unit = $2
+        WHERE id = $1 AND cvr_service_order_id = $3 AND cvr_vehicle_unit IS NULL
+      `, [row.id, copy.unit, row.cvr_service_order_id])
+      updated += result.rowCount ?? 0
+      continue
+    }
+    console.log(`${label}: sin copia · Unidad ${copy.unit ? 'sí' : 'no'} · vehículo ${copy.vehicle ? 'sí' : 'no'} · cliente ${copy.customerName ? 'sí' : 'no'}`)
     if (!apply) continue
     const result = await client.query(`
       UPDATE sales_orders
-      SET cvr_vehicle = $2, cvr_vehicle_plate = $3, cvr_customer_name = $4
-      WHERE id = $1 AND cvr_service_order_id = $5
+      SET cvr_vehicle_unit = $2, cvr_vehicle = $3, cvr_customer_name = $4
+      WHERE id = $1 AND cvr_service_order_id = $5 AND cvr_vehicle_unit IS NULL
         AND cvr_vehicle IS NULL AND cvr_vehicle_plate IS NULL AND cvr_customer_name IS NULL
-    `, [row.id, copy.vehicle, copy.plate, copy.customerName, row.cvr_service_order_id])
+    `, [row.id, copy.unit, copy.vehicle, copy.customerName, row.cvr_service_order_id])
     updated += result.rowCount ?? 0
   }
 
   console.log(apply
-    ? `Actualizados: ${updated}. Sin orden en CVR: ${missing}. Con error: ${failed}.`
-    : `Sin orden en CVR: ${missing}. Con error: ${failed}. Ejecuta con --apply --confirm-host=${databaseHost} para escribir.`)
+    ? `Actualizados: ${updated}. Sin Unidad en CVR: ${withoutUnit}. Sin orden en CVR: ${missing}. Con error: ${failed}.`
+    : `Sin Unidad en CVR: ${withoutUnit}. Sin orden en CVR: ${missing}. Con error: ${failed}. Ejecuta con --apply --confirm-host=${databaseHost} para escribir.`)
 } finally {
   await client.end()
 }

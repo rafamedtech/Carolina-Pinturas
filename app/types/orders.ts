@@ -34,11 +34,12 @@ export interface RepartidorDetail {
 
 export type OrderDiscountType = 'porcentaje' | 'monto'
 export type OrderSaleType = 'counter' | 'delivery'
-/** Trabajo del taller copiado de la OT de CVR al vincularla; vehículo, placas y cliente pueden faltar en vínculos antiguos. */
+/** Trabajo del taller copiado de la OT de CVR al vincularla; vehículo, Unidad y cliente pueden faltar. */
 export interface CvrServiceOrderSummary {
   folio: string
   vehicle: string | null
-  plate: string | null
+  /** Unidad (alias) del vehículo en CVR; si falta, se identifica por `vehicle` (marca, modelo y año). */
+  unit: string | null
   customerName: string | null
 }
 

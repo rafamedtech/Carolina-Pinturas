@@ -280,7 +280,7 @@ describe('OrderDetail · facturación', () => {
         id: '3f2b6c1e-8a4d-4f7e-9b2a-1c5d7e9f0a12',
         folio: 'CAR-0007',
         vehicle: 'Nissan Versa 2020',
-        plate: 'ABC123',
+        unit: null,
         customerName: 'Cliente Demo',
         linkedAt: '2026-12-09T20:00:00.000Z',
         linkedByEmail: 'mostrador@example.test'

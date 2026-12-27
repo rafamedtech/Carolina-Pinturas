@@ -387,7 +387,7 @@ function assertStatusPermission(user: AppUser, statusKey: string) {
 }
 
 /**
- * Vehículo, placas y cliente del taller son datos personales de CVR: solo los ven los roles con acceso a
+ * Vehículo, Unidad y cliente del taller son datos personales de CVR: solo los ven los roles con acceso a
  * pedidos internos (`canViewInternalOrders`). Los demás reciben solo el folio de la OT.
  */
 function cvrServiceOrderSummary(order: SalesOrder, role: AppUser['role']) {
@@ -396,7 +396,7 @@ function cvrServiceOrderSummary(order: SalesOrder, role: AppUser['role']) {
   return {
     folio: order.cvrServiceOrderFolio,
     vehicle: showJob ? order.cvrVehicle : null,
-    plate: showJob ? order.cvrVehiclePlate : null,
+    unit: showJob ? order.cvrVehicleUnit : null,
     customerName: showJob ? order.cvrCustomerName : null
   }
 }
@@ -1137,7 +1137,7 @@ export async function listOrders(options: {
           ? [{
               cvrServiceOrderFolio: { contains: options.search, mode: 'insensitive' as const }
             }, {
-              cvrVehiclePlate: { contains: options.search, mode: 'insensitive' as const }
+              cvrVehicleUnit: { contains: options.search, mode: 'insensitive' as const }
             }, {
               cvrCustomerName: { contains: options.search, mode: 'insensitive' as const }
             }]

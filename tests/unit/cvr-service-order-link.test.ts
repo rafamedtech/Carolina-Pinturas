@@ -44,7 +44,7 @@ const serviceOrder = {
   createdAt: '2026-12-01T10:00:00.000Z',
   workshop: { slug: 'carroceria', name: 'Carrocería' },
   customerName: 'Cliente Demo',
-  vehicle: { make: 'Nissan', model: 'Versa', year: 2020, licensePlate: 'ABC123' }
+  vehicle: { make: 'Nissan', model: 'Versa', year: 2020, unitAlias: 'Unidad 12', licensePlate: 'ABC123' }
 }
 const mostrador = { role: 'mostrador', email: 'mostrador@example.test' } as never
 const admin = { role: 'admin', email: 'admin@example.test' } as never
@@ -104,6 +104,17 @@ describe('cliente de CVR', () => {
     await expect(getCvrServiceOrder(serviceOrderId)).resolves.toBeNull()
   })
 
+  it('acepta la respuesta con o sin placa y con Unidad vacía; exige el campo Unidad (CVR-22.1)', async () => {
+    const { licensePlate: _plate, ...withoutPlate } = serviceOrder.vehicle
+    for (const vehicle of [withoutPlate, { ...withoutPlate, unitAlias: null }, { ...withoutPlate, licensePlate: null }]) {
+      mocks.fetch.mockResolvedValueOnce({ ...serviceOrder, vehicle })
+      await expect(getCvrServiceOrder(serviceOrderId)).resolves.toEqual({ ...serviceOrder, vehicle })
+    }
+    const { unitAlias: _unit, ...withoutUnit } = serviceOrder.vehicle
+    mocks.fetch.mockResolvedValueOnce({ ...serviceOrder, vehicle: withoutUnit })
+    await expect(getCvrServiceOrder(serviceOrderId)).rejects.toMatchObject({ statusCode: 502 })
+  })
+
   it('CVR caído o respuesta inesperada responde 502', async () => {
     mocks.fetch.mockRejectedValueOnce(new Error('ECONNREFUSED'))
     await expect(searchCvrServiceOrders('')).rejects.toMatchObject({ statusCode: 502 })
@@ -131,14 +142,15 @@ describe('vínculo del pedido', () => {
     expect(call.where).toEqual({ id: 'pedido', version: 3 })
     expect(Object.keys(call.data).sort()).toEqual([
       'cvrCustomerName', 'cvrLinkedAt', 'cvrLinkedByEmail', 'cvrServiceOrderFolio', 'cvrServiceOrderId',
-      'cvrVehicle', 'cvrVehiclePlate', 'updatedByEmail', 'version'
+      'cvrVehicle', 'cvrVehiclePlate', 'cvrVehicleUnit', 'updatedByEmail', 'version'
     ])
     expect(call.data).toMatchObject({
       cvrServiceOrderId: serviceOrderId,
       cvrServiceOrderFolio: 'CAR-0007',
       cvrLinkedByEmail: 'mostrador@example.test',
       cvrVehicle: 'Nissan Versa 2020',
-      cvrVehiclePlate: 'ABC123',
+      cvrVehicleUnit: 'Unidad 12',
+      cvrVehiclePlate: null,
       cvrCustomerName: 'Cliente Demo'
     })
   })
@@ -180,6 +192,7 @@ describe('vínculo del pedido', () => {
       cvrServiceOrderId: null,
       cvrServiceOrderFolio: null,
       cvrVehicle: null,
+      cvrVehicleUnit: null,
       cvrVehiclePlate: null,
       cvrCustomerName: null
     })
@@ -258,7 +271,8 @@ describe('pedido interno de Carrocería nuevo', () => {
       cvrServiceOrderFolio: 'CAR-0007',
       cvrLinkedByEmail: 'mostrador@example.test',
       cvrVehicle: 'Nissan Versa 2020',
-      cvrVehiclePlate: 'ABC123',
+      cvrVehicleUnit: 'Unidad 12',
+      cvrVehiclePlate: null,
       cvrCustomerName: 'Cliente Demo'
     })
     expect(link?.cvrLinkedAt).toBeInstanceOf(Date)
@@ -339,9 +353,9 @@ describe('conservación del vínculo', () => {
 })
 
 describe('copia del trabajo del taller', () => {
-  it('sin placas ni cliente guarda null, y recorta al tamaño de las columnas', () => {
-    expect(cvrServiceOrderSnapshot({ ...serviceOrder, customerName: '  ', vehicle: { ...serviceOrder.vehicle, licensePlate: null } }))
-      .toEqual({ cvrVehicle: 'Nissan Versa 2020', cvrVehiclePlate: null, cvrCustomerName: null })
+  it('sin Unidad ni cliente guarda null, y recorta al tamaño de las columnas', () => {
+    expect(cvrServiceOrderSnapshot({ ...serviceOrder, customerName: '  ', vehicle: { ...serviceOrder.vehicle, unitAlias: '  ' } }))
+      .toEqual({ cvrVehicle: 'Nissan Versa 2020', cvrVehicleUnit: null, cvrVehiclePlate: null, cvrCustomerName: null })
     const long = cvrServiceOrderSnapshot({ ...serviceOrder, customerName: 'x'.repeat(300), vehicle: { ...serviceOrder.vehicle, model: 'm'.repeat(300) } })
     expect(long.cvrVehicle).toHaveLength(160)
     expect(long.cvrCustomerName).toHaveLength(200)
