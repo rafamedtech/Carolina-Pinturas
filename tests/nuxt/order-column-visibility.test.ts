@@ -72,7 +72,7 @@ describe('columnas de pedidos por pestaña', () => {
       }
     }))
     const ids = table.columns.value.map(column => column.id ?? (column as { accessorKey?: string }).accessorKey)
-    expect(ids).toEqual(expect.arrayContaining(['cvrServiceOrder', 'cvrVehicle', 'cvrCustomer', 'material', 'tags']))
+    expect(ids).toEqual(expect.arrayContaining(['cvrServiceOrder', 'cvrVehicleUnit', 'cvrVehicle', 'cvrCustomer', 'material', 'tags']))
     expect(table.columnVisibility.value).toMatchObject({ customer: false, paymentStatus: false, total: false, rfc: false })
   })
 

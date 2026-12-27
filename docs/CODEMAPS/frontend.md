@@ -8,7 +8,7 @@ Patrón: páginas finas que montan un componente de módulo. Listados con `ListP
 ## Páginas → componente raíz → API
 / → HomeDashboard (useSalesDashboard) → /api/dashboard/summary
 /ventas, /igualaciones → OrdersOrderList (useOrderListTable) → /api/orders
-/pedidos-internos → redirige a /ventas?view=internos (columnas OT, vehículo, cliente del taller, material; cliente, estado de pago y total ocultos por omisión)
+/pedidos-internos → redirige a /ventas?view=internos (columnas OT, Unidad, vehículo, cliente del taller, material; cliente, estado de pago y total ocultos por omisión)
 /ventas/nuevo-pedido, /ventas/nueva-cotizacion, /ventas/[id]/editar → OrdersOrderEditor (useOrderDraft) → /api/orders, /api/siigo/customers, /api/siigo/products
 /ventas/nuevo-pedido?tipo=interno|carroceria → OrdersOrderEditor `internal-kind` (admin, mostrador; middleware de página). Carrocería: una tarjeta «Orden de trabajo e información general» (OrderCustomerFields `body-shop` + slot `lead` con CvrServiceOrderPicker, useCvrServiceOrderSearch → /api/cvr/service-orders, obligatorio), cliente fijo, entrega en mostrador, sin teléfono/domicilio/método de pago; se crea con `paymentMethod` nulo y solo «Guardar pedido» (el pago se registra en el detalle)
 /ventas/[id] → OrdersOrderDetail → /api/orders/[id] (+ payments, siigo-invoice, status…)

@@ -24,9 +24,7 @@ export const cvrServiceOrderSchema = z.object({
     make: z.string(),
     model: z.string(),
     year: z.number().int(),
-    unitAlias: z.string().max(60).nullable(),
-    /** Sin uso en Pinturas. Opcional para aceptar a CVR antes y después de que la retire (CVR-22.1). */
-    licensePlate: z.string().nullable().optional()
+    unitAlias: z.string().max(60).nullable()
   })
 })
 
