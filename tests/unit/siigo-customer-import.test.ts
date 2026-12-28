@@ -79,8 +79,8 @@ describe('importación de clientes Siigo → PostgreSQL', () => {
     const stale = { ...customer(2), type: 'Supplier' }
     const missing = { ...customer(3), type: 'Supplier' }
     const findLocalTypes = vi.fn().mockResolvedValue([
-      { id: current.id, type: 'Supplier', isCustomer: false, isSupplier: true },
-      { id: stale.id, type: 'Customer', isCustomer: true, isSupplier: false }
+      { id: current.id, type: 'Supplier', displayName: 'Cliente 1', isCustomer: false, isSupplier: true },
+      { id: stale.id, type: 'Customer', displayName: 'Cliente 2', isCustomer: true, isSupplier: false }
     ])
     const persistBatch = vi.fn().mockResolvedValue(undefined)
 
@@ -99,7 +99,7 @@ describe('importación de clientes Siigo → PostgreSQL', () => {
       type: 'Supplier'
     }
     const findLocalTypes = vi.fn().mockResolvedValue([{
-      id: supplier.id, type: 'Supplier', isCustomer: true, isSupplier: false
+      id: supplier.id, type: 'Supplier', displayName: supplier.name[0], isCustomer: true, isSupplier: false
     }])
     const persistBatch = vi.fn().mockResolvedValue(undefined)
 
@@ -113,7 +113,7 @@ describe('importación de clientes Siigo → PostgreSQL', () => {
     const existing = { ...customer(1), type: 'Customer' }
     const missing = customer(2)
     const findLocalTypes = vi.fn().mockResolvedValue([{
-      id: existing.id, type: 'Customer', isCustomer: false, isSupplier: true
+      id: existing.id, type: 'Customer', displayName: 'Cliente 1', isCustomer: false, isSupplier: true
     }])
     const persistBatch = vi.fn().mockResolvedValue(undefined)
 
@@ -121,5 +121,27 @@ describe('importación de clientes Siigo → PostgreSQL', () => {
       findLocalTypes, persistBatch
     })).resolves.toBe(2)
     expect(persistBatch).toHaveBeenCalledWith([existing, missing])
+  })
+
+  it('re-persiste solo al cliente cuyo nombre local ya no coincide con Siigo', async () => {
+    const current = { ...customer(1), type: 'Supplier' }
+    const outdated = {
+      ...customer(2),
+      name: [],
+      commercial_name: 'Razón Social',
+      rfc_id: 'RSO850101AB1',
+      type: 'Supplier'
+    }
+    const findLocalTypes = vi.fn().mockResolvedValue([
+      { id: current.id, type: 'Supplier', displayName: 'Cliente 1', isCustomer: false, isSupplier: true },
+      { id: outdated.id, type: 'Supplier', displayName: 'RSO850101AB1', isCustomer: false, isSupplier: true }
+    ])
+    const persistBatch = vi.fn().mockResolvedValue(undefined)
+
+    await expect(synchronizeSiigoCustomerSubset(
+      [current, outdated],
+      { findLocalTypes, persistBatch }
+    )).resolves.toBe(1)
+    expect(persistBatch).toHaveBeenCalledWith([outdated])
   })
 })

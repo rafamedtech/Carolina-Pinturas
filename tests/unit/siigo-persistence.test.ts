@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SiigoCustomer, SiigoProduct } from '../../app/types/siigo'
+import { siigoCustomerName } from '../../app/utils/siigoCustomer'
 import {
   upsertSiigoCustomer,
   upsertSiigoProduct
@@ -167,5 +168,25 @@ describe('persistencia de snapshots de Siigo', () => {
     }))
     expect(upsert.mock.calls[0]?.[0].create).not.toHaveProperty('addressStreet')
     expect(upsert.mock.calls[0]?.[0].update).not.toHaveProperty('addressStreet')
+  })
+
+  it.each([
+    ['name presente', { name: ['María', 'López'], commercial_name: 'Pinturas María' }, 'María López'],
+    ['name vacío con razón social', { name: [], commercial_name: ' Pinturas María ' }, 'Pinturas María'],
+    ['name en blanco', { name: ['  '], commercial_name: 'Pinturas María' }, 'Pinturas María'],
+    ['sin name ni razón social', { name: [], rfc_id: 'LOMA850101AB1' }, 'LOMA850101AB1'],
+    ['solo identificación', { name: [], identification: '12345' }, '12345']
+  ])('nombre a mostrar igual al del catálogo: %s', async (_caso, fields, expected) => {
+    const upsert = vi.fn().mockResolvedValue(undefined)
+    const tx = { siigoCustomer: { upsert } } as unknown as Parameters<typeof upsertSiigoCustomer>[0]
+    const customer: SiigoCustomer = { id: '6b6ceb28-b2eb-4b98-b3dd-26648a933c81', ...fields }
+
+    await upsertSiigoCustomer(tx, customer)
+
+    expect(siigoCustomerName(customer)).toBe(expected)
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({ displayName: expected }),
+      update: expect.objectContaining({ displayName: expected })
+    }))
   })
 })

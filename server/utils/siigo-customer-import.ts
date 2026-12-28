@@ -1,7 +1,7 @@
 import type { SiigoCustomer, SiigoCustomerSyncResult, SiigoListResponse } from '~/types/siigo'
 import { collectSiigoCatalog, SIIGO_FULL_CATALOG_PAGE_SIZE } from './siigo-catalog'
 import { fetchSiigoCustomerPage } from './siigo-customer-catalog'
-import { upsertSiigoCustomer } from './siigo-persistence'
+import { siigoCustomerDisplayName, upsertSiigoCustomer } from './siigo-persistence'
 import { usePrisma } from './prisma'
 
 interface CustomerImportDependencies {
@@ -14,6 +14,7 @@ interface CustomerSubsetSyncDependencies {
   findLocalTypes: (ids: string[]) => Promise<Array<{
     id: string
     type: string | null
+    displayName: string
     isCustomer: boolean
     isSupplier: boolean
   }>>
@@ -43,7 +44,7 @@ function defaultSubsetDependencies(): CustomerSubsetSyncDependencies {
     async findLocalTypes(ids) {
       return usePrisma().siigoCustomer.findMany({
         where: { id: { in: ids } },
-        select: { id: true, type: true, isCustomer: true, isSupplier: true }
+        select: { id: true, type: true, displayName: true, isCustomer: true, isSupplier: true }
       })
     },
     async persistBatch(customers) {
@@ -101,7 +102,9 @@ export async function synchronizeSiigoCustomerSubset(
     if (!local) return true
     const externalType = customer.type?.trim().toLowerCase()
     // Reparar también snapshots que ya guardaron Supplier sin activar su rol.
-    return (externalType && local.type?.trim().toLowerCase() !== externalType)
+    // Sin esto, una fila guardada con el RFC como nombre se queda así para siempre.
+    return local.displayName !== siigoCustomerDisplayName(customer)
+      || (externalType && local.type?.trim().toLowerCase() !== externalType)
       || (externalType === 'supplier' && !local.isSupplier)
       || (externalType === 'customer' && !local.isCustomer)
   })
