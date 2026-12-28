@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '../../generated/prisma/client'
 import type { SiigoCustomer, SiigoProduct } from '~/types/siigo'
+import { siigoCustomerName } from '~/utils/siigoCustomer'
 import type { CustomerInternalInput } from './customer-validation'
 
 type SnapshotClient = Prisma.TransactionClient | PrismaClient
@@ -24,12 +25,12 @@ function optionalDate(value: string | null | undefined) {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
+// Debe coincidir con `siigoCustomerName`, que usa el catálogo en vivo: lo que se
+// persiste en `display_name` es lo que muestran Cuentas por pagar y los estados de cuenta.
 function customerDisplayName(customer: SiigoCustomer) {
-  if (Array.isArray(customer.name)) {
-    return customer.name.filter(Boolean).join(' ') || customer.rfc_id || customer.id
-  }
-
-  return String(customer.name || customer.rfc_id || customer.id)
+  // Siigo puede devolver `name` como texto suelto en lugar de arreglo.
+  const name = Array.isArray(customer.name) ? customer.name : [customer.name]
+  return siigoCustomerName({ ...customer, name }) || customer.id
 }
 
 export async function upsertSiigoCustomer(
