@@ -55,8 +55,14 @@ function initialState(): Schema {
 const state = reactive<Schema>(initialState())
 const saving = shallowRef(false)
 const submitError = shallowRef('')
-// `siigo_unconfirmed`: Siigo pudo haber creado el cliente; el aviso no debe decir que no se creó.
-const submitUnconfirmed = shallowRef(false)
+// En `unconfirmed` y `pending` el cliente pudo crearse (o ya se creó) en Siigo: el aviso no debe decir que no.
+// `pending`: Siigo ya lo creó y falta guardarlo aquí; reenviar el mismo formulario lo termina sin crear otro.
+const submitIssue = shallowRef<'error' | 'unconfirmed' | 'pending'>('error')
+const SUBMIT_ISSUE_TITLES = {
+  error: 'No se pudo crear el cliente',
+  unconfirmed: 'Siigo no confirmó el alta',
+  pending: 'El cliente ya está en Siigo, falta guardarlo aquí'
+}
 const form = useTemplateRef<{ submit: () => Promise<void> }>('form')
 // Posibles duplicados que devolvió el servidor (409) y confirmación explícita del usuario.
 const duplicateCandidates = shallowRef<DuplicateCandidate[]>([])
@@ -73,7 +79,7 @@ watch(open, (isOpen) => {
   if (!isOpen) return
 
   submitError.value = ''
-  submitUnconfirmed.value = false
+  submitIssue.value = 'error'
   duplicateCandidates.value = []
   confirmDuplicate.value = false
   applyInitialName()
@@ -85,7 +91,13 @@ watch(
   () => [state.nombre, state.commercialName, state.phone, state.domicilio],
   () => {
     confirmDuplicate.value = false
-    if (!saving.value) duplicateCandidates.value = []
+    if (saving.value) return
+    duplicateCandidates.value = []
+    // «Terminar de guardar» solo vale para los datos que se enviaron.
+    if (submitIssue.value === 'pending') {
+      submitError.value = ''
+      submitIssue.value = 'error'
+    }
   }
 )
 
@@ -110,6 +122,21 @@ function duplicateCandidatesFrom(error: unknown): DuplicateCandidate[] | undefin
   const detail = fetchError.data?.data
   if (fetchError.statusCode !== 409 || detail?.code !== 'possible_duplicate') return undefined
   return detail.candidates ?? []
+}
+
+function submitIssueFrom(error: unknown) {
+  const detail = (error as {
+    data?: { data?: { code?: string, synchronization?: string, siigoCustomerId?: string } }
+  }).data?.data
+  if (detail?.synchronization === 'pending' && detail.siigoCustomerId) return 'pending'
+  // Sin ID no hay qué terminar de guardar: hay que verificar en Siigo.
+  if (detail?.synchronization === 'pending' || detail?.code === 'siigo_unconfirmed') return 'unconfirmed'
+  return 'error'
+}
+
+function finishSaving() {
+  if (saving.value) return
+  void form.value?.submit()
 }
 
 function createAnyway() {
@@ -140,7 +167,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   if (saving.value) return
   saving.value = true
   submitError.value = ''
-  submitUnconfirmed.value = false
+  submitIssue.value = 'error'
 
   const payload = buildPayload(event.data)
   const confirmed = confirmRequested
@@ -171,8 +198,10 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       duplicateCandidates.value = candidates
     } else {
       duplicateCandidates.value = []
-      submitError.value = errorMessageFrom(error)
-      submitUnconfirmed.value = (error as { data?: { data?: { code?: string } } }).data?.data?.code === 'siigo_unconfirmed'
+      submitIssue.value = submitIssueFrom(error)
+      submitError.value = submitIssue.value === 'pending'
+        ? 'Pulsa «Terminar de guardar» para traerlo; no se creará otro en Siigo.'
+        : errorMessageFrom(error)
     }
   } finally {
     saving.value = false
@@ -201,13 +230,24 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       >
         <UAlert
           v-if="submitError"
-          :color="submitUnconfirmed ? 'warning' : 'error'"
+          :color="submitIssue === 'error' ? 'error' : 'warning'"
           variant="subtle"
-          :title="submitUnconfirmed ? 'Siigo no confirmó el alta' : 'No se pudo crear el cliente'"
+          :title="SUBMIT_ISSUE_TITLES[submitIssue]"
           :description="submitError"
           icon="i-lucide-circle-alert"
           role="alert"
-        />
+        >
+          <template v-if="submitIssue === 'pending'" #actions>
+            <AppButton
+              intent="secondary"
+              size="sm"
+              label="Terminar de guardar"
+              :loading="saving"
+              :disabled="saving"
+              @click="finishSaving"
+            />
+          </template>
+        </UAlert>
 
         <UAlert
           v-if="duplicateCandidates.length"

@@ -15,6 +15,7 @@ NUXT_SHARED_LOCAL — solo desarrollo: usa ../nuxt-shared como capa (`scripts/nu
 `server/utils/siigo.ts`: OAuth (username + access_key) con token en memoria; encabezado `SiigoAPI-Application-Id`. `siigoConfigured()` condiciona cada ruta; sin configuración la UI muestra estado de conexión.
 - Lectura: productos (sincronizados a `siigo_products` al pulsar Actualizar/facturar/editar), terceros, facturas, comprobantes, catálogo SAT.
 - Escritura: productos y terceros (admin), facturas de pedido y recibos de pago (LOG) — solo con interruptores activos. Siigo no tiene recurso de pedidos: los pedidos viven solo en PostgreSQL.
+- Alta básica de clientes (outbox, `siigo-customer-sync` + `siigo-customer-reservations`): reserva en PostgreSQL (tx corta: único por nombre y usuario, tope, duplicados) → `POST /v1/customers` sin transacción → `posted` con el ID → cliente local + `confirmed` (tx corta). Una reserva `posted` se concilia al repetir el alta con `GET /v1/customers/{id}`, sin otro POST.
 - Local: `scripts/siigo-local.mjs` simula la API en `127.0.0.1:55328` (clientes/productos desde la base local + `.local/siigo-local.json`, catálogos fijos, 403 en documentos fiscales). `pnpm dev:local` (puerto 3001) lo usa vía `.env.local-stack`. Sonda real del límite de `address.street` (20 caracteres): `scripts/probe-siigo-customer-street.mjs` (abreviatura en `app/utils/siigoStreet.ts`).
 - Docs: `docs/siigo-products.md`, `docs/siigo-payments.md`; skill `.agents/skills/siigo-mexico-integration`.
 

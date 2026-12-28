@@ -11,6 +11,7 @@ Repartidor (repartidores) → appUser?, orders
 SiigoProduct (siigo_products) — columnas consultables + `raw_payload` → prices, taxes, warehouses, components (Siigo), internalComponents/usedInComponents (ProductComponent, recetas internas), inventoryProduct, inventoryBalances
 SiigoProductPrice (único productId+currencyCode+position) · SiigoProductTax · SiigoProductWarehouse · SiigoProductComponent · ProductComponent · ProductImage · ProductWrite (escrituras a Siigo pendientes/recuperables)
 SiigoCustomer (siigo_customers) — terceros (clientes y proveedores), `is_internal_order_customer`, `cvr_workshop_slug` (único; `carroceria` = cliente interno de Carrocería CVR, CVR-21), requisito de factura → phones, contacts, orders, expenses, purchases
+SiigoCustomerCreationReservation (siigo_customer_creation_reservations) — outbox del alta básica: `name_key`, `user_email`, `state` (pending|posted|confirmed|failed|released), `siigo_customer_id`, `input` (sin domicilio), `expires_at`. Únicos parciales solo en SQL: un nombre abierto (pending/posted) y un alta en curso por usuario (pending). RLS sin acceso público; CVR no la lee. Ver `docs/clientes-tipologia.md`
 
 ## Ventas
 OrderStatus (order_statuses) — catálogo en BD: borrador, ingresado, confirmado, surtido, en_espera, en_camino, entregado, facturado, cancelado (semilla en migraciones). El estado fiscal se deriva de SalesOrderSiigoInvoice (README)
