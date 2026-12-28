@@ -18,6 +18,7 @@ import {
 } from './siigo-customer-dedup'
 import {
   confirmReservation,
+  countUserBasicCreations,
   expireReservation,
   findBlockingReservation,
   isReservationExpired,
@@ -127,16 +128,9 @@ function buildDependencies(db: SyncClient | undefined): CustomerSyncDependencies
     findBasicDuplicate: input => findBasicDuplicate(input, client()),
     // `lower(...) = lower(...)` (no `ILIKE` de Prisma) para usar el índice
     // `siigo_customers_created_by_hour_idx`; misma semántica sin distinguir mayúsculas.
-    async countRecentBasicCreations(email, since) {
-      const rows = await client().$queryRaw<Array<{ count: bigint | number }>>`
-        SELECT count(*) AS count
-        FROM siigo_customers
-        WHERE lower(created_by_email) = lower(${email})
-          AND requires_invoice = false
-          AND created_at >= ${since}
-      `
-      return Number(rows[0]?.count ?? 0)
-    },
+    // Las reservas en vuelo (`pending`/`posted`) del usuario completan el conteo: ver
+    // `countUserBasicCreations` en `siigo-customer-reservations.ts`.
+    countRecentBasicCreations: (email, since) => countUserBasicCreations(client(), email, since),
     async customerExists(id) {
       return Boolean(await client().siigoCustomer.findUnique({ where: { id }, select: { id: true } }))
     },
@@ -349,6 +343,15 @@ function expiredReservationError(nameKey: string) {
   })
 }
 
+/** El cliente de una reserva `posted` ya no existe en Siigo: se avisa una vez y el reintento lo crea de nuevo. */
+function missingSiigoCustomerError() {
+  return createError({
+    statusCode: 409,
+    statusMessage: 'El cliente que se estaba terminando de guardar ya no existe en Siigo. Vuelve a intentar para crearlo de nuevo.',
+    data: { code: 'siigo_unconfirmed' }
+  })
+}
+
 function siigoUnconfirmedError(error: unknown) {
   const statusCode = (error as { statusCode?: unknown } | null)?.statusCode === 504 ? 504 : 502
   return createError({
@@ -416,13 +419,14 @@ async function settleReservation(reservationId: string, action: string, run: () 
 
 /**
  * Termina un alta que Siigo ya creó (`posted`) y que no se guardó aquí: lee el cliente
- * por su ID (nunca repite el POST), lo guarda y confirma la reserva. `null` si el
- * cliente ya no existe en Siigo; entonces el nombre queda libre.
+ * por su ID (nunca repite el POST), lo guarda y confirma la reserva. Lanza si el cliente
+ * ya no existe en Siigo (`409`, tras liberar la reserva) o si sigue sin poder guardarse.
  */
 async function reconcilePostedReservation(
   reservation: CustomerReservation,
+  currentInput: CreateCustomerInput,
   dependencies: CustomerSyncDependencies
-): Promise<SiigoCustomer | null> {
+): Promise<SiigoCustomer> {
   const siigoCustomerId = reservation.siigoCustomerId!
   let raw: SiigoCustomerApiResponse
   let customer: SiigoCustomer
@@ -433,21 +437,29 @@ async function reconcilePostedReservation(
     if (customer.id !== siigoCustomerId) throw new Error('Siigo devolvió otro identificador de cliente.')
   } catch (error) {
     if (errorStatus(error) === 404) {
+      // El cliente ya no existe en Siigo: liberar y seguir con otro POST en esta misma
+      // solicitud podría duplicarlo si el 404 fuera erróneo. Se avisa una vez; el
+      // siguiente intento parte de cero, igual que una reserva vencida.
       await dependencies.reservations.release(reservation.id, 'failed')
-      return null
+      throw missingSiigoCustomerError()
     }
     throw pendingSynchronizationError(siigoCustomerId)
   }
 
   try {
     await dependencies.withBasicCreationTransaction(async (scoped) => {
+      // El código interno lo decide quien reintentó: si el capturado chocaba con otro
+      // cliente, corregirlo en el formulario desbloquea la reserva. Va antes de confirmar
+      // para que un rechazo deje la reserva `posted` y se pueda reintentar.
+      await scoped.assertInternalCodeAvailable(currentInput.internal?.code, siigoCustomerId)
       if (!await scoped.reservations.confirm(reservation.id, siigoCustomerId)) return
       // «Actualizar» pudo traerlo y alguien pudo editar sus datos internos: no se pisan.
       if (await scoped.customerExists(siigoCustomerId)) return
-      await scoped.persist(customer, reservedCustomerInput(reservation), reservation.userEmail, raw)
+      await scoped.persist(customer, { internal: currentInput.internal ?? reservedCustomerInput(reservation).internal }, reservation.userEmail, raw)
     })
-  } catch {
-    throw pendingSynchronizationError(siigoCustomerId)
+  } catch (error) {
+    // Un rechazo controlado (p. ej. código interno duplicado) llega tal cual al usuario.
+    throw isError(error) ? error : pendingSynchronizationError(siigoCustomerId)
   }
 
   dependencies.invalidate()
@@ -518,9 +530,9 @@ async function acquireReservation(
     if (!blocking) continue
 
     if (blocking.state === 'posted') {
-      const customer = await reconcilePostedReservation(blocking, dependencies)
+      const customer = await reconcilePostedReservation(blocking, input, dependencies)
       // Reintento de la misma alta: ese es su cliente. Si no, decide la búsqueda de duplicados.
-      if (customer && customer.active !== false && isSameCreation(blocking, email, input)) {
+      if (customer.active !== false && isSameCreation(blocking, email, input)) {
         return { existing: customer }
       }
       continue
@@ -584,8 +596,23 @@ export async function createBasicSiigoCustomer(
   let posted = false
   let siigoCustomerId: string | undefined
   let marked = false
+  /** La reserva debe quedar `posted` con el ID: sin él, repetir el alta enviaría otro POST a Siigo. */
   const markPosted = async (id: string) => {
-    marked = await settleReservation(reservation.id, 'post', () => dependencies.reservations.markPosted(reservation.id, id))
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        // `false`: la reserva ya no está `pending` (venció u otra alta la cerró): nada que registrar.
+        if (await dependencies.reservations.markPosted(reservation.id, id)) marked = true
+        return
+      } catch (error) {
+        // Un fallo de PostgreSQL no anula el alta: se reintenta y, si persiste, el
+        // intento final lo registra; la reserva vence sola y queda el aviso al usuario.
+        console.error(`[siigo-customers] reservation post failed (intento ${attempt}/3)`, {
+          reservationId: reservation.id,
+          code: (error as { code?: unknown } | null)?.code
+        })
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, attempt * 200))
+      }
+    }
   }
 
   try {

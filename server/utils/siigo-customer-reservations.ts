@@ -123,3 +123,32 @@ export function isSameCreation(reservation: CustomerReservation, email: string, 
   return reservation.userEmail === reservationUserKey(email)
     && normalizePhoneDigits(reservedCustomerInput(reservation).phone) === normalizePhoneDigits(input.phone)
 }
+
+/**
+ * Altas básicas del usuario en la ventana del tope por hora: guardadas (`siigo_customers`,
+ * con `lower(created_by_email) = lower(?)` para el índice) + reservas en vuelo
+ * (`pending`/`posted`). El cliente de una `posted` todavía no está en `siigo_customers`;
+ * sin sumarlas, dos instancias con 29 altas guardadas podrían terminar en 31. Las
+ * `confirmed` no se suman: su cliente ya entró en `siigo_customers` en la misma transacción.
+ */
+export async function countUserBasicCreations(
+  client: Prisma.TransactionClient | PrismaClient,
+  email: string,
+  since: Date
+) {
+  const rows = await client.$queryRaw<Array<{ count: bigint | number }>>`
+    SELECT count(*) AS count
+    FROM siigo_customers
+    WHERE lower(created_by_email) = lower(${email})
+      AND requires_invoice = false
+      AND created_at >= ${since}
+  `
+  const inFlight = await client.siigoCustomerCreationReservation.count({
+    where: {
+      userEmail: reservationUserKey(email),
+      state: { in: ['pending', 'posted'] },
+      createdAt: { gte: since }
+    }
+  })
+  return Number(rows[0]?.count ?? 0) + inFlight
+}

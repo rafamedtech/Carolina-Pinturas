@@ -68,6 +68,8 @@ const form = useTemplateRef<{ submit: () => Promise<void> }>('form')
 const duplicateCandidates = shallowRef<DuplicateCandidate[]>([])
 const confirmDuplicate = shallowRef(false)
 const duplicateAlert = useTemplateRef<{ $el: HTMLElement }>('duplicateAlert')
+// «El cliente ya está en Siigo, falta guardarlo aquí»: también contiene la acción de recuperación.
+const pendingAlert = useTemplateRef<{ $el: HTMLElement }>('pendingAlert')
 const toast = useToast()
 
 function applyInitialName() {
@@ -106,6 +108,15 @@ watch(duplicateCandidates, async (candidates) => {
   if (!candidates.length) return
   await nextTick()
   const element = duplicateAlert.value?.$el
+  element?.scrollIntoView?.({ block: 'nearest' })
+  element?.focus?.({ preventScroll: true })
+})
+
+// El aviso de conciliación aparece lejos del pie del modal y trae el botón «Terminar de guardar».
+watch(submitIssue, async (issue) => {
+  if (issue !== 'pending') return
+  await nextTick()
+  const element = pendingAlert.value?.$el
   element?.scrollIntoView?.({ block: 'nearest' })
   element?.focus?.({ preventScroll: true })
 })
@@ -230,6 +241,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       >
         <UAlert
           v-if="submitError"
+          ref="pendingAlert"
           :color="submitIssue === 'error' ? 'error' : 'warning'"
           variant="subtle"
           :title="SUBMIT_ISSUE_TITLES[submitIssue]"

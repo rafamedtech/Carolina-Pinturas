@@ -261,10 +261,11 @@ model SiigoCustomer {
 }
 
 /// Reservas (outbox) del alta básica de clientes: el POST a Siigo ocurre fuera de la transacción.
-/// Índices únicos parciales solo en SQL (Prisma no los expresa; ver
+/// Índices solo en SQL (Prisma no los expresa; ver
 /// `supabase/migrations/*_siigo_customer_creation_reservations.sql`):
 /// `siigo_customer_reservations_open_name` (name_key, estados pending/posted) y
-/// `siigo_customer_reservations_open_user` (user_email, estado pending).
+/// `siigo_customer_reservations_open_user` (user_email, estado pending), únicos parciales, y
+/// `siigo_customer_reservations_user_hour_idx` (user_email, created_at) para el tope por hora.
 model SiigoCustomerCreationReservation {
   id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   nameKey         String   @map("name_key")
@@ -277,6 +278,7 @@ model SiigoCustomerCreationReservation {
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  @@index([userEmail, createdAt], map: "siigo_customer_reservations_user_hour_idx")
   @@map("siigo_customer_creation_reservations")
 }
 

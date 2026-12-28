@@ -534,15 +534,16 @@ describe('sincronización de clientes Siigo/PostgreSQL', () => {
       expect(deps.request).not.toHaveBeenCalled()
     })
 
-    it('el conteo real usa lower(created_by_email) = lower(?) (apto para índice, sin ILIKE)', async () => {
+    it('el conteo real usa lower(created_by_email) = lower(?) (apto para índice, sin ILIKE) y suma reservas en vuelo', async () => {
       const queries: Array<{ sql: string, values: unknown[] }> = []
+      const reservationCount = vi.fn(async () => 1)
       const tx = {
         $queryRaw: vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
           const sql = strings.join('?')
           queries.push({ sql, values })
           return [{ count: BigInt(BASIC_CREATE_LIMIT) }]
         }),
-        siigoCustomerCreationReservation: { createManyAndReturn: vi.fn(async () => [reservation()]) }
+        siigoCustomerCreationReservation: { createManyAndReturn: vi.fn(async () => [reservation()]), count: reservationCount }
       }
       vi.mocked(usePrisma).mockReturnValue({
         $transaction: async (run: (client: typeof tx) => Promise<unknown>) => run(tx)
@@ -558,6 +559,14 @@ describe('sincronización de clientes Siigo/PostgreSQL', () => {
       expect(count.sql).not.toMatch(/ilike/i)
       expect(count.values[0]).toBe('Ventas@Example.com')
       expect(count.values[1]).toBeInstanceOf(Date)
+      // Las reservas `pending`/`posted` del usuario completan el tope por hora.
+      expect(reservationCount).toHaveBeenCalledWith({
+        where: {
+          userEmail: 'ventas@example.com',
+          state: { in: ['pending', 'posted'] },
+          createdAt: { gte: expect.any(Date) }
+        }
+      })
     })
 
     it('el tope se cuenta sobre la última hora', async () => {

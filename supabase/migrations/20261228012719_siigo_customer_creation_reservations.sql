@@ -15,6 +15,9 @@
 --     búsqueda de duplicados todavía no lo ve.
 --   * open_user: una sola alta en curso por usuario, para que el tope por hora se cuente sin carreras.
 --     No incluye `posted`: una conciliación pendiente no debe impedir que el usuario cree otros clientes.
+-- El índice regular user_hour acelera el tope por hora: `countRecentBasicCreations` suma a las altas
+-- guardadas las reservas en vuelo (`pending`/`posted`) del usuario en la ventana, y sin índice esa
+-- consulta recorrería la tabla entera.
 --
 -- Solo agrega una tabla: no cambia siigo_customers ni el contrato tests/contracts/cvr-carolina.json.
 --
@@ -24,6 +27,7 @@
 -- (se traen con Actualizar).
 --   DROP INDEX IF EXISTS siigo_customer_reservations_open_name;
 --   DROP INDEX IF EXISTS siigo_customer_reservations_open_user;
+--   DROP INDEX IF EXISTS siigo_customer_reservations_user_hour_idx;
 --   DROP TABLE IF EXISTS siigo_customer_creation_reservations;
 
 CREATE TABLE public.siigo_customer_creation_reservations (
@@ -55,6 +59,9 @@ CREATE UNIQUE INDEX siigo_customer_reservations_open_name
 CREATE UNIQUE INDEX siigo_customer_reservations_open_user
   ON public.siigo_customer_creation_reservations (user_email)
   WHERE state = 'pending';
+
+CREATE INDEX siigo_customer_reservations_user_hour_idx
+  ON public.siigo_customer_creation_reservations (user_email, created_at);
 
 ALTER TABLE public.siigo_customer_creation_reservations ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.siigo_customer_creation_reservations FROM anon, authenticated;

@@ -440,6 +440,20 @@ describe('CustomerCreateModal', () => {
       expect(finishButton()).toBeUndefined()
       expect(document.body.textContent).not.toContain('No se pudo crear el cliente')
     })
+
+    it('el aviso de conciliación recibe el foco (puede quedar bajo el scroll del modal)', async () => {
+      respond = () => {
+        throw pending({ siigoCustomerId: 'creado', synchronization: 'pending' })
+      }
+      await mountModal()
+      await fillBasicAndSubmit()
+      await waitForText('El cliente ya está en Siigo, falta guardarlo aquí')
+      await vi.waitFor(() => {
+        const alert = [...document.body.querySelectorAll('[role="alert"]')]
+          .find(element => element.textContent?.includes('Terminar de guardar'))
+        if (document.activeElement !== alert) throw new Error('El aviso aún no tiene el foco.')
+      })
+    })
   })
 
   it('tras siigo_unconfirmed un reenvío sale limpio (sin confirmDuplicate) y el título vuelve al normal con otro error', async () => {

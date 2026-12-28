@@ -219,13 +219,20 @@ describe('reserva huérfana: Siigo creó el cliente y no se guardó aquí', () =
     expect(store.open()).toHaveLength(0)
   })
 
-  it('huérfana que ya no existe en Siigo: libera el nombre y crea el cliente', async () => {
+  it('huérfana que ya no existe en Siigo: avisa una vez y el reintento la crea de nuevo', async () => {
     const { store, siigo, posts, instance, id } = await orphan()
     siigo.delete(id)
 
-    await expect(createBasicSiigoCustomer(input(), 'ventas@example.com', {}, instance())).resolves.toMatchObject({ existing: false })
+    // Un 404 no reenvía el POST en la misma solicitud: podría duplicar si fuera erróneo.
+    await expect(createBasicSiigoCustomer(input(), 'ventas@example.com', {}, instance()))
+      .rejects.toMatchObject({ statusCode: 409, data: { code: 'siigo_unconfirmed' } })
+    expect(posts).toHaveBeenCalledOnce()
+    expect(store.rows.map(row => row.state)).toEqual(['failed'])
+
+    // El siguiente intento ya parte de cero y crea el cliente.
+    await expect(createBasicSiigoCustomer(input(), 'ventas@example.com', {}, instance()))
+      .resolves.toMatchObject({ existing: false })
     expect(posts).toHaveBeenCalledTimes(2)
-    expect(store.rows.map(row => row.state)).toEqual(['failed', 'confirmed'])
   })
 
   it('huérfana con Siigo caído: sigue pendiente de conciliar y no se envía otro POST', async () => {
@@ -244,6 +251,52 @@ describe('reserva huérfana: Siigo creó el cliente y no se guardó aquí', () =
 
     await expect(createBasicSiigoCustomer(input({ name: ['PEDRO', 'RUIZ'] }), 'ventas@example.com', {}, instance()))
       .resolves.toMatchObject({ existing: false })
+  })
+
+  it('huérfana del mismo usuario con otro nombre cuenta para el tope por hora (carrera entre instancias)', async () => {
+    const { store, posts } = await orphan()
+
+    // El conteo real: 29 guardadas + la reserva `posted` en vuelo = 30.
+    const client = {
+      $queryRaw: vi.fn(async () => [{ count: 29 }]),
+      siigoCustomerCreationReservation: {
+        count: vi.fn(async ({ where }: { where: { userEmail: string, state: { in: string[] } } }) =>
+          store.rows.filter(row => row.userEmail === where.userEmail && where.state.in.includes(row.state)).length)
+      }
+    } as never
+
+    // Sin sumar la reserva en vuelo, dos instancias con 29 altas guardadas
+    // podrían terminar en 31 clientes.
+    await expect(reservations.countUserBasicCreations(client, 'Ventas@Example.com', new Date(Date.now() - 60 * 60 * 1000)))
+      .resolves.toBe(30)
+    expect(posts).toHaveBeenCalledOnce()
+  })
+
+  it('huérfana con código interno en conflicto: un 409 la deja conciliable y corregirlo la termina', async () => {
+    const { store, posts, instance, id } = await orphan()
+    const first = instance()
+    first.assertInternalCodeAvailable.mockImplementation(async (code?: string) => {
+      if (code === 'X') throw createError({ statusCode: 409, statusMessage: 'El código interno ya pertenece a otro cliente.' })
+    })
+
+    // El 409 sale tal cual al usuario y la reserva sigue `posted` (no se pierde el ID).
+    await expect(createBasicSiigoCustomer(
+      input({ internal: { code: 'X', tags: [], requiresInvoice: false } }),
+      'ventas@example.com',
+      {},
+      first
+    )).rejects.toMatchObject({ statusCode: 409, statusMessage: 'El código interno ya pertenece a otro cliente.' })
+    expect(posts).toHaveBeenCalledOnce()
+    expect(store.open()).toMatchObject([{ state: 'posted', siigoCustomerId: id }])
+
+    // Reintentar con el código corregido termina la conciliación.
+    await expect(createBasicSiigoCustomer(
+      input({ internal: { code: 'Y', tags: [], requiresInvoice: false } }),
+      'ventas@example.com',
+      {},
+      instance()
+    )).resolves.toMatchObject({ existing: true, customer: { id } })
+    expect(store.open()).toHaveLength(0)
   })
 })
 
@@ -285,5 +338,25 @@ describe('datos de la reserva', () => {
     expect(reservation).toMatchObject({ userEmail: 'ventas@example.com', state: 'pending' })
     expect(JSON.stringify(reservation!.input)).not.toContain('Calle 10')
     expect(reservation!.input).toMatchObject({ phone: '6641234567', internal: { requiresInvoice: false } })
+  })
+})
+
+describe('registrar `posted` con fallos de PostgreSQL', () => {
+  it('fallos transitorios se reintentan: el ID se conserva y el alta termina confirmada', async () => {
+    const { store, posts, instance } = world()
+    const deps = instance()
+    const realMarkPosted = deps.reservations.markPosted.getMockImplementation()!
+    let attempts = 0
+    deps.reservations.markPosted.mockImplementation(async (id: string, siigoId: string) => {
+      attempts += 1
+      if (attempts <= 2) throw new Error('conexión perdida')
+      return realMarkPosted(id, siigoId)
+    })
+
+    await expect(createBasicSiigoCustomer(input(), 'ventas@example.com', {}, deps))
+      .resolves.toMatchObject({ existing: false })
+    expect(posts).toHaveBeenCalledOnce()
+    expect(attempts).toBe(3)
+    expect(store.rows).toMatchObject([{ state: 'confirmed' }])
   })
 })
