@@ -188,7 +188,7 @@ const csvColumns = computed<CsvColumn<SalesOrderListItem>[]>(() => {
     columns.push(
       { key: 'cvrServiceOrder', label: 'Orden de trabajo', value: row => row.cvrServiceOrder?.folio ?? '' },
       { key: 'cvrVehicle', label: 'Vehículo', value: row => row.cvrServiceOrder?.vehicle ?? '' },
-      { key: 'cvrVehicleUnit', label: 'Unidad', value: row => row.cvrServiceOrder?.unit ?? '' },
+      { key: 'cvrVehicleUnit', label: 'Unidad', value: row => row.cvrServiceOrder?.unit || row.cvrServiceOrder?.vehicle || '' },
       { key: 'cvrCustomer', label: 'Cliente del taller', value: row => row.cvrServiceOrder?.customerName ?? '' },
       { key: 'material', label: 'Material', value: row => (row.partidas ?? []).map(item => `${item.quantity} x ${item.name}`).join(' | ') },
       { key: 'tags', label: 'Etiquetas', value: row => (row.tags ?? []).join(', ') }
