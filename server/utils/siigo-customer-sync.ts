@@ -16,6 +16,20 @@ import {
   findBasicDuplicate,
   type BasicDuplicateResult
 } from './siigo-customer-dedup'
+import {
+  confirmReservation,
+  countUserBasicCreations,
+  expireReservation,
+  findBlockingReservation,
+  isReservationExpired,
+  isSameCreation,
+  markReservationPosted,
+  releaseReservation,
+  reservationUserKey,
+  reserveBasicCustomerCreation,
+  reservedCustomerInput,
+  type CustomerReservation
+} from './siigo-customer-reservations'
 import { upsertSiigoCustomer } from './siigo-persistence'
 import { usePrisma } from './prisma'
 import { siigoRequest } from './siigo'
@@ -24,19 +38,16 @@ import { isSiigoOutcomeUnknown } from './siigo-errors'
 /** Altas básicas (sin factura) permitidas por usuario en `BASIC_CREATE_WINDOW_MS`. */
 export const BASIC_CREATE_LIMIT = 30
 const BASIC_CREATE_WINDOW_MS = 60 * 60 * 1000
-// La transacción que sostiene los candados espera la respuesta de Siigo (timeout 15 s).
-// Los candados son `try`: nunca esperan turno, así que este tope no incluye colas.
-const BASIC_CREATE_TRANSACTION_TIMEOUT_MS = 60_000
+// Transacciones cortas (reservar y confirmar): Siigo nunca responde dentro de ellas.
+const BASIC_CREATE_TRANSACTION_TIMEOUT_MS = 10_000
 // Si el pool (max 3 en producción) está agotado, falla pronto en vez de encolar.
 const BASIC_CREATE_POOL_WAIT_MS = 5_000
-// Altas básicas en vuelo por instancia: deja libres 2 de las 3 conexiones del pool.
-const MAX_BASIC_CREATIONS_IN_FLIGHT = 1
-let basicCreationsInFlight = 0
+// Reserva → conciliar o esperar a otra alta → volver a reservar. Acota el ciclo.
+const MAX_RESERVATION_ATTEMPTS = 3
 
 // Intentos fallidos contra Siigo (rechazo, timeout, red, 5xx) por usuario. No suman
-// al tope por hora (ese cuenta solo altas guardadas) pero cada uno puede retener el
-// único hueco de alta hasta 15 s, así que se limitan aparte. Vive en memoria de la
-// instancia, igual que el semáforo: no requiere migración y se reinicia con la instancia.
+// al tope por hora (ese cuenta solo altas guardadas), así que se limitan aparte. Vive en
+// memoria de la instancia: no requiere consultas y se reinicia con la instancia.
 export const BASIC_CREATE_FAILURE_LIMIT = 5
 export const BASIC_CREATE_FAILURE_WINDOW_MS = 10 * 60 * 1000
 const MAX_TRACKED_FAILURE_USERS = 500
@@ -55,7 +66,7 @@ interface CustomerSyncDependencies {
   ) => Promise<SiigoCustomerApiResponse>
   persist: (
     customer: SiigoCustomer,
-    input: CreateCustomerInput,
+    input: Pick<CreateCustomerInput, 'internal'>,
     updatedByEmail: string,
     rawPayload: SiigoCustomerApiResponse
   ) => Promise<unknown>
@@ -64,18 +75,24 @@ interface CustomerSyncDependencies {
   findBasicDuplicate: (input: CreateCustomerInput) => Promise<BasicDuplicateResult>
   /** Altas básicas del usuario desde `since` (para el tope por hora). */
   countRecentBasicCreations: (email: string, since: Date) => Promise<number>
+  /** ¿El cliente ya está en `siigo_customers`? */
+  customerExists: (id: string) => Promise<boolean>
   /**
-   * Abre la transacción que sostiene los candados de comprobación + alta. `run`
-   * recibe las dependencias ligadas a esa transacción (misma conexión).
+   * Transacción corta para reservar o confirmar. `run` recibe las dependencias ligadas
+   * a esa transacción (misma conexión). Nunca se llama a Siigo dentro de ella.
    */
   withBasicCreationTransaction: <T>(
     run: (scoped: CustomerSyncDependencies) => Promise<T>
   ) => Promise<T>
-  /**
-   * Candado de transacción sin espera (`pg_try_advisory_xact_lock`): `false` si
-   * otra alta lo tiene. Solo vale dentro de `withBasicCreationTransaction`.
-   */
-  tryBasicCreationLock: (key: string) => Promise<boolean>
+  /** Reservas del alta básica (`siigo-customer-reservations.ts`). */
+  reservations: {
+    reserve: (request: { nameKey: string, email: string, input: CreateCustomerInput }) => Promise<CustomerReservation | null>
+    findBlocking: (request: { nameKey: string, email: string }) => Promise<CustomerReservation | null>
+    markPosted: (id: string, siigoCustomerId: string) => Promise<boolean>
+    confirm: (id: string, siigoCustomerId: string) => Promise<boolean>
+    release: (id: string, state: 'released' | 'failed') => Promise<void>
+    expire: (id: string) => Promise<boolean>
+  }
 }
 
 function buildDependencies(db: SyncClient | undefined): CustomerSyncDependencies {
@@ -104,32 +121,30 @@ function buildDependencies(db: SyncClient | undefined): CustomerSyncDependencies
         updatedByEmail,
         rawPayload
       })
-      // Dentro de la transacción del candado se reutiliza esa conexión.
+      // Dentro de una transacción abierta se reutiliza esa conexión.
       return db ? save(db) : usePrisma().$transaction(tx => save(tx))
     },
     invalidate: () => invalidateSiigoCatalog('customers'),
     findBasicDuplicate: input => findBasicDuplicate(input, client()),
     // `lower(...) = lower(...)` (no `ILIKE` de Prisma) para usar el índice
     // `siigo_customers_created_by_hour_idx`; misma semántica sin distinguir mayúsculas.
-    async countRecentBasicCreations(email, since) {
-      const rows = await client().$queryRaw<Array<{ count: bigint | number }>>`
-        SELECT count(*) AS count
-        FROM siigo_customers
-        WHERE lower(created_by_email) = lower(${email})
-          AND requires_invoice = false
-          AND created_at >= ${since}
-      `
-      return Number(rows[0]?.count ?? 0)
+    // Las reservas en vuelo (`pending`/`posted`) del usuario completan el conteo: ver
+    // `countUserBasicCreations` en `siigo-customer-reservations.ts`.
+    countRecentBasicCreations: (email, since) => countUserBasicCreations(client(), email, since),
+    async customerExists(id) {
+      return Boolean(await client().siigoCustomer.findUnique({ where: { id }, select: { id: true } }))
     },
     withBasicCreationTransaction: run => usePrisma().$transaction(
       tx => run(buildDependencies(tx)),
       { timeout: BASIC_CREATE_TRANSACTION_TIMEOUT_MS, maxWait: BASIC_CREATE_POOL_WAIT_MS }
     ),
-    async tryBasicCreationLock(key) {
-      const rows = await client().$queryRaw<Array<{ locked: boolean }>>`
-        SELECT pg_try_advisory_xact_lock(hashtextextended(${key}::text, 0)) AS locked
-      `
-      return rows[0]?.locked === true
+    reservations: {
+      reserve: request => reserveBasicCustomerCreation(client(), request),
+      findBlocking: request => findBlockingReservation(client(), request),
+      markPosted: (id, siigoCustomerId) => markReservationPosted(client(), id, siigoCustomerId),
+      confirm: (id, siigoCustomerId) => confirmReservation(client(), id, siigoCustomerId),
+      release: (id, state) => releaseReservation(client(), id, state),
+      expire: id => expireReservation(client(), id)
     }
   }
 }
@@ -281,7 +296,7 @@ export function resetBasicCreationFailures() {
   basicCreateFailures.clear()
 }
 
-/** Rechaza sin tocar el semáforo ni la base si el usuario acumuló demasiados fallos seguidos. */
+/** Rechaza sin tocar la base si el usuario acumuló demasiados fallos seguidos. */
 function assertBasicCreationFailuresBelowLimit(email: string) {
   const now = Date.now()
   const recent = recentFailures(failureKey(email), now)
@@ -316,6 +331,24 @@ function unreadableSiigoResponseError(siigoCustomerId: string | undefined) {
     statusCode: 502,
     statusMessage: 'Siigo respondió, pero la respuesta del cliente no se pudo leer. Verifica en Siigo si el cliente ya existe y concilia por ID antes de reintentar.',
     data: { siigoCustomerId, synchronization: 'pending' }
+  })
+}
+
+/** Una alta anterior venció sin saberse si Siigo creó el cliente: se avisa una vez antes de permitir otra. */
+function expiredReservationError(nameKey: string) {
+  return createError({
+    statusCode: 409,
+    statusMessage: `Un alta anterior de «${nameKey}» quedó sin confirmar. Verifica en Siigo si ya se creó (búscalo por nombre); si existe, usa Actualizar para traerlo; si no, vuelve a intentar.`,
+    data: { code: 'siigo_unconfirmed' }
+  })
+}
+
+/** El cliente de una reserva `posted` ya no existe en Siigo: se avisa una vez y el reintento lo crea de nuevo. */
+function missingSiigoCustomerError() {
+  return createError({
+    statusCode: 409,
+    statusMessage: 'El cliente que se estaba terminando de guardar ya no existe en Siigo. Vuelve a intentar para crearlo de nuevo.',
+    data: { code: 'siigo_unconfirmed' }
   })
 }
 
@@ -370,20 +403,168 @@ function siigoRejectedError(error: unknown) {
   })
 }
 
+/** Cerrar o avanzar la reserva nunca oculta el resultado del alta: si falla, queda en el log y vence sola. */
+async function settleReservation(reservationId: string, action: string, run: () => Promise<unknown>) {
+  try {
+    await run()
+    return true
+  } catch (error) {
+    console.error(`[siigo-customers] reservation ${action} failed`, {
+      reservationId,
+      code: (error as { code?: unknown } | null)?.code
+    })
+    return false
+  }
+}
+
+/**
+ * Termina un alta que Siigo ya creó (`posted`) y que no se guardó aquí: lee el cliente
+ * por su ID (nunca repite el POST), lo guarda y confirma la reserva. Lanza si el cliente
+ * ya no existe en Siigo (`409`, tras liberar la reserva) o si sigue sin poder guardarse.
+ */
+async function reconcilePostedReservation(
+  reservation: CustomerReservation,
+  currentInput: CreateCustomerInput,
+  dependencies: CustomerSyncDependencies
+): Promise<SiigoCustomer> {
+  const siigoCustomerId = reservation.siigoCustomerId!
+  let raw: SiigoCustomerApiResponse
+  let customer: SiigoCustomer
+
+  try {
+    raw = await dependencies.request(`/v1/customers/${encodeURIComponent(siigoCustomerId)}`, { method: 'GET' })
+    customer = normalizeSiigoCustomer(raw)
+    if (customer.id !== siigoCustomerId) throw new Error('Siigo devolvió otro identificador de cliente.')
+  } catch (error) {
+    if (errorStatus(error) === 404) {
+      // El cliente ya no existe en Siigo: liberar y seguir con otro POST en esta misma
+      // solicitud podría duplicarlo si el 404 fuera erróneo. Se avisa una vez; el
+      // siguiente intento parte de cero, igual que una reserva vencida.
+      await dependencies.reservations.release(reservation.id, 'failed')
+      throw missingSiigoCustomerError()
+    }
+    throw pendingSynchronizationError(siigoCustomerId)
+  }
+
+  try {
+    await dependencies.withBasicCreationTransaction(async (scoped) => {
+      // El código interno lo decide quien reintentó: si el capturado chocaba con otro
+      // cliente, corregirlo en el formulario desbloquea la reserva. Va antes de confirmar
+      // para que un rechazo deje la reserva `posted` y se pueda reintentar.
+      await scoped.assertInternalCodeAvailable(currentInput.internal?.code, siigoCustomerId)
+      if (!await scoped.reservations.confirm(reservation.id, siigoCustomerId)) return
+      // «Actualizar» pudo traerlo y alguien pudo editar sus datos internos: no se pisan.
+      if (await scoped.customerExists(siigoCustomerId)) return
+      await scoped.persist(customer, { internal: currentInput.internal ?? reservedCustomerInput(reservation).internal }, reservation.userEmail, raw)
+    })
+  } catch (error) {
+    // Un rechazo controlado (p. ej. código interno duplicado) llega tal cual al usuario.
+    throw isError(error) ? error : pendingSynchronizationError(siigoCustomerId)
+  }
+
+  dependencies.invalidate()
+  return customer
+}
+
+/**
+ * Transacción corta: reserva, comprueba el tope por hora y busca duplicados. Todo
+ * ocurre DESPUÉS de reservar para que ninguna otra alta del mismo nombre o usuario se
+ * cuele entre la comprobación y el POST. Un error revierte también la reserva.
+ */
+function openReservation(
+  input: CreateCustomerInput,
+  email: string,
+  nameKey: string,
+  confirmDuplicate: boolean,
+  dependencies: CustomerSyncDependencies
+) {
+  return dependencies.withBasicCreationTransaction(async (scoped) => {
+    const reservation = await scoped.reservations.reserve({ nameKey, email, input })
+    if (!reservation) {
+      return { blocking: await scoped.reservations.findBlocking({ nameKey, email }) }
+    }
+
+    const recent = await scoped.countRecentBasicCreations(email, new Date(Date.now() - BASIC_CREATE_WINDOW_MS))
+    if (recent >= BASIC_CREATE_LIMIT) {
+      throw createError({
+        statusCode: 429,
+        statusMessage: `Alcanzaste el límite de ${BASIC_CREATE_LIMIT} clientes nuevos por hora. Intenta más tarde.`,
+        data: { code: 'rate_limited', limit: BASIC_CREATE_LIMIT }
+      })
+    }
+
+    const duplicate = await scoped.findBasicDuplicate(input)
+
+    if (duplicate.kind === 'strong') {
+      await scoped.reservations.release(reservation.id, 'released')
+      return { existing: duplicate.customer }
+    }
+
+    if (duplicate.kind === 'weak' && !confirmDuplicate) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Ya hay clientes con ese nombre. Revisa si es el mismo antes de crear otro.',
+        data: { code: 'possible_duplicate', candidates: duplicate.candidates }
+      })
+    }
+
+    return { reservation }
+  })
+}
+
+/** Reserva el alta o devuelve el cliente que ya la resuelve; concilia o cierra lo que la bloquea. */
+async function acquireReservation(
+  input: CreateCustomerInput,
+  email: string,
+  nameKey: string,
+  confirmDuplicate: boolean,
+  dependencies: CustomerSyncDependencies
+): Promise<{ reservation: CustomerReservation } | { existing: SiigoCustomer }> {
+  for (let attempt = 0; attempt < MAX_RESERVATION_ATTEMPTS; attempt++) {
+    const outcome = await openReservation(input, email, nameKey, confirmDuplicate, dependencies)
+    if (outcome.reservation) return { reservation: outcome.reservation }
+    if (outcome.existing) return { existing: outcome.existing }
+
+    const blocking = outcome.blocking
+    // La otra alta terminó entre el conflicto y la consulta: se vuelve a reservar.
+    if (!blocking) continue
+
+    if (blocking.state === 'posted') {
+      const customer = await reconcilePostedReservation(blocking, input, dependencies)
+      // Reintento de la misma alta: ese es su cliente. Si no, decide la búsqueda de duplicados.
+      if (customer.active !== false && isSameCreation(blocking, email, input)) {
+        return { existing: customer }
+      }
+      continue
+    }
+
+    if (isReservationExpired(blocking)) {
+      if (await dependencies.reservations.expire(blocking.id)) throw expiredReservationError(blocking.nameKey)
+      continue
+    }
+
+    if (blocking.userEmail === reservationUserKey(email)) {
+      throw busy(429, 'Hay otra alta en curso, intenta en unos segundos.')
+    }
+    break
+  }
+
+  throw busy(409, 'Hay otra alta con ese nombre en curso, intenta en unos segundos.')
+}
+
 /**
  * Alta básica (sin factura) idempotente. Con RFC genérico Siigo no rechaza
- * duplicados, así que aquí se evitan, sin esperar turno (la transacción retiene
- * una conexión del pool mientras Siigo responde):
+ * duplicados, así que aquí se evitan con una reserva persistida (outbox); ninguna
+ * conexión queda retenida mientras Siigo responde:
  *
- * 0. Tras demasiados intentos fallidos contra Siigo se rechaza sin ocupar el semáforo.
- * 1. Un semáforo en proceso permite una sola alta básica en vuelo por instancia.
- * 2. Candado `try` por usuario → tope por usuario y hora (429).
- * 3. Candado `try` por nombre → busca un cliente igual: nombre + teléfono se
- *    reutiliza; solo nombre → 409 hasta que el usuario confirme.
- * 4. Alta en Siigo y guardado local en la misma transacción.
+ * 0. Tras demasiados intentos fallidos contra Siigo se rechaza sin tocar la base.
+ * 1. Transacción corta: reserva única por nombre y por usuario, tope por hora (429) y
+ *    duplicados (nombre + teléfono se reutiliza; solo nombre → 409 hasta confirmar).
+ * 2. POST a Siigo fuera de toda transacción; al responder, la reserva pasa a `posted`.
+ * 3. Transacción corta: cliente local + reserva `confirmed`.
  *
- * Si Siigo ya creó el cliente y la transacción falla después (expiración, conexión
- * perdida, COMMIT), se informa conciliación pendiente en vez del error crudo.
+ * Si el paso 3 falla se informa conciliación pendiente y la reserva sigue `posted`:
+ * bloquea el nombre y el siguiente intento la concilia por ID, sin otro POST.
  */
 export async function createBasicSiigoCustomer(
   input: CreateCustomerInput,
@@ -398,83 +579,84 @@ export async function createBasicSiigoCustomer(
 
   assertBasicCreationFailuresBelowLimit(updatedByEmail)
 
-  if (basicCreationsInFlight >= MAX_BASIC_CREATIONS_IN_FLIGHT) {
-    throw busy(429, 'Hay otra alta en curso, intenta en unos segundos.')
-  }
-  basicCreationsInFlight += 1
-
-  let postedSiigoCustomerId: string | undefined
-  let attempted = false
-  let posted = false
-
+  let acquired: Awaited<ReturnType<typeof acquireReservation>>
   try {
-    const result = await dependencies.withBasicCreationTransaction(async (scoped) => {
-      if (!await scoped.tryBasicCreationLock(`siigo-basic-customer:user:${updatedByEmail.trim().toLowerCase()}`)) {
-        throw busy(429, 'Hay otra alta en curso, intenta en unos segundos.')
-      }
-
-      const recent = await scoped.countRecentBasicCreations(
-        updatedByEmail,
-        new Date(Date.now() - BASIC_CREATE_WINDOW_MS)
-      )
-      if (recent >= BASIC_CREATE_LIMIT) {
-        throw createError({
-          statusCode: 429,
-          statusMessage: `Alcanzaste el límite de ${BASIC_CREATE_LIMIT} clientes nuevos por hora. Intenta más tarde.`,
-          data: { code: 'rate_limited', limit: BASIC_CREATE_LIMIT }
-        })
-      }
-
-      if (!await scoped.tryBasicCreationLock(`siigo-basic-customer:name:${nameKey}`)) {
-        throw busy(409, 'Hay otra alta con ese nombre en curso, intenta en unos segundos.')
-      }
-
-      const duplicate = await scoped.findBasicDuplicate(input)
-
-      if (duplicate.kind === 'strong') return { customer: duplicate.customer, existing: true }
-
-      if (duplicate.kind === 'weak' && !options.confirmDuplicate) {
-        throw createError({
-          statusCode: 409,
-          statusMessage: 'Ya hay clientes con ese nombre. Revisa si es el mismo antes de crear otro.',
-          data: { code: 'possible_duplicate', candidates: duplicate.candidates }
-        })
-      }
-
-      // Desde que Siigo responde el cliente ya existe allá: cualquier fallo no
-      // controlado de la transacción debe reportarse como conciliación pendiente.
-      const tracked: CustomerSyncDependencies = {
-        ...scoped,
-        request: async (path, requestOptions) => {
-          attempted = true
-          const response = await scoped.request(path, requestOptions)
-          posted = true
-          postedSiigoCustomerId = typeof response.id === 'string' ? response.id : undefined
-          return response
-        }
-      }
-      const customer = await synchronizeCustomer(input, updatedByEmail, undefined, tracked)
-      return { customer, existing: false }
-    })
-    // Un alta nueva confirmada cierra la racha de fallos; reutilizar un cliente no.
-    if (!result.existing) clearBasicCreationFailures(updatedByEmail)
-    return result
+    acquired = await acquireReservation(input, updatedByEmail, nameKey, options.confirmDuplicate === true, dependencies)
   } catch (error) {
-    // Un POST que Siigo rechazó o que no respondió ocupó el hueco sin sumar al tope.
-    if (attempted && !posted && countsAsUserFailure(error)) recordBasicCreationFailure(updatedByEmail)
-    if (attempted && !posted && isSiigoOutcomeUnknown(error)) throw siigoUnconfirmedError(error)
-    // `data` de un rechazo de Siigo trae su respuesta completa: al navegador solo va el mensaje.
-    if (attempted && !posted && isSiigoRejection(error)) throw siigoRejectedError(error)
-
-    // Los errores de la aplicación (createError) ya llevan su mensaje; lo demás
-    // (P2028, conexión perdida, COMMIT) tras el POST deja a Siigo adelantado.
-    if (posted && !isError(error)) throw pendingSynchronizationError(postedSiigoCustomerId)
     // Pool agotado o transacción vencida antes del POST: nada se creó en Siigo.
-    if (!posted && !isError(error) && (error as { code?: unknown } | null)?.code === 'P2028') {
+    if (!isError(error) && (error as { code?: unknown } | null)?.code === 'P2028') {
       throw busy(503, 'El sistema está ocupado, intenta en unos segundos.')
     }
     throw error
-  } finally {
-    basicCreationsInFlight -= 1
+  }
+  if ('existing' in acquired) return { customer: acquired.existing, existing: true }
+
+  const { reservation } = acquired
+  let attempted = false
+  let posted = false
+  let siigoCustomerId: string | undefined
+  let marked = false
+  /** La reserva debe quedar `posted` con el ID: sin él, repetir el alta enviaría otro POST a Siigo. */
+  const markPosted = async (id: string) => {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        // `false`: la reserva ya no está `pending` (venció u otra alta la cerró): nada que registrar.
+        if (await dependencies.reservations.markPosted(reservation.id, id)) marked = true
+        return
+      } catch (error) {
+        // Un fallo de PostgreSQL no anula el alta: se reintenta y, si persiste, el
+        // intento final lo registra; la reserva vence sola y queda el aviso al usuario.
+        console.error(`[siigo-customers] reservation post failed (intento ${attempt}/3)`, {
+          reservationId: reservation.id,
+          code: (error as { code?: unknown } | null)?.code
+        })
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, attempt * 200))
+      }
+    }
+  }
+
+  try {
+    const customer = await synchronizeCustomer(input, updatedByEmail, undefined, {
+      ...dependencies,
+      request: async (path, requestOptions) => {
+        attempted = true
+        const response = await dependencies.request(path, requestOptions)
+        // Desde aquí el cliente existe en Siigo: la reserva guarda su ID antes que nada más.
+        posted = true
+        siigoCustomerId = typeof response?.id === 'string' && response.id ? response.id : undefined
+        if (siigoCustomerId) await markPosted(siigoCustomerId)
+        return response
+      },
+      persist: (created, createdInput, email, rawPayload) => dependencies.withBasicCreationTransaction(async (scoped) => {
+        // `false`: una conciliación simultánea ya guardó este mismo cliente.
+        if (await scoped.reservations.confirm(reservation.id, created.id)) {
+          await scoped.persist(created, createdInput, email, rawPayload)
+        }
+      })
+    })
+    // Un alta nueva confirmada cierra la racha de fallos; reutilizar un cliente no.
+    clearBasicCreationFailures(updatedByEmail)
+    return { customer, existing: false }
+  } catch (error) {
+    if (posted) {
+      // Con ID la reserva queda `posted` y se concilia después; sin ID no hay qué conciliar.
+      if (siigoCustomerId && !marked) await markPosted(siigoCustomerId)
+      if (!siigoCustomerId) {
+        await settleReservation(reservation.id, 'release', () => dependencies.reservations.release(reservation.id, 'failed'))
+      }
+      console.error('[siigo-customers] customer created in Siigo but not stored', { reservationId: reservation.id, siigoCustomerId })
+      throw error
+    }
+
+    const unknown = attempted && isSiigoOutcomeUnknown(error)
+    await settleReservation(reservation.id, 'release', () =>
+      dependencies.reservations.release(reservation.id, unknown ? 'failed' : 'released'))
+
+    // Un POST que Siigo rechazó o que no respondió no suma al tope por hora.
+    if (attempted && countsAsUserFailure(error)) recordBasicCreationFailure(updatedByEmail)
+    if (unknown) throw siigoUnconfirmedError(error)
+    // `data` de un rechazo de Siigo trae su respuesta completa: al navegador solo va el mensaje.
+    if (attempted && isSiigoRejection(error)) throw siigoRejectedError(error)
+    throw error
   }
 }

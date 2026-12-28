@@ -28,7 +28,8 @@
     "typecheck": "nuxt typecheck",
     "test:purchases-db": "vitest run --config vitest.purchases.config.ts",
     "test:inventory-db": "vitest run --config vitest.inventory.config.ts",
-    "test:receivables-db": "vitest run --config vitest.receivables.config.ts"
+    "test:receivables-db": "vitest run --config vitest.receivables.config.ts",
+    "test:customer-reservations-db": "vitest run --config vitest.customer-reservations.config.ts"
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.114",

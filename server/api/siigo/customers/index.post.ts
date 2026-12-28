@@ -28,7 +28,8 @@ export default eventHandler(async (event) => {
   }
 
   // Alta básica (RFC genérico): Siigo no detecta duplicados, así que se deduplica,
-  // se serializa y se limita por usuario antes de llamarlo.
+  // se reserva el nombre y se limita por usuario antes de llamarlo. Repetir un alta que
+  // quedó en conciliación pendiente la termina (existing: true) sin crear otro cliente.
   const basic = await createBasicSiigoCustomer(parsed.data, user.email, parsed.basic)
   const customer = basic.customer
 

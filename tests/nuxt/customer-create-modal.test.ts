@@ -376,6 +376,86 @@ describe('CustomerCreateModal', () => {
     expect(inputByLabel('Domicilio').value).toBe('Calle 10 #123, Col. Centro')
   })
 
+  describe('conciliación pendiente (Siigo creó el cliente y no se guardó aquí)', () => {
+    const pending = (data: object) => createError({
+      statusCode: 500,
+      statusMessage: 'Siigo guardó el cliente, pero PostgreSQL no pudo guardar sus preferencias internas.',
+      data
+    })
+    const finishButton = () => [...document.body.querySelectorAll('button')]
+      .find(button => button.textContent?.includes('Terminar de guardar'))
+
+    async function waitForText(text: string) {
+      await vi.waitFor(() => {
+        if (!document.body.textContent?.includes(text)) throw new Error(`Aún no aparece «${text}».`)
+      })
+    }
+
+    it('con ID: lo dice y «Terminar de guardar» reenvía los mismos datos y selecciona el cliente', async () => {
+      respond = () => {
+        throw pending({ siigoCustomerId: 'creado', synchronization: 'pending' })
+      }
+      const mounted = await mountModal()
+      await fillBasicAndSubmit()
+      await waitForText('El cliente ya está en Siigo, falta guardarlo aquí')
+      expect(document.body.textContent).not.toContain('No se pudo crear el cliente')
+      const firstBody = receivedBody
+
+      respond = () => ({ id: 'creado', name: ['MARÍA', '.'], existing: true })
+      finishButton()!.click()
+      await vi.waitFor(() => {
+        if (!mounted.emitted('created')) throw new Error('Aún no se emite el cliente.')
+      })
+
+      expect(requestCount).toBe(2)
+      expect(receivedBody).toEqual(firstBody)
+      expect(mounted.emitted('created')![0]![0]).toMatchObject({ id: 'creado' })
+    })
+
+    it('cambiar los datos retira el aviso: ya no es la misma alta', async () => {
+      respond = () => {
+        throw pending({ siigoCustomerId: 'creado', synchronization: 'pending' })
+      }
+      await mountModal()
+      await fillBasicAndSubmit()
+      await waitForText('El cliente ya está en Siigo')
+      await vi.waitFor(() => {
+        if (finishButton()?.disabled !== false) throw new Error('Aún se está guardando.')
+      })
+
+      fillInput('Nombre', 'Otra persona')
+      await vi.waitFor(() => {
+        if (finishButton()) throw new Error('El aviso sigue visible.')
+      })
+    })
+
+    it('sin ID: pide verificar en Siigo y no ofrece terminar de guardar', async () => {
+      respond = () => {
+        throw pending({ synchronization: 'pending' })
+      }
+      await mountModal()
+      await fillBasicAndSubmit()
+      await waitForText('Siigo no confirmó el alta')
+
+      expect(finishButton()).toBeUndefined()
+      expect(document.body.textContent).not.toContain('No se pudo crear el cliente')
+    })
+
+    it('el aviso de conciliación recibe el foco (puede quedar bajo el scroll del modal)', async () => {
+      respond = () => {
+        throw pending({ siigoCustomerId: 'creado', synchronization: 'pending' })
+      }
+      await mountModal()
+      await fillBasicAndSubmit()
+      await waitForText('El cliente ya está en Siigo, falta guardarlo aquí')
+      await vi.waitFor(() => {
+        const alert = [...document.body.querySelectorAll('[role="alert"]')]
+          .find(element => element.textContent?.includes('Terminar de guardar'))
+        if (document.activeElement !== alert) throw new Error('El aviso aún no tiene el foco.')
+      })
+    })
+  })
+
   it('tras siigo_unconfirmed un reenvío sale limpio (sin confirmDuplicate) y el título vuelve al normal con otro error', async () => {
     respond = () => {
       throw createError({ statusCode: 504, statusMessage: 'Siigo no confirmó el alta del cliente. Verifica en Siigo.', data: { code: 'siigo_unconfirmed' } })
