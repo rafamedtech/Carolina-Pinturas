@@ -5,6 +5,6 @@ import { defineConfig } from 'vitest/config'
 const require = createRequire(import.meta.url)
 // Isolated Node configuration: Nuxt's test runtime transforms pg's CommonJS pool.
 export default defineConfig({
-  resolve: { alias: { '~': fileURLToPath(new URL('./app', import.meta.url)), '#shared': fileURLToPath(new URL('./shared', import.meta.url)), 'h3': require.resolve('h3', { paths: [require.resolve('nuxt/package.json')] }) } },
+  resolve: { alias: { '~': fileURLToPath(new URL('./app', import.meta.url)), '#shared': fileURLToPath(new URL('./shared', import.meta.url)), 'h3': require.resolve('h3') } },
   test: { include: ['tests/integration/purchases.integration.ts'], server: { deps: { external: ['pg', 'pg-pool', '@prisma/adapter-pg'] } } }
 })
