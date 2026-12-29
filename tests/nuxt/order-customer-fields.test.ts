@@ -55,6 +55,7 @@ async function mountFields(options: {
   showPaymentSelectors?: boolean
   tags?: string[]
   bodyShop?: boolean
+  quoteMode?: boolean
 } = {}) {
   wrapper = await mountSuspended(OrderCustomerFields, {
     props: {
@@ -77,6 +78,7 @@ async function mountFields(options: {
       tags: options.tags || [],
       observations: '',
       counterSale: options.counterSale || false,
+      quoteMode: options.quoteMode || false,
       showPaymentSelectors: options.showPaymentSelectors ?? true,
       ...(options.bodyShop
         ? { bodyShop: true, fixedCustomerName: 'Carrocería' }
@@ -205,7 +207,26 @@ describe('OrderCustomerFields', () => {
     expect(mounted.text()).not.toContain('Cambiar a Mostrador')
   })
 
-  it('selecciona al cliente MOSTRADOR . desde la acción de cliente genérico', async () => {
+  it('muestra al cliente de mostrador como MOSTRADOR, sin el punto', async () => {
+    const mounted = await mountFields({ customerId: counterCustomer.id })
+
+    expect(mounted.findComponent(CustomerPicker).props('items')).toContainEqual(
+      expect.objectContaining({ label: 'MOSTRADOR', value: counterCustomer.id })
+    )
+  })
+
+  it('conserva «Cambiar a Mostrador» cuando el selector no incluye al cliente MOSTRADOR', async () => {
+    const mounted = await mountFields()
+    await mounted.setProps({ customers: [existingCustomer], counterCustomerOption: counterCustomer })
+    const button = mounted.findAll('button')
+      .find(item => item.text().includes('Cambiar a Mostrador'))
+
+    await button!.trigger('click')
+
+    expect(mounted.emitted('counterCustomerSelected')).toEqual([[counterCustomer]])
+  })
+
+  it('selecciona al cliente MOSTRADOR desde la acción de cliente genérico', async () => {
     const mounted = await mountFields()
     const button = mounted.findAll('button')
       .find(item => item.text().includes('Cambiar a Mostrador'))
@@ -215,6 +236,12 @@ describe('OrderCustomerFields', () => {
 
     expect(mounted.emitted('update:customerId')).toEqual([['mostrador-id']])
     expect(mounted.emitted('counterCustomerSelected')).toEqual([[counterCustomer]])
+  })
+
+  it('oculta «Cambiar a Mostrador» en una cotización', async () => {
+    const mounted = await mountFields({ quoteMode: true })
+
+    expect(mounted.findAll('button').find(item => item.text().includes('Cambiar a Mostrador'))).toBeUndefined()
   })
 
   it('permite encontrar un cliente por su nombre comercial cuando la razón social viene vacía', async () => {

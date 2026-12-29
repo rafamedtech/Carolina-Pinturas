@@ -15,7 +15,7 @@ import { orderListReturnPath } from '~/utils/orderNavigation'
 import { resolveCreatedOrderStatusKey } from '~/utils/orderCreation'
 import { draftLineTotal } from '~/composables/useOrderDraft'
 import type { CvrServiceOrderOption } from '~/utils/cvrServiceOrder'
-import { siigoCustomerName } from '~/utils/siigoCustomer'
+import { isCounterCustomer, siigoCustomerName } from '~/utils/siigoCustomer'
 
 const props = withDefaults(defineProps<{
   mode?: 'order' | 'quote'
@@ -325,11 +325,15 @@ const availableCustomers = computed(() => {
   const canUseInternal = canCreateInternalOrders(user.value?.role)
   return results.filter((customer) => {
     if (customer.id === state.customerId) return true
+    // MOSTRADOR solo se usa en ventas de mostrador (incluida la edición de una).
+    if (isCounterCustomer(customer) && !isCounterSale.value) return false
     const isBodyShop = customer.internal?.cvr_workshop === 'carroceria'
     if ((customer.internal?.internal_orders || isBodyShop) && !canUseInternal) return false
     return !(isBodyShop && !isQuoteMode.value)
   })
 })
+// El botón «Cambiar a Mostrador» necesita al cliente aunque el selector no lo ofrezca.
+const counterCustomerOption = computed(() => customers.value?.results.find(isCounterCustomer))
 const bodyShopCustomer = computed(() => isBodyShopOrder.value ? availableCustomers.value[0] : undefined)
 
 // Cambiar ?tipo= reutiliza el componente: si llega a Carrocería sin haber cargado el cliente, se pide.
@@ -347,8 +351,9 @@ watch(needsCustomerCatalog, (needed) => {
 })
 
 // Cambiar ?tipo= reutiliza este componente: el cliente, el repartidor y la OT del tipo anterior
-// no aplican al nuevo. Las partidas se conservan.
-watch(() => props.internalKind, () => {
+// no aplican al nuevo. Las partidas se conservan. Vigila también saleType: al volver atrás desde
+// una venta de mostrador (solo cambia el query), el cliente de mostrador ya no aplica al pedido.
+watch([() => props.internalKind, () => props.saleType], () => {
   if (isEditing.value) return
   state.customerId = bodyShopCustomer.value?.id || (isCounterSale.value ? counterCustomer.value?.id : '') || ''
   state.repartidorId = defaultRepartidorId.value
@@ -567,7 +572,7 @@ const selectedCustomer = computed(() =>
   availableCustomers.value.find(customer => customer.id === state.customerId)
 )
 const selectedCustomerName = computed(() =>
-  selectedCustomer.value?.name?.filter(Boolean).join(' ') || selectedCustomer.value?.rfc_id || '—'
+  siigoCustomerName(selectedCustomer.value) || '—'
 )
 
 watch(() => state.customerId, (customerId) => {
@@ -595,7 +600,10 @@ function onCustomerCreated(customer: SiigoCustomer) {
 }
 
 async function onCounterCustomerSelected(customer: SiigoCustomer) {
-  if (isEditing.value || isQuoteMode.value || props.saleType !== 'delivery') return
+  // En pedido sin tipo también convierte: la venta de mostrador es el único flujo
+  // que puede usar al cliente MOSTRADOR, así que el botón no debe dejar una
+  // selección que el servidor rechazaría con 422.
+  if (isEditing.value || isQuoteMode.value) return
 
   // Reutiliza el cliente ya cargado al cambiar de flujo sin reiniciar las partidas.
   counterCustomer.value = customer
@@ -852,6 +860,7 @@ function submitReview(intent: OrderReviewSubmissionIntent) {
             v-model:tags="state.tags"
             v-model:observations="state.observations"
             :customers="availableCustomers"
+            :counter-customer-option="counterCustomerOption"
             :statuses="statuses"
             :repartidores="repartidores"
             :tag-options="tagOptions"

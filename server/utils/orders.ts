@@ -47,6 +47,7 @@ import {
   editableOrderStatusKeys
 } from '~/utils/roleAccess'
 import { resolveCreatedOrderStatusKey } from '~/utils/orderCreation'
+import { isCounterCustomerName, orderCustomerDisplayName } from '~/utils/siigoCustomer'
 import { paymentMethodDisplayLabel } from '#shared/utils/paymentMethods'
 import {
   siigoCustomerDisplayName,
@@ -422,7 +423,7 @@ function listItem(role: AppUser['role'], order: SalesOrder & {
     },
     customer: {
       id: order.customerId,
-      name: order.customerNameSnapshot,
+      name: orderCustomerDisplayName(order.customerNameSnapshot),
       rfc: order.customerRfcSnapshot
     },
     orderDate: dateOnly(order.orderDate) || '',
@@ -608,6 +609,15 @@ function detail(
   }
 }
 
+function assertCounterCustomerSale(customerName: string, repartidor: { esMostrador: boolean } | null) {
+  if (isCounterCustomerName(customerName) && !repartidor?.esMostrador) {
+    throw createError({
+      statusCode: 422,
+      statusMessage: 'El cliente MOSTRADOR solo se usa en ventas de mostrador.'
+    })
+  }
+}
+
 export async function createOrder(
   input: CreateOrderInput,
   user: AppUser,
@@ -642,6 +652,7 @@ export async function createOrder(
   assertLinePricePermission(lines, user)
   const totals = orderTotals(lines, input.discountType, input.discountValue)
   const displayName = siigoCustomerDisplayName(customer)
+  assertCounterCustomerSale(displayName, repartidor)
   const statusKey = resolveCreatedOrderStatusKey(
     input.statusKey,
     repartidor?.esMostrador ?? false
@@ -846,6 +857,8 @@ export async function updateOrder(
   assertLinePricePermission(lines, user)
   const totals = orderTotals(lines, input.discountType, input.discountValue)
   const displayName = siigoCustomerDisplayName(customer)
+  // Solo al cambiar de cliente: un pedido histórico que ya usa MOSTRADOR sigue siendo editable.
+  if (input.customerId !== existing.customerId) assertCounterCustomerSale(displayName, repartidor)
 
   // El cliente recién leído de Siigo se guarda antes y fuera de la transacción.
   // Los productos ya vienen del catálogo local: reescribirlos costaba 15 consultas
@@ -975,7 +988,7 @@ async function orderWarehouseNames(tx: Prisma.TransactionClient, ids: Array<stri
 
 function orderSnapshot(order: OrderSnapshotRecord, warehouseNames: Map<string, string>): OrderSnapshot {
   return {
-    customerName: order.customerNameSnapshot,
+    customerName: orderCustomerDisplayName(order.customerNameSnapshot),
     orderDate: order.orderDate,
     promisedDate: order.promisedDate,
     observations: order.observations,
