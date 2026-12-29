@@ -55,6 +55,7 @@ suite('compras: transacciones PostgreSQL con Siigo simulado', () => {
     await db.purchaseReceipt.deleteMany({ where: { orderId: { in: ids } } })
     await db.purchaseItem.deleteMany({ where: { orderId: { in: ids } } })
     await db.purchaseOrder.deleteMany({ where: { providerId } })
+    await db.inventoryProduct.deleteMany({ where: { productId } })
     await db.siigoProduct.deleteMany({ where: { id: productId } })
     await db.siigoCustomer.delete({ where: { id: providerId } })
     await db.appUser.delete({ where: { userId: user.id } })
