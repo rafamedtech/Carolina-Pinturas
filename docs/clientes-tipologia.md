@@ -43,7 +43,8 @@ Se crean igualmente en Siigo (los pedidos siguen re-consultando al cliente allí
 
 - Persona física con RFC genérico `XAXX010101000`.
 - Correo sintético `xaxx010101000@sincorreo.mx`.
-- Nombre → `[nombres, apellidos]` (`splitPhysicalName`); con una sola palabra el apellido es el marcador `.` (igual que el cliente «MOSTRADOR .»). La UI oculta el marcador.
+- Nombre → `[nombres, apellidos]` (`splitPhysicalName`); con una sola palabra el apellido es el marcador `.` (igual que el cliente «MOSTRADOR .»). La UI oculta el marcador, también en `siigoCustomerName` y en los snapshots de pedidos.
+- **MOSTRADOR solo en ventas de mostrador:** el selector no lo ofrece en los demás flujos (salvo que el pedido ya lo use) y el servidor responde 422 al crear, o al cambiar a ese cliente, un pedido cuyo repartidor no sea Mostrador.
 - **Ciudad por omisión:** Tijuana, B.C. (`Mx|02|004`, constante `BASIC_CUSTOMER_DEFAULT_CITY`). Siigo exige códigos de ciudad aunque el domicilio sea libre; el domicilio real queda en `address.street`.
 
 ## API

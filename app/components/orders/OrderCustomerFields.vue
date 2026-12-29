@@ -5,10 +5,12 @@ import type { CustomerBalanceSummary } from '#shared/types/customerBalance'
 import type { OrderStatus, Repartidor } from '~/types/orders'
 import type { SiigoCustomer } from '~/types/siigo'
 import { PAYMENT_STATUSES, PAYMENT_METHODS, ORDER_PAYMENT_METHODS } from '~/utils/orderPayment'
-import { siigoCustomerPhone, siigoCustomerAddress, siigoCustomerName } from '~/utils/siigoCustomer'
+import { siigoCustomerPhone, siigoCustomerAddress, siigoCustomerName, isCounterCustomer } from '~/utils/siigoCustomer'
 
 const props = withDefaults(defineProps<{
   customers: SiigoCustomer[]
+  /** Cliente MOSTRADOR cuando `customers` no lo incluye. */
+  counterCustomerOption?: SiigoCustomer
   statuses: OrderStatus[]
   repartidores: Repartidor[]
   tagOptions: string[]
@@ -42,6 +44,7 @@ const props = withDefaults(defineProps<{
   quoteMode: false,
   counterSale: false,
   showCustomerBalance: false,
+  counterCustomerOption: undefined,
   fixedCustomerName: undefined,
   internalCustomers: false,
   counterPickup: false,
@@ -96,11 +99,7 @@ const customerOptions = computed(() => props.customers.map(customer => ({
   description: customer.rfc_id || customer.identification,
   value: customer.id
 })))
-const COUNTER_CUSTOMER_NAME = 'MOSTRADOR .'
-const normalizeCustomerName = (value: string) => value.trim().replace(/\s+/g, ' ').toUpperCase()
-const counterCustomer = computed(() => props.customers.find(customer =>
-  normalizeCustomerName(siigoCustomerName(customer) || '') === COUNTER_CUSTOMER_NAME
-))
+const counterCustomer = computed(() => props.counterCustomerOption ?? props.customers.find(isCounterCustomer))
 const statusOptions = computed(() => props.statuses.map(status => ({
   label: status.label,
   value: status.key
@@ -236,7 +235,8 @@ function selectCounterCustomer() {
             Crear cliente “{{ item }}”
           </template>
         </CustomerPicker>
-        <template v-if="!props.counterSale && !props.fixedCustomerName && !props.bodyShop && !props.internalCustomers" #hint>
+        <!-- En cotización el botón no aplica: una cotización no es venta de mostrador. -->
+        <template v-if="!props.quoteMode && !props.counterSale && !props.fixedCustomerName && !props.bodyShop && !props.internalCustomers" #hint>
           <UButton
             v-if="counterCustomer && !props.lockOrderFields"
             label="Cambiar a Mostrador"

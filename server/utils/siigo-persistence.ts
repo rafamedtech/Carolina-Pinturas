@@ -27,6 +27,7 @@ function optionalDate(value: string | null | undefined) {
 
 // Debe coincidir con `siigoCustomerName`, que usa el catálogo en vivo: lo que se
 // persiste en `display_name` es lo que muestran Cuentas por pagar y los estados de cuenta.
+// El marcador `.` se omite en ambos porque este delega en `siigoCustomerName`.
 function customerDisplayName(customer: SiigoCustomer) {
   // Siigo puede devolver `name` como texto suelto en lugar de arreglo.
   const name = Array.isArray(customer.name) ? customer.name : [customer.name]

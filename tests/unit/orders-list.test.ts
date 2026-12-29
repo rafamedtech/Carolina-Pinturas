@@ -170,6 +170,26 @@ describe('listado de pedidos', () => {
     expect(mocks.aggregate).toHaveBeenCalledWith(expect.objectContaining({ where }))
   })
 
+  it.each([
+    ['MOSTRADOR .', 'MOSTRADOR'],
+    ['mostrador  .', 'MOSTRADOR'],
+    ['MOSTRADOR', 'MOSTRADOR'],
+    ['Mostrador Norte', 'Mostrador Norte']
+  ])('muestra el snapshot «%s» como «%s»', async (snapshot, expected) => {
+    mocks.findMany.mockResolvedValue([{
+      id: 'order-1', folio: 1,
+      status: { key: 'entregado', label: 'Entregado', color: 'success', sortOrder: 1, isTerminal: true },
+      customerId: 'customer-1', customerNameSnapshot: snapshot, customerRfcSnapshot: null,
+      orderDate: new Date('2026-10-19T00:00:00Z'), promisedDate: null,
+      total: 100, _count: { items: 1 }, paymentStatus: 'pagado', paymentMethod: 'efectivo',
+      createdAt: new Date(), updatedAt: new Date()
+    }])
+
+    const result = await listOrders({ page: 1, pageSize: 25, view: 'entregado' }, admin)
+
+    expect(result.results[0]?.customer.name).toBe(expected)
+  })
+
   it('separa los pedidos de mostrador de los de vendedor', async () => {
     await listOrders({ page: 1, pageSize: 25, view: 'mostrador' }, admin)
 
