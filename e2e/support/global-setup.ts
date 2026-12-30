@@ -38,7 +38,7 @@ async function signIn(browser: Browser, app: 'Pinturas' | 'CVR', baseURL: string
     return config.supabaseUrl || config.supabase?.url || ''
   })
   if (!URL.canParse(supabaseUrl) || !LOCAL_HOSTS.has(new URL(supabaseUrl).hostname)) {
-    throw new Error(`E2E cancelado: ${app} no usa un Supabase local. Arráncalo con pnpm dev:local. ${HOW_TO_START}`)
+    throw new Error(`E2E cancelado: ${app} no usa un Supabase local. Arráncalo con bun run dev:local. ${HOW_TO_START}`)
   }
   // El botón existe en el HTML antes de hidratar: se reintenta hasta salir de /login.
   const quickLogin = page.getByRole('button', { name: button, exact: true })

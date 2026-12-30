@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Simulador local de la API de Siigo México para `pnpm dev:local`.
+// Simulador local de la API de Siigo México para `bun run dev:local`.
 //
 // Sirve clientes y productos con forma de Siigo desde la base local de
 // Supabase (columna `raw_payload` que llena supabase/seed.sql) y guarda las

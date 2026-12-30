@@ -1,0 +1,21 @@
+# No cargar .env en el runtime de Bun (defensa: aquí `bun test` nunca debe usarse,
+# pero si alguien lo ejecuta no debe leer el .env real).
+env = false
+
+[install]
+# Un día, el valor que pnpm 11 aplicaba por defecto. No afecta a lo ya fijado en bun.lock.
+minimumReleaseAge = 86400 # segundos
+minimumReleaseAgeExcludes = ["@rafamedtech/nuxt-shared@0.13.0"]
+
+[fmt]
+# Hoy NO se usa para formatear código: bun fmt 1.5.0 rompe plantillas Vue (quita el `;` de
+# `@click="a(); b()"`) y choca con las reglas de estilo de ESLint. Queda como referencia del estilo futuro.
+# Pendiente: reportar el fallo a Bun.
+# Mismo estilo que CVRTRANSPORT (.prettierrc.json).
+printWidth = 120
+semi = false
+singleQuote = true
+trailingComma = "none"
+# Skills de terceros: skills-lock.json guarda su hash.
+# El contrato CVR ↔ Carolina debe ser idéntico en ambos repos.
+ignorePatterns = [".agents/", "tests/contracts/cvr-carolina.json"]

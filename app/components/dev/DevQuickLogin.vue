@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Solo en `pnpm dev:local`: entra con los usuarios ficticios del seed
+// Solo en `bun run dev:local`: entra con los usuarios ficticios del seed
 // (supabase/seed.sql) sin escribir credenciales. El padre lo monta únicamente
 // con `import.meta.dev` y Supabase en 127.0.0.1/localhost.
 defineProps<{ users: { email: string, label: string }[], loading?: string }>()

@@ -1,5 +1,5 @@
 name: setup
-description: pnpm, Node 22 con caché e instalación congelada de dependencias.
+description: Bun, Node 22 e instalación congelada de dependencias.
 
 inputs:
   packages-token:
@@ -9,19 +9,23 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install pnpm
-      uses: pnpm/action-setup@v6
+    # Versión según engines.bun de package.json.
+    - name: Install bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        # Misma versión que en Vercel (vercel.json) y en el resto de repos.
+        bun-version: '1.5.0'
 
+    # nuxt, eslint, prisma y vitest se ejecutan con node.
     - name: Install node
       uses: actions/setup-node@v6
       with:
         node-version: 22
-        cache: pnpm
         registry-url: https://npm.pkg.github.com
         scope: '@rafamedtech'
 
     - name: Install dependencies
       shell: bash
-      run: pnpm install --frozen-lockfile
+      run: bun install --frozen-lockfile
       env:
         NODE_AUTH_TOKEN: ${{ inputs.packages-token }}

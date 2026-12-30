@@ -1,5 +1,5 @@
 # Configuración de Codex para este repositorio (MCP-03).
-# Supabase MCP solo contra el stack local (`pnpm db:start`, puertos 55320–55329)
+# Supabase MCP solo contra el stack local (`bun run db:start`, puertos 55320–55329)
 # y solo con herramientas de metadatos. El endpoint local no tiene autenticación
 # ni respeta `read_only`, así que la lista de herramientas es la barrera.
 # Detalle: README.md § «Supabase MCP local».

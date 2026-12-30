@@ -1,9 +1,9 @@
--- Datos semilla ficticios para el entorno local aislado (`pnpm db:reset:local`).
+-- Datos semilla ficticios para el entorno local aislado (`bun run db:reset:local`).
 --
 -- Todo lo que hay aquí es inventado: usuarios con correo `@example.test`,
 -- clientes, productos, pedidos y gastos de demostración. No copies datos ni
 -- identificadores del proyecto alojado. Los usuarios se crean en el Auth
--- local, así que la app debe usar `pnpm dev:local` (no el `.env` con Auth
+-- local, así que la app debe usar `bun run dev:local` (no el `.env` con Auth
 -- alojado).
 --
 -- Contraseña de todos los usuarios locales: LocalDev-2026!

@@ -78,7 +78,7 @@ suite('inventario: PostgreSQL aislado, sin conexión Siigo', () => {
     const setup = new Client({ connectionString: target.toString() })
     await setup.connect()
     try {
-      const ddl = execFileSync('pnpm', ['exec', 'prisma', 'migrate', 'diff', '--from-empty', '--to-schema', 'prisma/schema.prisma', '--script'], { encoding: 'utf8' })
+      const ddl = execFileSync('bunx', ['--no-install', 'prisma', 'migrate', 'diff', '--from-empty', '--to-schema', 'prisma/schema.prisma', '--script'], { encoding: 'utf8' })
       await setup.query(ddl)
       // Exercise the actual additive migration against the previous schema.
       await setup.query('ALTER TABLE siigo_products DROP COLUMN initial_unit_cost, DROP COLUMN initial_cost_currency, DROP COLUMN unit_cost, DROP COLUMN cost_currency; ALTER TABLE inventory_count_lines DROP COLUMN unit_cost, DROP COLUMN cost_currency;')

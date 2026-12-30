@@ -77,7 +77,11 @@ Ningún paquete con hallazgos (de cualquier severidad) queda en `.output/server/
 - **`zod` `^4.6.7`** como dependencia directa (antes `^4.4.3`, ALTO y alcanzable en el servidor). Es
   la única instancia del lockfile, también para @nuxt/ui y la capa; no necesita override.
 
-### Overrides aplicados (`pnpm-workspace.yaml`)
+### Overrides aplicados (`overrides` de `package.json`)
+
+> Desde la migración a Bun (diciembre de 2026) los overrides viven en `package.json`, los scripts
+> permitidos en `trustedDependencies` y la antigüedad mínima en `bunfig.toml`. Los comandos `pnpm` de
+> este documento son el registro de lo que se ejecutó entonces.
 
 Cada uno se probó por separado con `pnpm install`, `pnpm test` y `pnpm build`.
 

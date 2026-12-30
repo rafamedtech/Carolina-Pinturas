@@ -55,4 +55,4 @@ Sin migración: el esquema llegó con `20261208234500_sales_receivables` (Caroli
 ## Pruebas
 
 - `tests/unit/receivables.test.ts`, `tests/unit/order-payment-void.test.ts`.
-- BD local: `RECEIVABLES_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres pnpm test:receivables-db` (crédito, idempotencia en paralelo, tope por saldo, `asOf` con cierre de enero y cobro de febrero de 2027, cancelación bloqueada, anulaciones). Solo acepta hosts locales.
+- BD local: `RECEIVABLES_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres bun run test:receivables-db` (crédito, idempotencia en paralelo, tope por saldo, `asOf` con cierre de enero y cobro de febrero de 2027, cancelación bloqueada, anulaciones). Solo acepta hosts locales.
