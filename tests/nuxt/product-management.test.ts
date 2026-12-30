@@ -14,6 +14,7 @@ import ProductBrandField from '~/components/products/ProductBrandField.vue'
 import { useProductMutation } from '~/composables/useProductMutation'
 import type { SiigoProduct } from '~/types/siigo'
 import { productMutationInput } from '~/utils/siigoProductMutation'
+import { flushRequests } from '../support/requests'
 
 // Nuxt 4.7 auto-importa `$fetch` desde `#build/fetch` en lugar de leer el global.
 // Se delega en `globalThis.$fetch` para que los dobles de prueba de este archivo sigan aplicando.
@@ -49,8 +50,13 @@ registerEndpoint('/api/siigo/products', () => ({ results: [
   { ...product, additional_fields: { brand: 'max' } },
   { ...product, additional_fields: { brand: 'AXALTA' } }
 ] }))
+// El catálogo SAT responde cuando la prueba lo indica: antes se comprueba el estado de carga.
+let answerSat!: () => void
+const satAnswered = new Promise<void>((resolve) => {
+  answerSat = resolve
+})
 registerEndpoint('/api/siigo/products/sat', async () => {
-  await new Promise(resolve => setTimeout(resolve, 10))
+  await satAnswered
   return { results: [{ code: 'H87', name: 'Pieza' }], pagination: { page: 1, page_size: 25, total_results: 1 }, retrievedAt: '2026-09-15', source: 'https://example.com' }
 })
 const baseId = '00000000-0000-4000-8000-000000000002'
@@ -225,6 +231,7 @@ describe('formulario de productos', () => {
     expect(loading?.textContent).toContain('Cargando…')
     expect(document.querySelector('.h-96')).not.toBeNull()
 
+    answerSat()
     await vi.waitFor(() => expect(document.body.textContent).toContain('H87 · Pieza'))
     expect(document.querySelector('.h-96')).not.toBeNull()
   })
@@ -329,8 +336,8 @@ describe('guardado cliente sin duplicados', () => {
       })
       dialogButton('Desactivar').click()
       await vi.waitFor(() => expect(dialog()).toBeNull())
-      // Leaves time for a second request started after the dialog closes.
-      await new Promise(resolve => setTimeout(resolve, 50))
+      // A second request started when the dialog closes would arrive before this one.
+      await flushRequests()
       expectInactiveDetail()
       expect(productCalls()).toBe(1)
     })
