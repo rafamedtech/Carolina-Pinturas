@@ -2,44 +2,87 @@ name: ci
 
 on: push
 
+# Cada push nuevo a una rama cancela la ejecución anterior. En main cada
+# ejecución tiene su propio grupo: scripts/ci-gate.sh necesita su resultado.
+concurrency:
+  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
-  ci:
-    runs-on: ${{ matrix.os }}
-
-    strategy:
-      matrix:
-        os: [ubuntu-latest]
-        node: [22]
-
+  lint:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Install node
-        uses: actions/setup-node@v6
+      - name: Setup
+        uses: ./.github/actions/setup
         with:
-          node-version: ${{ matrix.node }}
-          cache: pnpm
-          registry-url: https://npm.pkg.github.com
-          scope: '@rafamedtech'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NUXT_SHARED_READ_TOKEN }}
+          packages-token: ${{ secrets.NUXT_SHARED_READ_TOKEN }}
 
       - name: Lint
         run: pnpm run lint
 
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          packages-token: ${{ secrets.NUXT_SHARED_READ_TOKEN }}
+
       - name: Typecheck
         run: pnpm run typecheck
 
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          packages-token: ${{ secrets.NUXT_SHARED_READ_TOKEN }}
+
       # Includes the CVR read contract (tests/unit/cvr-carolina-contract.test.ts).
       - name: Test
-        run: pnpm run test
+        run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          packages-token: ${{ secrets.NUXT_SHARED_READ_TOKEN }}
 
       - name: Build
         run: pnpm run build
+
+  # La protección de main exige un check con este nombre exacto.
+  # Todo trabajo nuevo debe añadirse a needs.
+  ci:
+    name: ci (ubuntu-latest, 22)
+    needs: [lint, typecheck, test, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            [[ "$result" == success ]] || exit 1
+          done
