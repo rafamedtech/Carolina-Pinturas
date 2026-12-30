@@ -536,6 +536,25 @@ model SalesOrderReceipt {
   @@map("sales_order_receipts")
 }
 
+/// Cuenta de Tesorería de CVR sugerida por método de pago y moneda. CVR la lee; no asigna por sí sola.
+model CashAccountRule {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// IN (cobros) | OUT (gastos)
+  direction      String   @db.VarChar(3)
+  paymentMethod  String   @map("payment_method") @db.VarChar(32)
+  currencyCode   String   @map("currency_code") @db.VarChar(3)
+  /// Id de la cuenta en la base de CVR (sin llave foránea).
+  cvrAccountId   String   @map("cvr_account_id") @db.Uuid
+  cvrAccountName String   @map("cvr_account_name") @db.VarChar(120)
+  updatedByName  String   @map("updated_by_name")
+  updatedByEmail String   @map("updated_by_email")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([direction, paymentMethod, currencyCode])
+  @@map("cash_account_rules")
+}
+
 model SalesOrderSiigoInvoice {
   id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   orderId          String   @unique @map("order_id") @db.Uuid

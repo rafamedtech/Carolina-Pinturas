@@ -1,7 +1,8 @@
 import * as z from 'zod'
+import type { CvrCashAccount } from '#shared/schemas/cash-account-rules'
 
 /**
- * Cliente hacia CVR (CVR-21): órdenes de trabajo de Carrocería (solo lectura) y, desde CVR-23,
+ * Cliente hacia CVR (CVR-21): órdenes de trabajo de Carrocería y cuentas de Tesorería (solo lectura) y, desde CVR-23,
  * el aviso de que un pedido de Carrocería cambió para que CVR ajuste el gasto de la orden.
  * URL y tokens viven solo en el servidor: `NUXT_CVR_INTEGRATION_URL`, `NUXT_CVR_INTEGRATION_TOKEN`
  * (consulta) y `NUXT_CVR_SYNC_TOKEN` (aviso, que modifica gastos en CVR; CVR-23.1).
@@ -10,6 +11,7 @@ import * as z from 'zod'
 
 const CVR_TIMEOUT_MS = 10_000
 const SEARCH_PATH = '/api/integrations/carolina/service-orders'
+const CASH_ACCOUNTS_PATH = '/api/integrations/carolina/cash-accounts'
 const SALES_ORDER_SYNC_PATH = '/api/integrations/carolina/sales-orders'
 const CVR_NOTIFY_TIMEOUT_MS = 5_000
 
@@ -29,6 +31,13 @@ export const cvrServiceOrderSchema = z.object({
 })
 
 export type CvrServiceOrder = z.output<typeof cvrServiceOrderSchema>
+
+const cvrCashAccountSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1).max(120),
+  kind: z.enum(['CASH', 'BANK']),
+  currency: z.enum(['MXN', 'USD'])
+})
 
 export const cvrServiceOrderSearchSchema = z.object({
   search: z.string().trim().max(60).optional().default('')
@@ -63,7 +72,12 @@ function requireCvrUrl() {
   return url
 }
 
-/** Configuración de la consulta de órdenes (solo lectura): URL y token de consulta. */
+/** La consulta de CVR tiene URL y token; sin ellos la integración está apagada. */
+export function cvrQueryConfigured() {
+  return Boolean(cvrBaseUrl() && String(useRuntimeConfig().cvrIntegration?.token ?? '').trim())
+}
+
+/** Configuración de las consultas (solo lectura): URL y token de consulta. */
 function requireCvrQueryConfig() {
   const token = String(useRuntimeConfig().cvrIntegration?.token ?? '').trim()
   if (!token) return notConfigured()
@@ -127,6 +141,25 @@ export async function getCvrServiceOrder(id: string): Promise<CvrServiceOrder | 
   if (!parsed.success) return unavailable()
   // Defensa adicional: la respuesta debe ser la orden pedida y de Carrocería.
   if (parsed.data.id !== parsedId.data || parsed.data.workshop.slug !== 'carroceria') return null
+  return parsed.data
+}
+
+/** Cuentas activas de Tesorería de CVR que pueden recibir cobros o gastos de Carolina. */
+export async function listCvrCashAccounts(): Promise<CvrCashAccount[]> {
+  const config = requireCvrQueryConfig()
+  let response: unknown
+  try {
+    response = await cvrGet(config, CASH_ACCOUNTS_PATH)
+  } catch (error) {
+    if (statusOf(error) === 401) {
+      throw createError({ statusCode: 503, statusMessage: 'CVR rechazó la credencial de integración. Revisa la configuración en ambas apps.' })
+    }
+    throw createError({ statusCode: 502, statusMessage: 'No fue posible consultar las cuentas de CVR. Intenta de nuevo.' })
+  }
+  const parsed = z.array(cvrCashAccountSchema).safeParse(response)
+  if (!parsed.success) {
+    throw createError({ statusCode: 502, statusMessage: 'CVR devolvió cuentas con un formato inesperado.' })
+  }
   return parsed.data
 }
 

@@ -1,6 +1,7 @@
 {
   "$comment": "Contrato de lectura de CVRTRANSPORT sobre la base de Carolina Pinturas (siigo-pinturas). Fuente canónica: este archivo. Copia exacta en siigo-pinturas/tests/contracts/cvr-carolina.json. tests/carolina-contract.test.ts exige que coincida con las consultas de server/utils/carolina-*.ts; siigo-pinturas valida la copia contra prisma/schema.prisma.",
   "tables": {
+    "cash_account_rules": ["currency_code", "cvr_account_id", "direction", "id", "payment_method"],
     "expenses": ["amount", "category", "currency_code", "description", "exchange_rate", "expense_date", "id", "payment_method", "provider_name_snapshot", "purchase_payment_id"],
     "inventory_balances": ["product_id", "quantity", "warehouse_id"],
     "inventory_warehouses": ["code", "id", "name"],

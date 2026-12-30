@@ -7,7 +7,7 @@ NUXT_SUPABASE_SECRET_KEY — servidor (Storage de imágenes, administración)
 NUXT_SIIGO_API_URL, NUXT_SIIGO_USERNAME, NUXT_SIIGO_ACCESS_KEY, NUXT_SIIGO_APPLICATION_ID — servidor
 NUXT_SIIGO_INVOICE_WRITES_ENABLED, NUXT_SIIGO_FISCAL_WRITES_ENABLED — interruptores de escrituras fiscales
 DATABASE_URL (pooler 6543), DIRECT_URL (5432)
-NUXT_CVR_INTEGRATION_URL, NUXT_CVR_INTEGRATION_TOKEN — servidor; consulta de órdenes de Carrocería en CVR (CVR-21)
+NUXT_CVR_INTEGRATION_URL, NUXT_CVR_INTEGRATION_TOKEN — servidor; consulta de órdenes de Carrocería (CVR-21) y de cuentas de Tesorería en CVR
 NUXT_CVR_SYNC_TOKEN — servidor; token del aviso de pedidos a CVR, mismo valor que `CAROLINA_SYNC_TOKEN` de CVR (CVR-23.1)
 NUXT_SHARED_LOCAL — solo desarrollo: usa ../nuxt-shared como capa (`scripts/nuxt-shared-layer.mjs`); falla con CI/VERCEL
 
@@ -33,10 +33,14 @@ Red: `server/utils/ticket-printer.ts` (direcciones permitidas) · Bluetooth/nave
 - siigo_customers: is_internal_order_customer · siigo_products: account_group_name, unit_cost, cost_currency
 - expenses: id, expense_date, category, amount, exchange_rate, provider_name_snapshot, purchase_payment_id
 - inventory_warehouses: id, code, name · inventory_balances: warehouse_id, product_id, quantity
+- cash_account_rules: id, direction, payment_method, currency_code, cvr_account_id (sugerencia de cuenta en tesorería)
 Fuente: `CVRTRANSPORT/server/utils/carolina-{reports,inventory,treasury,order-expenses}.ts`. Contrato verificado en CI: `tests/contracts/cvr-carolina.json` + `tests/unit/cvr-carolina-contract.test.ts`.
 
 ## CVR → órdenes de Carrocería (CVR-21, solo lectura)
 `server/utils/cvr-integration.ts` consulta `CVRTRANSPORT /api/integrations/carolina/service-orders` (búsqueda y `/[id]`) con `Authorization: Bearer NUXT_CVR_INTEGRATION_TOKEN`, URL fija `NUXT_CVR_INTEGRATION_URL`, timeout 10 s, sin reintentos; valida la respuesta con Zod. CVR solo devuelve órdenes de talleres BODY_SHOP y sin importes. El pedido guarda `cvr_service_order_id` y una copia del folio; el vínculo no se infiere ni cambia automáticamente. Local: `scripts/local-stack-env.mjs` apunta a `http://localhost:3000` con el token fijo de desarrollo.
+
+## CVR → cuentas de Tesorería (solo lectura)
+`listCvrCashAccounts` consulta `CVRTRANSPORT /api/integrations/carolina/cash-accounts` con el mismo token de consulta: cuentas activas de Carolina o compartidas (id, nombre, tipo, moneda). Las usa Configuración › Cuentas (`server/utils/cash-account-rules.ts`, `shared/schemas/cash-account-rules.ts`). Las reglas no mueven dinero: CVR las lee para sugerir y una persona asigna allá. Los cobros en USD no admiten regla (R-18). `NON_CASH_METHODS` debe coincidir con `CVRTRANSPORT/shared/treasury.ts`.
 
 ## Capa `@rafamedtech/nuxt-shared`
 Componentes Detail*/List*/Reports*/Auth*/App*, catálogo Siigo México (`2/4` en selector, `02/004` en payload). Ver `nuxt-shared/docs/CODEMAPS/`.

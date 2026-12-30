@@ -27,7 +27,7 @@ Patrón: páginas finas que montan un componente de módulo. Listados con `ListP
 /gastos?tipo=operativos|internos → ExpensesExpenseList (useExpenseListTable) → /api/expenses · ExpensesInternalExpenseList (useInternalExpenseListTable) → /api/internal-expenses. «Agregar gasto» despliega Gasto operativo / Gasto interno (`expenseCreateItems`)
 /repartidores, /repartidores/[id] → RepartidoresRepartidorCatalog / ListLayout → /api/repartidores
 /reportes → ReportsPeriodControls, ReportsDashboard (useBusinessReports) → /api/reports/summary
-/configuracion → SettingsInventory, SettingsUserPermissions, estado Siigo → /api/siigo/status, /api/users
+/configuracion (`tab`: general, inventory, accounts) → SettingsInventory, SettingsCashAccounts, SettingsUserPermissions, estado Siigo → /api/siigo/status, /api/users, /api/cvr/cash-account-rules
 /login, /recuperar-contrasena, /actualizar-contrasena → AuthCard + Auth* de la capa
 
 ## Componentes (`app/components`)
@@ -43,7 +43,7 @@ purchases/: PurchaseList, PurchaseDraftForm, PurchaseDraftTotals, PurchaseDetail
 inventory/: InventoryDashboard, InventoryStockTable, InventoryMovementForm, InventoryMovementsTable, InventoryRecentMovements, InventoryCountForm, InventoryCountProductPicker, InventoryWarehouseForm, InventoryWarehousePicker (selector; `readonly` para roles sin permiso en el pedido), InventoryOrderStock, InventoryProductStock, InventorySummary(+Metrics), InventoryValuation
 home/: HomeDashboard, HomeStats, HomeSales, HomeChart.client/.server, HomeBreakdowns, HomeTopProducts, HomePeriodSelect, HomeDateRangePicker, HomeMonthPicker
 reports/: ReportsDashboard, ReportsPeriodControls, ReportsPeriodAnalysis, ReportsPaceComparison, ReportsWeeklySales, ReportsProfitStatement, ReportsCashFlowChart.client, ReportsExpenseDetails, ReportsPurchaseInvoices, ReportsSummaryCardsAdapter
-expenses/: ExpenseList(+Cards), ExpenseAddModal, InternalExpenseList(+Cards), InternalExpenseAddModal, InternalExpenseDetailModal · payments/: PaymentList(+Cards) · prices/: PriceCatalog, PriceList, PriceSearch, PriceDetailModal · repartidores/: RepartidorCatalog · settings/: Inventory, InventoryDefaultWarehouse, InventoryTracking, InventoryWarehouses, MembersList, UserPermissions · inbox/: InboxList, InboxMail
+expenses/: ExpenseList(+Cards), ExpenseAddModal, InternalExpenseList(+Cards), InternalExpenseAddModal, InternalExpenseDetailModal · payments/: PaymentList(+Cards) · prices/: PriceCatalog, PriceList, PriceSearch, PriceDetailModal · repartidores/: RepartidorCatalog · settings/: CashAccounts (reglas de cuenta por método de pago), Inventory, InventoryDefaultWarehouse, InventoryTracking, InventoryWarehouses, MembersList, UserPermissions · inbox/: InboxList, InboxMail
 
 ## Composables
 useAuth · useUserSwitchMenu (capa, en UserMenu) · useTableQuery · useListFilterBindings · use{Order,Payment,Expense,InternalExpense}ListTable · useOrderDraft · useCvrServiceOrderSearch · useCustomersCatalog · useProductsCatalog · useProductManagementCatalog · useProductMutation · useProductWriteRecovery · usePriceCatalog · usePurchaseAction · useInventoryAction · useRepartidoresCatalog · useSalesDashboard · useBusinessReports · useCsvExport · useSiigoLoading · usePrinterSettings · useTicketPrinter · useBluetoothPrinter
