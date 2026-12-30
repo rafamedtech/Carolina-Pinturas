@@ -7,6 +7,13 @@ env = false
 minimumReleaseAge = 86400 # segundos
 minimumReleaseAgeExcludes = ["@rafamedtech/nuxt-shared@0.13.0"]
 
+[install.scopes]
+# Capa privada en GitHub Packages. Vercel no lee el .npmrc del repo con credenciales:
+# el token llega por la variable de entorno NUXT_SHARED_READ_TOKEN (configurada en el
+# proyecto de Vercel). Si la variable no está (local, CI), Bun ignora este token y usa
+# las credenciales del .npmrc del usuario o del que genera actions/setup-node.
+rafamedtech = { url = "https://npm.pkg.github.com/", token = "$NUXT_SHARED_READ_TOKEN" }
+
 [fmt]
 # Hoy NO se usa para formatear código: bun fmt 1.5.0 rompe plantillas Vue (quita el `;` de
 # `@click="a(); b()"`) y choca con las reglas de estilo de ESLint. Queda como referencia del estilo futuro.

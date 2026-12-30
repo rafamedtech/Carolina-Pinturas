@@ -353,7 +353,10 @@ La revisión visual de la adaptación está documentada en [`design-qa.md`](./de
    También fija la instalación con `bunx bun@1.5.0 install --frozen-lockfile`:
    Vercel usa por defecto una versión de Bun 1 sin precisar, y Bun 1.3 no lee
    este `bun.lock`. Al subir de versión de Bun, cámbiala también ahí.
-6. Usa el dominio propio una vez que la vista previa haya validado el inicio de
+6. La instalación de `@rafamedtech/nuxt-shared` necesita el token de GitHub
+   Packages: agrega en Vercel la variable `NUXT_SHARED_READ_TOKEN` (Sensitive,
+   en Preview y Production); la lee `[install.scopes]` de `bunfig.toml`.
+7. Usa el dominio propio una vez que la vista previa haya validado el inicio de
    sesión, la creación de pedidos y los cambios de estado.
 
 ## Inventario interno y almacenes
