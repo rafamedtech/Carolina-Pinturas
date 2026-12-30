@@ -1,0 +1,27 @@
+name: setup
+description: pnpm, Node 22 con caché e instalación congelada de dependencias.
+
+inputs:
+  packages-token:
+    description: Token de lectura de GitHub Packages (@rafamedtech/nuxt-shared).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Install node
+      uses: actions/setup-node@v6
+      with:
+        node-version: 22
+        cache: pnpm
+        registry-url: https://npm.pkg.github.com
+        scope: '@rafamedtech'
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+      env:
+        NODE_AUTH_TOKEN: ${{ inputs.packages-token }}

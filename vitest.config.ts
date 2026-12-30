@@ -6,6 +6,8 @@ import { configDefaults } from 'vitest/config'
 export default defineVitestConfig({
   test: {
     include: ['tests/**/*.test.ts'],
+    // Solo muestra la salida de consola de las pruebas que fallan.
+    silent: 'passed-only',
     // e2e/ son pruebas de Playwright (`pnpm test:e2e`), no de Vitest.
     exclude: [...configDefaults.exclude, 'e2e/**'],
     environmentOptions: {
