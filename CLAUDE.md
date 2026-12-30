@@ -13,25 +13,26 @@ Spanish is the product language: routes, DB fields, roles, and user-facing strin
 ## Commands
 
 ```bash
-pnpm dev            # dev server (sets --max-http-header-size for large Supabase auth cookies)
-pnpm build          # prisma generate + nuxt build
-pnpm lint           # eslint, --max-warnings 0
-pnpm lint:fix
-pnpm typecheck      # nuxt typecheck (vue-tsc)
+bun run dev            # dev server (sets --max-http-header-size for large Supabase auth cookies)
+bun run build          # prisma generate + nuxt build
+bun run lint           # eslint, --max-warnings 0
+bun run lint:fix
+bun run check       # nuxt typecheck (vue-tsc); `typecheck` is an alias
+bun run test        # vitest run — never `bun test`
 ```
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, `test` (unit) and `build`. `db-migrate.yml` applies migrations only after `ci` passed for the same files (`scripts/ci-gate.sh`). The `test:*-db` suites are not in CI. Full local verification: `pnpm db:validate && pnpm test && pnpm lint && pnpm typecheck && pnpm build`.
+CI (`.github/workflows/ci.yml`) runs `lint`, `check`, `test` (unit) and `build`. `db-migrate.yml` applies migrations only after `ci` passed for the same files (`scripts/ci-gate.sh`). The `test:*-db` suites are not in CI. Full local verification: `bun run db:validate && bun run test && bun run lint && bun run check && bun run build`.
 
 ### Database
 
 Local Supabase runs on ports **55320–55329** (non-default, to coexist with other Supabase projects). Studio: `http://127.0.0.1:55323`.
 
 ```bash
-pnpm db:start / db:stop / db:reset
-pnpm db:generate    # prisma generate → output at generated/prisma
-pnpm db:validate    # prisma validate
-pnpm db:drift       # diff datasource vs schema.prisma, fails on drift
-pnpm db:lint        # supabase db lint --local
+bun run db:start / db:stop / db:reset
+bun run db:generate    # prisma generate → output at generated/prisma
+bun run db:validate    # prisma validate
+bun run db:drift       # diff datasource vs schema.prisma, fails on drift
+bun run db:lint        # supabase db lint --local
 ```
 
 **Do NOT use `prisma migrate dev`.** SQL migrations in `supabase/migrations` are the source of truth for the schema; `prisma/schema.prisma` defines the app model. Create migrations with `supabase migration new <name>`, then keep both in sync and verify with `db:validate` + `db:drift`.
@@ -65,7 +66,10 @@ On save, the server **re-fetches the customer from Siigo and reads every product
 
 ## Conventions
 
-- **Package manager: pnpm** (`packageManager` pinned). Node 22.
+- **Package manager: Bun ≥ 1.5** (`engines.bun`, `bun.lock`). Node 22 still runs nuxt, eslint, prisma and vitest.
+- **Tests: `bun run test` (Vitest), never `bun test`.** `bun test` starts Bun's own runner, which cannot run these `@nuxt/test-utils` suites.
+- **Do not use `bun fmt`:** it conflicts with the ESLint style rules and breaks multi-statement Vue handlers (`@click="a(); b()"`). `bun run lint` stays the source of truth for style.
+- Bun skips versions published less than a day ago (`bunfig.toml`); list fresh releases in `minimumReleaseAgeExcludes`.
 - ESLint stylistic config: no comma-dangle, 1tbs brace style (`nuxt.config.ts`).
 - Never expose secrets as `NUXT_PUBLIC_*`: no `sb_secret_`/`service_role` keys, no Postgres URLs. `server/utils/supabase.ts` actively rejects a `sb_secret_` publishable key. Siigo credentials and `DATABASE_URL`/`DIRECT_URL` are server-only.
 - `DATABASE_URL` uses the Supabase Transaction Pooler (6543); `DIRECT_URL` uses direct/Session Pooler (5432) for schema commands (prisma.config.ts reads `DIRECT_URL` first).

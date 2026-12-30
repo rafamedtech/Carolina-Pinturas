@@ -82,7 +82,7 @@ export function assertLocalUrl(name, value) {
 
 export function assertLocalStack(status) {
   for (const key of ['API_URL', 'DB_URL', 'PUBLISHABLE_KEY', 'SECRET_KEY']) {
-    if (!status[key]) throw new Error(`supabase status no devolvió ${key}. ¿Está corriendo \`pnpm db:start\`?`)
+    if (!status[key]) throw new Error(`supabase status no devolvió ${key}. ¿Está corriendo \`bun run db:start\`?`)
   }
   assertLocalUrl('API_URL', status.API_URL)
   assertLocalUrl('DB_URL', status.DB_URL)
@@ -120,7 +120,7 @@ export function buildEnv(status) {
     `NUXT_PUBLIC_SUPABASE_KEY=${status.PUBLISHABLE_KEY}`,
     `NUXT_SUPABASE_SECRET_KEY=${status.SECRET_KEY}`,
     '',
-    '# Siigo: simulador local (pnpm siigo:local). Sin documentos fiscales.',
+    '# Siigo: simulador local (bun run siigo:local). Sin documentos fiscales.',
     `NUXT_SIIGO_API_URL=${SIIGO_LOCAL_URL}`,
     `NUXT_SIIGO_USERNAME=${SIIGO_LOCAL_USERNAME}`,
     `NUXT_SIIGO_ACCESS_KEY=${SIIGO_LOCAL_ACCESS_KEY}`,

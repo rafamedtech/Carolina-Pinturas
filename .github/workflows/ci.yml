@@ -21,7 +21,7 @@ jobs:
           packages-token: ${{ secrets.NUXT_SHARED_READ_TOKEN }}
 
       - name: Lint
-        run: pnpm run lint
+        run: bun run lint
 
   typecheck:
     runs-on: ubuntu-latest
@@ -35,7 +35,7 @@ jobs:
           packages-token: ${{ secrets.NUXT_SHARED_READ_TOKEN }}
 
       - name: Typecheck
-        run: pnpm run typecheck
+        run: bun run check
 
   test:
     runs-on: ubuntu-latest
@@ -54,7 +54,8 @@ jobs:
 
       # Includes the CVR read contract (tests/unit/cvr-carolina-contract.test.ts).
       - name: Test
-        run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        # `bun run test` (Vitest), nunca `bun test`: ese usa el runner de Bun.
+        run: bun run test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   build:
     runs-on: ubuntu-latest
@@ -68,7 +69,7 @@ jobs:
           packages-token: ${{ secrets.NUXT_SHARED_READ_TOKEN }}
 
       - name: Build
-        run: pnpm run build
+        run: bun run build
 
   # La protección de main exige un check con este nombre exacto.
   # Todo trabajo nuevo debe añadirse a needs.

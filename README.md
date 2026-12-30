@@ -30,9 +30,9 @@ Mapas de rutas, páginas, modelos e integraciones (incluidas las tablas que lee 
 
 ```bash
 cp .env.example .env
-pnpm install
-pnpm db:start
-pnpm dev
+bun install
+bun run db:start
+bun run dev
 ```
 
 Completa `.env` antes de iniciar. No subas este archivo ni copies secretos en el código.
@@ -43,9 +43,9 @@ La instancia local de Supabase usa puertos `55320`–`55329` para no interferir
 con otros proyectos Supabase que utilicen los puertos predeterminados.
 
 ```bash
-pnpm db:start
-pnpm db:reset
-pnpm db:generate
+bun run db:start
+bun run db:reset
+bun run db:generate
 ```
 
 Las migraciones viven en `supabase/migrations` y son la fuente de verdad del
@@ -54,9 +54,9 @@ No uses `prisma migrate dev` en este proyecto; crea las migraciones con
 `supabase migration new <nombre>` y comprueba que ambos esquemas coincidan:
 
 ```bash
-pnpm db:validate
-pnpm db:drift
-pnpm db:lint
+bun run db:validate
+bun run db:drift
+bun run db:lint
 ```
 
 Supabase Studio queda disponible en `http://127.0.0.1:55323`.
@@ -69,10 +69,10 @@ modifica tu `.env`. La app corre en `http://localhost:3001` para convivir con
 CVR (3000).
 
 ```bash
-pnpm db:start        # Supabase local en 55320–55329
-pnpm db:reset:local  # verifica la instancia local, aplica migraciones + seed y limpia el simulador
-pnpm siigo:local     # simulador de Siigo en 127.0.0.1:55328 (otra terminal)
-pnpm dev:local       # genera .env.local-stack y arranca Nuxt en :3001
+bun run db:start        # Supabase local en 55320–55329
+bun run db:reset:local  # verifica la instancia local, aplica migraciones + seed y limpia el simulador
+bun run siigo:local     # simulador de Siigo en 127.0.0.1:55328 (otra terminal)
+bun run dev:local       # genera .env.local-stack y arranca Nuxt en :3001
 ```
 
 Desde la raíz del workspace, `node scripts/local.mjs up` arranca todo junto
@@ -82,7 +82,7 @@ Desde la raíz del workspace, `node scripts/local.mjs up` arranca todo junto
   Falla si la instancia no está en `127.0.0.1`/`localhost` con puertos
   `55320`–`55329`, o si el shell ya exporta credenciales de Siigo, URLs de
   Supabase o `DATABASE_URL`/`DIRECT_URL`.
-- `.env.local-stack` se regenera en cada `pnpm dev:local` y está ignorado
+- `.env.local-stack` se regenera en cada `bun run dev:local` y está ignorado
   por git (`.env.*`).
 - `db:reset:local` borra los datos de la base local. Úsalo solo contra esta
   instancia desechable. Para conservar datos antes:
@@ -97,7 +97,7 @@ la API de Siigo México que usa la app, con credenciales ficticias
 - `POST /auth`, clientes y productos (`GET` lista y detalle, `POST`, `PUT`).
   Lee clientes y productos de la base local (`raw_payload` del seed) y guarda
   las altas y cambios en `.local/siigo-local.json` (ignorado por git), como si
-  vivieran en Siigo. `pnpm siigo:local:reset` los borra.
+  vivieran en Siigo. `bun run siigo:local:reset` los borra.
 - Catálogos fijos: grupos de inventario, impuestos (IVA 16 % y 0 %), listas
   de precios (venta y mayoreo), tipos de documento, formas de pago, centros de
   costo, usuarios y bodegas.
@@ -117,9 +117,9 @@ Playwright (Chromium de escritorio) prueba los flujos de dinero e inventario
 contra el entorno local ya arriba. No arranca servidores ni reinicia bases.
 
 ```bash
-pnpm exec playwright install chromium   # una sola vez
+bunx playwright install chromium   # una sola vez
 node scripts/local.mjs up               # desde la raíz del workspace
-pnpm test:e2e                           # o: pnpm test:e2e cobro reporte
+bun run test:e2e                           # o: bun run test:e2e cobro reporte
 ```
 
 | Archivo (`e2e/`) | Comprueba |
@@ -133,7 +133,7 @@ pnpm test:e2e                           # o: pnpm test:e2e cobro reporte
 - Solo acepta `localhost`/`127.0.0.1` en los puertos 3001, 3000 y 55328, y
   comprueba que cada uno sea la app esperada con Supabase local. Si otro
   proyecto ocupa `localhost:3000`, levanta CVR en IPv4
-  (`pnpm dev:local --host 127.0.0.1 --port 3000`) y usa
+  (`bun run dev:local --host 127.0.0.1 --port 3000`) y usa
   `E2E_CVR_URL=http://127.0.0.1:3000`.
 - Comparan antes y después, así que se pueden repetir sin `--reset`. Cancelan
   sus pedidos; las compras de prueba quedan y suben existencias.
@@ -148,14 +148,14 @@ pnpm test:e2e                           # o: pnpm test:e2e cobro reporte
 Para probar un cambio de `@rafamedtech/nuxt-shared` sin publicar ni empaquetar:
 
 ```bash
-cd ../nuxt-shared && pnpm dev          # recompila utils/ en dist/ al guardar
-NUXT_SHARED_LOCAL=1 pnpm dev:local     # en esta app, otra terminal
+cd ../nuxt-shared && bun run dev          # recompila utils/ en dist/ al guardar
+NUXT_SHARED_LOCAL=1 bun run dev:local     # en esta app, otra terminal
 ```
 
 `scripts/nuxt-shared-layer.mjs` cambia `extends` a `../nuxt-shared` (o a la ruta que indique la
 variable) y apunta `@rafamedtech/nuxt-shared/utils` y `/siigo-mexico-locations` a su `dist/`.
-Enlaza `@nuxt/ui` de la app dentro de `nuxt-shared/node_modules` (la capa solo importa sus tipos),
-como hace pnpm con el paquete publicado. Con `CI`, `VERCEL` o `NODE_ENV=production` la configuración falla: los
+Enlaza `@nuxt/ui` de la app dentro de `nuxt-shared/node_modules` (la capa solo importa sus tipos);
+el paquete publicado lo resuelve en el `node_modules` de la app. Con `CI`, `VERCEL` o `NODE_ENV=production` la configuración falla: los
 builds siempre usan la versión exacta de `package.json`. Antes del PR, prueba el `.tgz` y publica
 como indica `nuxt-shared/README.md`.
 
@@ -190,7 +190,7 @@ Los pedidos, pagos, gastos e inventario del seed cubren las tablas que lee
 CVRTRANSPORT (`tests/contracts/cvr-carolina.json`), así que el reporte
 consolidado de CVR puede apuntar a esta instancia para pruebas cruzadas.
 
-Con `pnpm dev` y tu `.env` se usa el Auth configurado ahí. Los usuarios del
+Con `bun run dev` y tu `.env` se usa el Auth configurado ahí. Los usuarios del
 seed solo existen en el Auth local.
 
 Precauciones:
@@ -201,7 +201,7 @@ Precauciones:
 - Supabase CLI publica los puertos en todas las interfaces (`0.0.0.0`), y la
   base usa `postgres/postgres`. Con el stack encendido, cualquiera en tu red
   podría entrar con los usuarios de prueba. Úsalo solo en redes de confianza y
-  ejecuta `pnpm db:stop` al terminar.
+  ejecuta `bun run db:stop` al terminar.
 - Los comandos de Prisma (`db:generate`, `db:validate`, `db:drift`) leen
   `DATABASE_URL`/`DIRECT_URL` de `.env`, no de `.env.local-stack`.
 
@@ -238,8 +238,8 @@ globales ni el MCP alojado de Supabase.
   en redes de confianza y apágalo al terminar. Para limitar todos los
   contenedores a localhost, puedes poner `"ip": "127.0.0.1"` en Docker Desktop
   → Settings → Docker Engine. Afecta a todos tus proyectos.
-- Solo funciona con el stack encendido (`pnpm db:start`). Para pausarlo,
-  ejecuta `pnpm db:stop`: el alias queda sin conexión. Para desactivarlo en
+- Solo funciona con el stack encendido (`bun run db:start`). Para pausarlo,
+  ejecuta `bun run db:stop`: el alias queda sin conexión. Para desactivarlo en
   Codex, usa `codex mcp` o quita la sección; en Claude Code, usa `/mcp`.
 - Abre el cliente **en esta carpeta** (`CVR/siigo-pinturas`), no en la raíz
   del workspace `CVR`: desde la raíz no se cargan `.mcp.json` ni `.codex/`.
@@ -323,10 +323,10 @@ Las operaciones que creen, modifiquen o anulen documentos fiscales permanecen de
 ## Verificación
 
 ```bash
-pnpm db:validate
-pnpm lint
-pnpm typecheck
-pnpm build
+bun run db:validate
+bun run lint
+bun run check
+bun run build
 ```
 
 La revisión visual de la adaptación está documentada en [`design-qa.md`](./design-qa.md).
@@ -350,7 +350,13 @@ La revisión visual de la adaptación está documentada en [`design-qa.md`](./de
 4. No expongas ninguna URL de PostgreSQL como variable `NUXT_PUBLIC_*`.
 5. `vercel.json` fija las funciones en `pdx1` (Oregón), junto a la base de
    Supabase (`us-west-2`). Si la base cambia de región, actualiza ese valor.
-6. Usa el dominio propio una vez que la vista previa haya validado el inicio de
+   También fija la instalación con `bunx bun@1.5.0 install --frozen-lockfile`:
+   Vercel usa por defecto una versión de Bun 1 sin precisar, y Bun 1.3 no lee
+   este `bun.lock`. Al subir de versión de Bun, cámbiala también ahí.
+6. La instalación de `@rafamedtech/nuxt-shared` necesita el token de GitHub
+   Packages: agrega en Vercel la variable `NUXT_SHARED_READ_TOKEN` (Sensitive,
+   en Preview y Production); la lee `[install.scopes]` de `bunfig.toml`.
+7. Usa el dominio propio una vez que la vista previa haya validado el inicio de
    sesión, la creación de pedidos y los cambios de estado.
 
 ## Inventario interno y almacenes
@@ -431,8 +437,8 @@ parcial de pedidos.
 ### Pruebas de inventario con PostgreSQL real
 
 ```bash
-pnpm db:start
-INVENTORY_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres pnpm test:inventory-db
+bun run db:start
+INVENTORY_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres bun run test:inventory-db
 ```
 
 Esta suite requiere una conexión **local** con permiso de crear bases: crea una

@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "bun": ">=1.5.0"
   },
   "scripts": {
     "build": "prisma generate && nuxt build",
@@ -25,6 +26,7 @@
     "siigo:local:reset": "node scripts/siigo-local.mjs --reset",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "check": "nuxt typecheck",
     "typecheck": "nuxt typecheck",
     "test:purchases-db": "vitest run --config vitest.purchases.config.ts",
     "test:inventory-db": "vitest run --config vitest.inventory.config.ts",
@@ -72,5 +74,24 @@
     "vitest": "^4.1.9",
     "vue-tsc": "^3.3.5"
   },
-  "packageManager": "pnpm@11.13.1"
+  "trustedDependencies": [
+    "@prisma/engines",
+    "prisma"
+  ],
+  "overrides": {
+    "dompurify": "^3.5.0",
+    "tar": "^8.0.2",
+    "@nuxt/devtools": "^3.4.4",
+    "cross-spawn": "^7.1.1",
+    "node-forge": "^1.4.1",
+    "mysql2": "^3.22.0",
+    "fast-uri": "^3.1.7",
+    "effect": "^3.22.1",
+    "deepmerge-ts": "^8.0.0",
+    "prosemirror-view": "^1.42.3",
+    "prosemirror-model": "^1.25.13",
+    "prosemirror-transform": "^1.13.0",
+    "js-yaml": "^4.3.2",
+    "brace-expansion@^2": "^2.1.7"
+  }
 }

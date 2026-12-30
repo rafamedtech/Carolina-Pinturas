@@ -74,7 +74,7 @@ Usar [api-guide.md](references/api-guide.md) como índice y advertencia de incon
 ## Verificación
 
 - Ejecutar primero las pruebas unitarias específicas del cambio.
-- Ejecutar `pnpm lint` y `pnpm typecheck` para cambios de integración.
-- Ejecutar `pnpm build` cuando cambien límites servidor/cliente, configuración de runtime o tipos compartidos.
+- Ejecutar `bun run lint` y `bun run check` para cambios de integración.
+- Ejecutar `bun run build` cuando cambien límites servidor/cliente, configuración de runtime o tipos compartidos.
 - No usar credenciales reales para una prueba automatizada ordinaria.
 - Informar qué se verificó con mocks, qué se verificó contra documentación y qué queda pendiente de un tenant seguro.

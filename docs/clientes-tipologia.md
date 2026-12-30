@@ -94,7 +94,7 @@ Tabla `siigo_customer_creation_reservations` (migración `*_siigo_customer_creat
 - **UI:** `CustomerCreateModal` muestra «El cliente ya está en Siigo, falta guardarlo aquí» con el botón **Terminar de guardar**, que reenvía los mismos datos. Sin ID que conciliar usa el aviso «Siigo no confirmó el alta».
 - **Privacidad:** `input` guarda lo capturado sin el domicilio. RLS activo, sin políticas y sin permisos para `anon`/`authenticated`.
 - **Reservas abiertas (consulta de soporte):** `SELECT id, name_key, user_email, state, siigo_customer_id, created_at FROM siigo_customer_creation_reservations WHERE state IN ('pending', 'posted') ORDER BY created_at;`
-- **Pruebas:** `tests/unit/siigo-customer-reservations.test.ts` y, contra el Supabase local, `CUSTOMER_RESERVATIONS_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres pnpm test:customer-reservations-db`.
+- **Pruebas:** `tests/unit/siigo-customer-reservations.test.ts` y, contra el Supabase local, `CUSTOMER_RESERVATIONS_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres bun run test:customer-reservations-db`.
 - **Despliegue:** el código nuevo necesita la tabla. Si se publica antes de que termine `db-migrate`, las altas básicas fallan (sin llamar a Siigo) hasta que exista.
 - **Rollback:** 1) revertir el código; 2) `DROP INDEX IF EXISTS siigo_customer_reservations_open_name; DROP INDEX IF EXISTS siigo_customer_reservations_open_user; DROP TABLE IF EXISTS siigo_customer_creation_reservations;`. El código anterior funciona con o sin la tabla, pero el nuevo no: el `DROP` va después del revert. Antes, revisa las reservas `posted` (se traen con Actualizar). Sin efecto sobre `siigo_customers`.
 
@@ -106,7 +106,7 @@ Migración `20261221214522_siigo_customers_alta_basica_indices.sql`:
 
 - `siigo_customers_basic_name_idx`: índice parcial `(rfc_id, <nombre normalizado>) WHERE is_customer = true AND requires_invoice = false`. La expresión es `BASIC_NAME_SQL_EXPRESSION` (`server/utils/siigo-customer-dedup.ts`), idéntica carácter por carácter a la de la migración (lo verifica `tests/unit/siigo-customer-dedup.test.ts`). `findBasicDuplicate` la inyecta como literal fijo —nunca como parámetro enlazado— para que coincida también en plan genérico.
 - `siigo_customers_created_by_hour_idx`: `(lower(created_by_email), created_at)`. `countRecentBasicCreations` usa `lower(created_by_email) = lower($1)` (antes `ILIKE` de Prisma, que no usa un btree).
-- Prisma no expresa índices de expresión ni parciales: viven solo en SQL (comentario `///` en `SiigoCustomer`; `pnpm db:drift` sin diferencias).
+- Prisma no expresa índices de expresión ni parciales: viven solo en SQL (comentario `///` en `SiigoCustomer`; `bun run db:drift` sin diferencias).
 - El código funciona igual sin los índices (solo más lento), así que no hay orden obligatorio entre migración y despliegue. No cambia el contrato CVR↔Carolina.
 - **Rollback:** `DROP INDEX IF EXISTS siigo_customers_basic_name_idx; DROP INDEX IF EXISTS siigo_customers_created_by_hour_idx;` (también comentado en la migración). Sin efecto sobre datos ni código.
 

@@ -48,7 +48,7 @@ describe('nuxtSharedLayer', () => {
 
   it('exige la capa compilada', () => {
     const { app } = workspace(false)
-    expect(() => nuxtSharedLayer(app, { NUXT_SHARED_LOCAL: '1' })).toThrow(/pnpm build/)
+    expect(() => nuxtSharedLayer(app, { NUXT_SHARED_LOCAL: '1' })).toThrow(/bun run build/)
   })
 
   it('rechaza una ruta que no es la capa', () => {

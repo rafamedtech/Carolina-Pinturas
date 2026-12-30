@@ -4,7 +4,7 @@ Módulo `/compras`. El administrador crea, confirma y cancela órdenes y registr
 
 ## Puesta en servicio
 
-Aplicar `supabase/migrations/20260916211107_add_purchases.sql` mediante el procedimiento habitual de migraciones **antes** de desplegar el nuevo servidor. Regenerar Prisma (`pnpm db:generate`). La migración es aditiva; no transforma gastos históricos. Migración aplicada y verificada en el proyecto Supabase de producción `xirmbnxgaflcnqlzagqc` durante la activación autorizada.
+Aplicar `supabase/migrations/20260916211107_add_purchases.sql` mediante el procedimiento habitual de migraciones **antes** de desplegar el nuevo servidor. Regenerar Prisma (`bun run db:generate`). La migración es aditiva; no transforma gastos históricos. Migración aplicada y verificada en el proyecto Supabase de producción `xirmbnxgaflcnqlzagqc` durante la activación autorizada.
 
 Las siete tablas nuevas tienen RLS y carecen de permisos para `anon` y `authenticated`. El acceso pasa por las rutas servidor, que consultan el rol interno. Los gastos derivados solo aparecen para administradores, incluidos conteos, sumas SQL y dashboard.
 
@@ -43,10 +43,10 @@ Un abono bloquea primero sus órdenes (en orden fijo) y después al proveedor; f
 
 ## Validación
 
-- `pnpm test`: pruebas unitarias, autorización y regresiones del proyecto.
-- `INVENTORY_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres pnpm test:inventory-db`: crea y elimina una base temporal en el PostgreSQL local. Incluye los escenarios de CVR-04: 4 de 10 recibidas (saldo +4, 6 pendientes), reintento idéntico y versión obsoleta (+0), recepción fallida sin cambios y filtros e indicador de última compra del historial.
-- `PURCHASE_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55439/postgres pnpm test:purchases-db`: 11 escenarios, con Siigo simulado. Usa una base desechable en el puerto 55439; el runner rechaza destinos fuera de localhost y elimina sus registros de prueba. Para prepararla, inicia PostgreSQL con `docker run -d --rm --name pinturas-compras-pg -p 127.0.0.1:55439:5432 -e POSTGRES_PASSWORD=postgres public.ecr.aws/supabase/postgres:17.6.1.141`. Antes de aplicar las migraciones, crea como `supabase_admin` las tablas mínimas `storage.buckets` (`id`, `name`, `public`, `file_size_limit bigint`, `allowed_mime_types text[]`) y `storage.objects` (`id`, `bucket_id`, `name`, `owner`, `metadata`), ambas propiedad de `postgres`. Aplica en orden todos los archivos `supabase/migrations/*.sql` con `psql -v ON_ERROR_STOP=1`. La prueba no lee `DATABASE_URL` ni credenciales Siigo. Al terminar, detén solo el contenedor desechable `pinturas-compras-pg`.
-- `pnpm lint`, `pnpm typecheck`, `pnpm db:validate`, `pnpm build`.
+- `bun run test`: pruebas unitarias, autorización y regresiones del proyecto.
+- `INVENTORY_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres bun run test:inventory-db`: crea y elimina una base temporal en el PostgreSQL local. Incluye los escenarios de CVR-04: 4 de 10 recibidas (saldo +4, 6 pendientes), reintento idéntico y versión obsoleta (+0), recepción fallida sin cambios y filtros e indicador de última compra del historial.
+- `PURCHASE_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55439/postgres bun run test:purchases-db`: 11 escenarios, con Siigo simulado. Usa una base desechable en el puerto 55439; el runner rechaza destinos fuera de localhost y elimina sus registros de prueba. Para prepararla, inicia PostgreSQL con `docker run -d --rm --name pinturas-compras-pg -p 127.0.0.1:55439:5432 -e POSTGRES_PASSWORD=postgres public.ecr.aws/supabase/postgres:17.6.1.141`. Antes de aplicar las migraciones, crea como `supabase_admin` las tablas mínimas `storage.buckets` (`id`, `name`, `public`, `file_size_limit bigint`, `allowed_mime_types text[]`) y `storage.objects` (`id`, `bucket_id`, `name`, `owner`, `metadata`), ambas propiedad de `postgres`. Aplica en orden todos los archivos `supabase/migrations/*.sql` con `psql -v ON_ERROR_STOP=1`. La prueba no lee `DATABASE_URL` ni credenciales Siigo. Al terminar, detén solo el contenedor desechable `pinturas-compras-pg`.
+- `bun run lint`, `bun run check`, `bun run db:validate`, `bun run build`.
 
 Verificado en Chrome del usuario con copia temporal aislada y PostgreSQL local: crear/confirmar orden, recepción parcial, factura, abono, gasto vinculado, bloqueo de edición, cuentas por pagar agrupadas, anulación y diseño de impresión. Los reemplazos de autenticación y catálogo de esa copia temporal no forman parte del repositorio.
 

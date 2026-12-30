@@ -5,7 +5,7 @@
 // no respeta `read_only=true`: sigue ofreciendo `execute_sql` y
 // `apply_migration`. Este hook deja pasar solo herramientas de metadatos y
 // rechaza (exit 2) cualquier otra. SQL y migraciones van por los scripts del
-// repo (`supabase migration new`, `pnpm db:reset:local`) con autorización.
+// repo (`supabase migration new`, `bun run db:reset:local`) con autorización.
 
 import { readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

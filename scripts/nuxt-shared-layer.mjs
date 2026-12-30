@@ -4,10 +4,10 @@
 // package.json), como en CI y Vercel. Con `NUXT_SHARED_LOCAL=1` se usa la
 // copia hermana `../nuxt-shared` (o la ruta que indique la variable) para
 // probar cambios de la capa sin publicar ni empaquetar. Las utilidades se leen
-// de su `dist/`: deja `pnpm dev` corriendo en nuxt-shared para recompilarlas.
+// de su `dist/`: deja `bun run dev` corriendo en nuxt-shared para recompilarlas.
 //
-// La capa declara `@nuxt/ui` como peer y solo importa sus tipos. pnpm enlaza
-// ese peer dentro del paquete publicado; en la copia local se imita con un
+// La capa declara `@nuxt/ui` como peer y solo importa sus tipos. El paquete
+// publicado lo encuentra en el `node_modules` de la app; la copia local usa un
 // enlace simbólico en `nuxt-shared/node_modules` hacia la copia de la app, para
 // que el compilador de SFC resuelva `defineProps<ButtonProps>()`.
 //
@@ -55,7 +55,7 @@ export function nuxtSharedLayer(appRoot, env = process.env) {
     throw new Error(`NUXT_SHARED_LOCAL: ${root} no es la capa nuxt-shared (falta nuxt.config.ts).`)
   }
   if (!existsSync(resolve(dist, 'index.js'))) {
-    throw new Error(`NUXT_SHARED_LOCAL: falta ${dist}/index.js; ejecuta pnpm build (o pnpm dev) en nuxt-shared.`)
+    throw new Error(`NUXT_SHARED_LOCAL: falta ${dist}/index.js; ejecuta bun run build (o bun run dev) en nuxt-shared.`)
   }
 
   linkTypeOnlyPeers(root, appRoot)

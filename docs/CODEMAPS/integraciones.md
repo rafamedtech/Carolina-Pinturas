@@ -16,11 +16,11 @@ NUXT_SHARED_LOCAL — solo desarrollo: usa ../nuxt-shared como capa (`scripts/nu
 - Lectura: productos (sincronizados a `siigo_products` al pulsar Actualizar/facturar/editar), terceros, facturas, comprobantes, catálogo SAT.
 - Escritura: productos y terceros (admin), facturas de pedido y recibos de pago (LOG) — solo con interruptores activos. Siigo no tiene recurso de pedidos: los pedidos viven solo en PostgreSQL.
 - Alta básica de clientes (outbox, `siigo-customer-sync` + `siigo-customer-reservations`): reserva en PostgreSQL (tx corta: único por nombre y usuario, tope, duplicados) → `POST /v1/customers` sin transacción → `posted` con el ID → cliente local + `confirmed` (tx corta). Una reserva `posted` se concilia al repetir el alta con `GET /v1/customers/{id}`, sin otro POST.
-- Local: `scripts/siigo-local.mjs` simula la API en `127.0.0.1:55328` (clientes/productos desde la base local + `.local/siigo-local.json`, catálogos fijos, 403 en documentos fiscales). `pnpm dev:local` (puerto 3001) lo usa vía `.env.local-stack`. Sonda real del límite de `address.street` (20 caracteres): `scripts/probe-siigo-customer-street.mjs` (abreviatura en `app/utils/siigoStreet.ts`).
+- Local: `scripts/siigo-local.mjs` simula la API en `127.0.0.1:55328` (clientes/productos desde la base local + `.local/siigo-local.json`, catálogos fijos, 403 en documentos fiscales). `bun run dev:local` (puerto 3001) lo usa vía `.env.local-stack`. Sonda real del límite de `address.street` (20 caracteres): `scripts/probe-siigo-customer-street.mjs` (abreviatura en `app/utils/siigoStreet.ts`).
 - Docs: `docs/siigo-products.md`, `docs/siigo-payments.md`; skill `.agents/skills/siigo-mexico-integration`.
 
 ## Supabase
-Auth (cookies SSR, `/auth/callback`), Storage (bucket de imágenes de producto), PostgreSQL. Local en puertos 55320–55329 (`pnpm db:start`).
+Auth (cookies SSR, `/auth/callback`), Storage (bucket de imágenes de producto), PostgreSQL. Local en puertos 55320–55329 (`bun run db:start`).
 
 ## Impresión de tickets
 Red: `server/utils/ticket-printer.ts` (direcciones permitidas) · Bluetooth/navegador: `useBluetoothPrinter`, `shared/utils/ticketEscpos.ts`.
@@ -46,7 +46,7 @@ Fuente: `CVRTRANSPORT/server/utils/carolina-{reports,inventory,treasury,order-ex
 Componentes Detail*/List*/Reports*/Auth*/App*, catálogo Siigo México (`2/4` en selector, `02/004` en payload). Ver `nuxt-shared/docs/CODEMAPS/`.
 
 ## Dependencias de marco
-nuxt `^4.7.1` y @nuxt/ui `^4.13.3` (`engines.node` >=22); `@rafamedtech/nuxt-shared` sigue en `0.13.0`. `@unovis` fuera (sin imports; sale `maplibre-gl` del lockfile). Overrides de transitivas y `minimumReleaseAgeExclude` en `pnpm-workspace.yaml`. Detalle y changelog: `docs/dependencias.md`.
+nuxt `^4.7.1` y @nuxt/ui `^4.13.3` (`engines.node` >=22); `@rafamedtech/nuxt-shared` sigue en `0.13.0`. `@unovis` fuera (sin imports; sale `maplibre-gl` del lockfile). Overrides de transitivas en `package.json`; `minimumReleaseAge` y sus exclusiones en `bunfig.toml`. Detalle y changelog: `docs/dependencias.md`.
 
 ## Despliegue
 Vercel. CI: `.github/workflows/ci.yml` (lint, typecheck, test, build), `db-migrate.yml` (migraciones Supabase, tras `scripts/ci-gate.sh`).

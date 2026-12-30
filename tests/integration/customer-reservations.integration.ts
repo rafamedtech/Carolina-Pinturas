@@ -15,7 +15,7 @@ vi.mock('../../server/utils/siigo', () => ({ siigoRequest: mocks.siigo }))
 vi.mock('../../server/utils/siigo-catalog', () => ({ invalidateSiigoCatalog: vi.fn() }))
 
 // Opcional y solo local: no lee DATABASE_URL ni credenciales de Siigo.
-//   CUSTOMER_RESERVATIONS_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres pnpm test:customer-reservations-db
+//   CUSTOMER_RESERVATIONS_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres bun run test:customer-reservations-db
 const url = process.env.CUSTOMER_RESERVATIONS_TEST_DATABASE_URL
 const suite = url ? describe : describe.skip
 
