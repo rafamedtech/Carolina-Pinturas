@@ -4,6 +4,7 @@ import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-uti
 import { defineComponent, h, onMounted } from 'vue'
 import { defineEventHandler } from 'h3'
 import { useCustomersCatalog } from '~/composables/useCustomersCatalog'
+import { flushRequests } from '../support/requests'
 
 mockNuxtImport('useAuth', () => () => ({ canWrite: { value: true } }))
 
@@ -67,7 +68,7 @@ afterEach(() => {
 describe('useCustomersCatalog', () => {
   it('no solicita el catálogo local cuando la carga está desactivada', async () => {
     const wrapper = await mountSuspended(CatalogProbe)
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await flushRequests()
 
     expect(requestCount).toBe(0)
     expect(wrapper.text()).toBe('idle')

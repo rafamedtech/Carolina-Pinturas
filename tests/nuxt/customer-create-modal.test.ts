@@ -5,6 +5,7 @@ import { createError, defineEventHandler, readBody } from 'h3'
 import type { VueWrapper } from '@vue/test-utils'
 import CustomerCreateModal from '~/components/customers/CustomerCreateModal.vue'
 import type { SiigoCustomer } from '~/types/siigo'
+import { flushRequests } from '../support/requests'
 
 let respond: (body: unknown) => (SiigoCustomer & { existing?: boolean }) | Promise<SiigoCustomer & { existing?: boolean }>
 let receivedBody: unknown
@@ -281,7 +282,7 @@ describe('CustomerCreateModal', () => {
     await vi.waitFor(() => {
       if (requestCount < 2) throw new Error('Aún no se reenvía.')
     })
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await flushRequests()
 
     expect(requestCount).toBe(2)
     finish({ id: 'nuevo-id', name: ['MARÍA', '.'] })

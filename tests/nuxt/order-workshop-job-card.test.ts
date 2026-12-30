@@ -1,5 +1,5 @@
 // @vitest-environment nuxt
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { defineEventHandler, readBody } from 'h3'
 import { USelectMenu } from '#components'
@@ -92,7 +92,7 @@ describe('OrderWorkshopJobCard', () => {
     const quitar = wrapper.find('button[aria-label="Quitar vínculo con CAR-0007"]')
     expect(quitar.exists()).toBe(true)
     await quitar.trigger('click')
-    await new Promise(resolve => setTimeout(resolve, 20))
+    await vi.waitFor(() => expect(wrapper.emitted('saved')).toBeDefined())
     expect(body).toEqual({ cvrServiceOrderId: null, version: 4 })
     expect(wrapper.emitted('saved')).toHaveLength(1)
   })

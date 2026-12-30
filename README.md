@@ -136,7 +136,11 @@ bun run test:e2e                           # o: bun run test:e2e cobro reporte
   (`bun run dev:local --host 127.0.0.1 --port 3000`) y usa
   `E2E_CVR_URL=http://127.0.0.1:3000`.
 - Comparan antes y después, así que se pueden repetir sin `--reset`. Cancelan
-  sus pedidos; las compras de prueba quedan y suben existencias.
+  sus pedidos; las compras de prueba quedan y suben existencias (5 de `ESM-NE-4`
+  y 4 de `THI-ST-1`). La venta de mostrador de `pedido` descuenta 1 de `ESM-NE-4`,
+  que la cancelación no devuelve, y crea el cliente `MOSTRADOR` si no existe.
+- Corren de una en una. No uses el entorno local mientras tanto: otra venta o
+  recepción cambia las existencias y el reporte que comparan.
 - Los precios y el IVA de `ESM-NE-4` y `THI-ST-1` deben ser los del seed.
 - El simulador se puede «caer» con `PUT /_simulador/estado`
   `{ "caido": true }` (503 en `/auth` y `/v1/*`); las pruebas lo restauran.
@@ -330,6 +334,38 @@ bun run build
 ```
 
 La revisión visual de la adaptación está documentada en [`design-qa.md`](./design-qa.md).
+
+### Pruebas opcionales (fuera de CI)
+
+Nueve pruebas necesitan servicios locales y no corren en `bun run test` ni en CI: cuatro suites con PostgreSQL
+real (`tests/integration/`) y cinco archivos E2E (`e2e/`). **Que CI esté en verde no dice nada de ellas.** Si un
+cambio toca su flujo y no las ejecutaste, dilo en el PR.
+
+Nunca las apuntes a una base alojada. Las suites no leen `DATABASE_URL`, y ninguna usa credenciales reales de Siigo. El
+Supabase local (`55322`) es el mismo para todos los checkouts y worktrees: antes de usarlo, comprueba con
+`node scripts/local.mjs status` (raíz del workspace) que ningún otro hilo lo esté ocupando.
+
+**Suites con PostgreSQL.** Cada una exige su propia variable:
+
+| Comando | Variable | Base que exige | Guarda | Qué deja |
+| --- | --- | --- | --- | --- |
+| `test:inventory-db` | `INVENTORY_TEST_DATABASE_URL` | PostgreSQL local con permiso `CREATE DATABASE` | Host local, cualquier puerto | Nada: crea y elimina `inventory_test_*` |
+| `test:purchases-db` | `PURCHASE_TEST_DATABASE_URL` | Contenedor desechable con las migraciones ([`docs/compras.md`](docs/compras.md)) | Host local y puerto `55439` | Nada: borra sus registros |
+| `test:receivables-db` | `RECEIVABLES_TEST_DATABASE_URL` | Base local con las migraciones ([`docs/cobranza.md`](docs/cobranza.md)) | Host local, cualquier puerto | Sus filas de `audit_events`, que no se pueden borrar |
+| `test:customer-reservations-db` | `CUSTOMER_RESERVATIONS_TEST_DATABASE_URL` | Supabase local de Pinturas ([`docs/clientes-tipologia.md`](docs/clientes-tipologia.md)) | Host local y puerto `55322` | Nada: borra lo creado en la corrida |
+
+- **Sin la variable, la suite se omite y el comando termina con código 0** (`Tests N skipped`). Solo cuenta como
+  ejecutada si la salida dice `passed`.
+- Con un host o puerto no permitido, falla antes de conectarse.
+- La guarda de `inventory` y `receivables` acepta cualquier puerto de `127.0.0.1`/`localhost`: un túnel hacia una base
+  alojada la pasaría. No las ejecutes con un túnel abierto.
+- Si se interrumpen, la limpieza no corre. `inventory` puede dejar una base `inventory_test_*`; las demás, sus registros.
+
+**E2E.** Los cinco archivos (`pedido`, `cobro-parcial`, `anulacion`, `compra-inventario` y `reporte-consolidado`)
+exigen lo mismo, aunque ejecutes uno solo: Chromium de Playwright y Pinturas (`3001`), CVR (`3000`) y el simulador de
+Siigo (`55328`) arriba, ambas apps con Supabase local y su seed. Aquí nada se omite: si falta un servicio, la corrida
+se cancela con `E2E cancelado: …` y código distinto de 0. Comandos, cobertura y datos que dejan:
+[«Pruebas E2E»](#pruebas-e2e).
 
 ## Despliegue en Vercel
 
