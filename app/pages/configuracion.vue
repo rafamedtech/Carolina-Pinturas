@@ -6,9 +6,10 @@ const { data, status, refresh } = useFetch<ConnectionStatus>('/api/siigo/status'
 const tab = shallowRef('general')
 const tabs = [
   { label: 'General', value: 'general', icon: 'i-lucide-settings' },
-  { label: 'Inventario', value: 'inventory', icon: 'i-lucide-warehouse' }
+  { label: 'Inventario', value: 'inventory', icon: 'i-lucide-warehouse' },
+  { label: 'Cuentas', value: 'accounts', icon: 'i-lucide-landmark' }
 ]
-useTableQuery([tableQueryField('tab', tab, tableQueryText('general', ['general', 'inventory']))])
+useTableQuery([tableQueryField('tab', tab, tableQueryText('general', ['general', 'inventory', 'accounts']))])
 useSeoMeta({ title: 'Configuración' })
 </script>
 
@@ -23,6 +24,7 @@ useSeoMeta({ title: 'Configuración' })
       <ListViews v-model="tab" :items="tabs" label="Sección de configuración" />
     </template>
     <SettingsInventory v-if="tab === 'inventory'" />
+    <SettingsCashAccounts v-else-if="tab === 'accounts'" />
     <template v-else>
       <SettingsUserPermissions />
       <DetailCard title="Conexión con Siigo" description="Las credenciales se conservan exclusivamente en las variables de entorno del servidor." icon="i-lucide-plug-zap">

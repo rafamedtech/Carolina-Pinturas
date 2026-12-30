@@ -24,6 +24,7 @@ C = consulta · R = registra · A = autoriza o revierte · — = sin acceso
 | Inventario: movimientos, conteos, traspasos | R/A | R | C | — | — | C |
 | Devolución de un pedido entregado o cancelado | R | R | — | — | — | C |
 | Almacén de un pedido y almacén por omisión | R/A | — (sale del almacén por omisión) | — (sale del almacén por omisión) | — | — | C |
+| Cuentas de Tesorería por método de pago (Configuración › Cuentas) | R/A | — | — | — | — | — |
 | Catálogo de productos y precios | R/A | — | — | — | — | C |
 | Corte de caja | Pendiente CVR-09 | | | | | |
 
@@ -52,6 +53,7 @@ Cada cambio que afecta saldo o inventario debe poder seguirse hasta su documento
 | Créditos de pedido | `sales_order_credits` (creó, editó) y `audit_events` (`entity_type = sales_order_credit`) |
 | Gastos editados o eliminados | `audit_events` (`entity_type = expense`) con la foto previa y, al editar, el resultado |
 | Gastos internos anulados | `internal_expenses` (`voided_*`, `reversal_movement_id`) y `audit_events` (`entity_type = internal_expense`) |
+| Cuentas por método de pago | `cash_account_rules` (`updated_by_*`, `updated_at`): último autor de cada regla. No mueve dinero; la asignación queda en la bitácora de CVR |
 
 `audit_events` es de solo inserción (trigger `private.audit_events_immutable`), con RLS activo y sin acceso para `anon`/`authenticated`. Se escribe en la misma transacción que el cambio con `recordAuditEvent` (`server/utils/audit.ts`). Cuando el administrador general opera como otro usuario («Cambiar usuario» en el menú de usuario), el actor es el perfil elegido y `switched_from_id` guarda la cuenta real; los historiales con nombre del actor (`sales_order_events`, `created_by_*`) registran el perfil elegido. `sales_order_events` sigue la misma regla (trigger `private.sales_order_events_immutable`, salvo el borrado en cascada del pedido) y se escribe con `recordOrderEvent` (`server/utils/order-events.ts`).
 
