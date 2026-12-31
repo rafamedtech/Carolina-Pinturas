@@ -1,7 +1,7 @@
 # Dependencias de marco
 
 Versiones objetivo: **nuxt `^4.7.1`** y **@nuxt/ui `^4.13.3`** (antes `^4.4.8` y `^4.9.0`).
-`@rafamedtech/nuxt-shared` sigue en `0.13.0`: sus `peerDependencies` ya admiten estas versiones.
+`@rafamedtech/nuxt-shared` en `0.14.0` (agrega `/siigo-mexico`): sus `peerDependencies` ya admiten estas versiones.
 
 ## Cambios que afectan a este repo
 

@@ -1,20 +1,30 @@
 ---
 name: siigo-mexico-integration
-description: "Implementar, revisar, depurar y validar la integración de Siigo API México en este proyecto Nuxt: autenticación, productos, clientes, facturas, recepciones de pago, catálogos, payloads, tipos, paginación, límites y errores. Usar ante cualquier cambio en server/api/siigo, server/utils/siigo*, app/types/siigo.ts, pruebas de Siigo, variables NUXT_SIIGO_* o flujos que lean o escriban datos en Siigo México."
+description: "Implementar, revisar, depurar y validar la integración de Siigo API México en las apps Nuxt del workspace: autenticación, productos, clientes, facturas, recepciones de pago, catálogos, payloads, tipos, paginación, límites y errores. Usar ante cualquier cambio en server/api/siigo, server/utils/siigo*, la entrada siigo-mexico de la capa compartida, simuladores y pruebas de Siigo, variables NUXT_SIIGO_* o flujos que lean o escriban datos en Siigo México."
 ---
 
 # Integración con Siigo México
 
-Aplicar el contrato de Siigo México sin romper las decisiones arquitectónicas ni las salvaguardas de Carolina Pinturas. Tratar la documentación y las respuestas reales como contratos potencialmente divergentes.
+Aplicar el contrato de Siigo México sin romper las decisiones arquitectónicas ni las salvaguardas de cada proyecto. Tratar la documentación y las respuestas reales como contratos potencialmente divergentes.
+
+## Elegir el contrato del proyecto
+
+Esta skill tiene una parte común (este archivo, `references/api-guide.md`, `references/siigo-api-mexico.apib` y `agents/`) y un contrato propio de cada repo. Las reglas de un proyecto **no** aplican a otro: roles, operaciones permitidas, redondeo y textos cambian.
+
+- Sesión abierta dentro de un repo: leer su `references/project-contract.md`.
+- Sesión abierta en el workspace: leer `<repo>/.agents/skills/siigo-mexico-integration/references/project-contract.md` de **cada** repo afectado. La copia del workspace no incluye contrato.
+- Si el repo afectado no tiene contrato, detenerse y avisar; no usar el de otro repo como sustituto.
+
+La fuente canónica de la parte común vive en el workspace. Editarla ahí y sincronizar con `node .claude/scripts/skill-siigo.mjs --sync`; no editar la copia de un repo. El contrato de un repo privado nunca se copia a uno público.
 
 ## Flujo obligatorio
 
-1. Leer [project-contract.md](references/project-contract.md) en toda tarea de Siigo.
+1. Leer el `project-contract.md` del repo afectado en toda tarea de Siigo (ver «Elegir el contrato del proyecto»).
 2. Clasificar la tarea antes de actuar:
    - **Consulta**: autenticación, catálogos, listados o detalle.
    - **Mutación no fiscal**: crear o actualizar productos/clientes.
    - **Operación fiscal**: crear, editar, timbrar, enviar o eliminar facturas/recepciones.
-3. Inspeccionar las rutas, utilidades, tipos y pruebas existentes relacionadas. Reutilizar `siigoRequest`; no crear clientes HTTP paralelos sin una necesidad demostrada.
+3. Inspeccionar las rutas, utilidades, tipos y pruebas existentes relacionadas. Reutilizar el cliente existente del proyecto (`siigoRequest`); no crear clientes HTTP paralelos sin una necesidad demostrada.
 4. Leer la sección pertinente de [api-guide.md](references/api-guide.md). Consultar el blueprint crudo solo para los campos o endpoints necesarios.
 5. Verificar la documentación oficial vigente cuando la tarea dependa de un contrato cambiante, una contradicción del blueprint o cualquier mutación.
 6. Implementar la integración únicamente del lado servidor. Validar entradas, normalizar respuestas externas y exigir autorización de aplicación en cada ruta.

@@ -90,7 +90,7 @@ GET  /api/dashboard/summary → LOG → dashboard-period
 GET  /api/reports/summary → admin → reports (sales_orders, payments, expenses, purchase_invoices, internal_expenses: reclasifica autoconsumo de material a operativos)
 
 ## server/utils (agrupado)
-Siigo API: siigo.ts (OAuth en memoria, `siigoRequest`), siigo-errors, siigo-catalog (caché), siigo-products, siigo-product-sat, siigo-product-sync, siigo-persistence (upsert local), siigo-customer* (dedup idempotente del alta básica en `siigo-customer-dedup`, reservas en `siigo-customer-reservations`), siigo-order-customer, siigo-invoices, siigo-invoice-reconciliation, siigo-vouchers
+Siigo API (lógica pura en `@rafamedtech/nuxt-shared/siigo-mexico`): siigo.ts (OAuth en memoria, `siigoRequest`), siigo-errors, siigo-catalog (caché), siigo-products, siigo-product-sat, siigo-product-sync, siigo-persistence (upsert local), siigo-customer* (dedup idempotente del alta básica en `siigo-customer-dedup`, reservas en `siigo-customer-reservations`), siigo-order-customer, siigo-invoices, siigo-invoice-reconciliation, siigo-vouchers
 Pedidos: orders, order-validation (Zod), order-payments (`ACTIVE_ORDER_PAYMENT`, `refreshOrderPaymentSummary`, anulación), receivables (crédito, cobros, saldo a una fecha), order-recipe-units, customer-balance, customer-validation, customer-invoice-lock (403 `siigo_managed` en clientes que facturan: solo admin borra `requires_invoice` o cambia sus roles)
 Productos: managed-products, stored-products, product-catalog-persistence, product-compositions (recetas), product-costs, product-images (Supabase Storage), product-activity, product-unit
 Compras/inventario: purchases, payables, supplier-statements, purchase-domain, purchase-history, inventory, inventoryValuation

@@ -65,6 +65,7 @@ export function nuxtSharedLayer(appRoot, env = process.env) {
     local: true,
     alias: {
       [`${SHARED_PACKAGE}/utils`]: resolve(dist, 'index.js'),
+      [`${SHARED_PACKAGE}/siigo-mexico`]: resolve(dist, 'siigo-mexico/index.js'),
       [`${SHARED_PACKAGE}/siigo-mexico-locations`]: resolve(dist, 'siigo-mexico-locations.js')
     }
   }

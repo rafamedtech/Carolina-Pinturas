@@ -36,6 +36,7 @@ Inspeccionar antes de modificar:
 
 - `server/utils/siigo.ts`: configuración, token, timeout, solicitud común y query de listados.
 - `server/utils/siigo-errors.ts`: extracción de mensajes de error.
+- `@rafamedtech/nuxt-shared/siigo-mexico`: lógica pura (cliente, errores, normalizadores, constructor de facturas) que los archivos anteriores configuran y reexportan. Cambiarla ahí, no copiarla.
 - `server/utils/siigo-customers.ts`: payload y normalización de clientes.
 - `server/api/siigo/**`: fronteras HTTP protegidas del proyecto.
 - `app/types/siigo.ts`: vistas tipadas y deliberadamente tolerantes de respuestas externas.

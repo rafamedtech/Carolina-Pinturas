@@ -1,5 +1,4 @@
-import { createError } from 'h3'
-import type { SiigoCustomer, SiigoListResponse } from '~/types/siigo'
+import type { SiigoCustomer } from '~/types/siigo'
 import {
   siigoCountryCodeForPerson,
   siigoMexicoCityCodeForApi,
@@ -60,17 +59,9 @@ export type SiigoCustomerUpdateRequest = Omit<SiigoCustomerCreateRequest, 'conta
   contacts?: SiigoCustomerCreateRequest['contacts']
 }
 
-// Respuesta cruda de Siigo: campos sin garantías; `name` puede llegar como
-// string o string[] según el tipo de persona.
-export interface SiigoCustomerApiResponse {
-  id?: unknown
-  name?: unknown
-  rfc_id?: unknown
-  commercial_name?: unknown
-  [key: string]: unknown
-}
-
 export { SIIGO_UPDATE_STREET_MAX_LENGTH, siigoStreetForPublicApi }
+export { normalizeSiigoCustomer, normalizeSiigoCustomerList } from '@rafamedtech/nuxt-shared/siigo-mexico'
+export type { SiigoCustomerApiResponse } from '@rafamedtech/nuxt-shared/siigo-mexico'
 
 export function buildSiigoCustomerPayload(input: CreateCustomerInput): SiigoCustomerCreateRequest {
   const payload: SiigoCustomerCreateRequest = {
@@ -165,146 +156,6 @@ function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : null
-}
-
-function text(value: unknown) {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
-
-// Siigo guarda la calle en `street` (máx. 20 caracteres) y hoy no devuelve
-// `address`; si alguna respuesta trae ambos, el más largo es el domicilio
-// completo y el otro su versión abreviada.
-function longestText(...values: Array<string | undefined>) {
-  return values.reduce<string | undefined>(
-    (best, value) => value && (!best || value.length > best.length) ? value : best,
-    undefined
-  )
-}
-
-function collection(value: unknown) {
-  if (Array.isArray(value)) return value
-  return record(value) ? [value] : []
-}
-
-function normalizeFiscalRegime(value: unknown) {
-  const direct = text(value)
-  if (direct) return direct
-
-  for (const candidate of collection(value)) {
-    const code = text(record(candidate)?.code)
-    if (code) return code
-  }
-
-  return text(record(value)?.code)
-}
-
-function normalizeAddress(value: unknown): SiigoCustomer['address'] | undefined {
-  const address = record(value)
-  if (!address) return undefined
-  const city = record(address.city)
-
-  return {
-    street: longestText(text(address.street), text(address.address)),
-    interior_number: text(address.interior_number),
-    exterior_number: text(address.exterior_number),
-    colony: text(address.colony),
-    locality: text(address.locality),
-    city: city
-      ? {
-          country_code: text(city.country_code),
-          country_name: text(city.country_name),
-          state_code: text(city.state_code),
-          state_name: text(city.state_name),
-          city_code: text(city.city_code),
-          city_name: text(city.city_name)
-        }
-      : undefined,
-    postal_code: text(address.postal_code)
-  }
-}
-
-function normalizePhones(value: unknown): NonNullable<SiigoCustomer['phones']> {
-  return collection(value).flatMap((candidate) => {
-    const phone = record(candidate)
-    if (!phone) return []
-
-    return [{
-      indicative: text(phone.indicative),
-      number: text(phone.number),
-      extension: text(phone.extension)
-    }]
-  })
-}
-
-function normalizeContacts(value: unknown): NonNullable<SiigoCustomer['contacts']> {
-  return collection(value).flatMap((candidate) => {
-    const contact = record(candidate)
-    if (!contact) return []
-    const phone = record(contact.phone)
-
-    return [{
-      first_name: text(contact.first_name),
-      last_name: text(contact.last_name),
-      email: text(contact.email),
-      phone: phone
-        ? {
-            indicative: text(phone.indicative),
-            number: text(phone.number),
-            extension: text(phone.extension)
-          }
-        : undefined
-    }]
-  })
-}
-
-function normalizeName(raw: SiigoCustomerApiResponse): string[] {
-  const candidates = Array.isArray(raw.name) ? raw.name : [raw.name]
-  const name = candidates
-    .filter((part): part is string => typeof part === 'string' && part.trim() !== '')
-    .map(part => part.trim())
-
-  if (name.length) return name
-
-  for (const fallback of [raw.commercial_name, raw.rfc_id]) {
-    if (typeof fallback === 'string' && fallback.trim()) return [fallback.trim()]
-  }
-
-  return []
-}
-
-// Garantiza que el cliente que recibe el frontend tenga id y nombre utilizables
-// aunque Siigo devuelva name como string, string[] o vacío.
-export function normalizeSiigoCustomer(raw: SiigoCustomerApiResponse): SiigoCustomer {
-  const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id : null
-  const name = normalizeName(raw)
-
-  if (!id || !name.length) {
-    throw createError({
-      statusCode: 502,
-      statusMessage: 'Siigo devolvió una respuesta inesperada al crear el cliente.',
-      data: raw
-    })
-  }
-
-  const relatedUsers = record(raw.related_users)
-  const sellerId = typeof raw.seller_id === 'number'
-    ? raw.seller_id
-    : typeof relatedUsers?.seller_id === 'number' ? relatedUsers.seller_id : undefined
-  const collectorId = typeof raw.collector_id === 'number'
-    ? raw.collector_id
-    : typeof relatedUsers?.collector_id === 'number' ? relatedUsers.collector_id : undefined
-
-  return {
-    ...(raw as Partial<SiigoCustomer>),
-    id,
-    name,
-    fiscal_regime: normalizeFiscalRegime(raw.fiscal_regime),
-    address: normalizeAddress(raw.address),
-    phones: normalizePhones(raw.phones),
-    contacts: normalizeContacts(raw.contacts),
-    seller_id: sellerId,
-    collector_id: collectorId
-  }
 }
 
 function owns(value: Record<string, unknown> | null, key: string) {
@@ -447,14 +298,5 @@ export function siigoCustomerPersistenceState(customer: SiigoCustomer) {
       created: customer.metadata?.created,
       last_updated: customer.metadata?.last_updated ?? null
     }
-  }
-}
-
-export function normalizeSiigoCustomerList(
-  response: SiigoListResponse<SiigoCustomerApiResponse>
-): SiigoListResponse<SiigoCustomer> {
-  return {
-    ...response,
-    results: response.results.map(normalizeSiigoCustomer)
   }
 }

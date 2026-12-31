@@ -1,6 +1,7 @@
+import { normalizeSiigoProduct, normalizeSiigoProductList as normalizeProductList } from '@rafamedtech/nuxt-shared/siigo-mexico'
 import * as z from 'zod'
 import { createError } from 'h3'
-import type { SiigoListResponse, SiigoProduct } from '~/types/siigo'
+import type { SiigoProduct } from '~/types/siigo'
 import type { ProductCatalogOption, ProductContext, ProductInput } from '~/types/siigo-products'
 import { productInputSchema, type ProductQuery } from '#shared/schemas/product'
 import { productMutationInput } from '../../app/utils/siigoProductMutation'
@@ -11,37 +12,8 @@ import { siigoErrorDetails } from './siigo-errors'
 
 const number = z.union([z.number(), z.string().trim().min(1)]).transform(Number).pipe(z.number().finite())
 const optionalNumber = number.nullish().transform(value => value ?? undefined)
-const optionalText = z.string().nullish().transform(value => value ?? undefined)
-const codeName = z.union([z.string().transform(code => ({ code })), z.object({ code: optionalText, name: optionalText })])
-const optionalBoolean = z.boolean().nullish().transform(value => value ?? undefined)
-const productResponseSchema = z.object({
-  id: z.string().min(1), code: z.string().min(1), name: z.string().min(1),
-  type: optionalText, active: optionalBoolean, stock_control: optionalBoolean, tax_included: optionalBoolean,
-  tax_classification: optionalText, tax_consumption_value: optionalNumber,
-  unit: codeName.nullish().transform(value => value ?? undefined),
-  key: codeName.nullish().transform(value => value ?? undefined),
-  account_group: z.object({ id: optionalNumber, name: optionalText }).nullish().transform(value => value ?? undefined),
-  additional_fields: z.object({ barcode: optionalText, brand: optionalText, model: optionalText, tariff: optionalText }).nullish().transform(value => value ?? undefined),
-  reference: optionalText, description: optionalText, available_quantity: optionalNumber,
-  taxes: z.array(z.object({ id: optionalNumber, name: optionalText, type: optionalText, percentage: optionalNumber })).nullish().transform(value => value ?? undefined),
-  prices: z.array(z.object({ currency_code: optionalText, price_list: z.array(z.object({ position: optionalNumber, name: optionalText, value: optionalNumber })).optional() })).nullish().transform(value => value ?? undefined),
-  warehouses: z.array(z.object({ id: optionalNumber, name: optionalText, quantity: optionalNumber })).nullish().transform(value => value ?? undefined),
-  components: z.array(z.object({ id: z.union([z.string(), z.number()]).nullish().transform(value => value == null ? undefined : String(value)), name: optionalText, quantity: optionalNumber })).nullish().transform(value => value ?? undefined),
-  metadata: z.object({ created: optionalText, last_updated: optionalText, stock_updated: optionalText }).nullish().transform(value => value ?? undefined)
-})
-export function normalizeSiigoProduct(input: unknown): SiigoProduct {
-  const parsed = productResponseSchema.safeParse(input)
-  if (!parsed.success) throw createError({ statusCode: 502, statusMessage: 'Siigo devolvió un producto incompleto o inválido.' })
-  return parsed.data
-}
-export function normalizeProductList(input: unknown): SiigoListResponse<SiigoProduct> {
-  const parsed = z.object({
-    results: z.array(z.unknown()),
-    pagination: z.object({ page: number, page_size: number, total_results: number }).optional()
-  }).safeParse(input)
-  if (!parsed.success) throw createError({ statusCode: 502, statusMessage: 'Siigo devolvió un catálogo inválido.' })
-  return { results: parsed.data.results.map(normalizeSiigoProduct), pagination: parsed.data.pagination }
-}
+
+export { normalizeSiigoProduct, normalizeProductList }
 
 export function buildSiigoProductPayload(input: ProductInput, current?: SiigoProduct) {
   // Only writable fields, never spread an external response into a request.
