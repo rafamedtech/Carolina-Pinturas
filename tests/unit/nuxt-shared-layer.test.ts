@@ -27,6 +27,7 @@ describe('nuxtSharedLayer', () => {
     expect(result.layer).toBe(layer)
     expect(result.alias['@rafamedtech/nuxt-shared/utils']).toBe(join(layer, 'dist', 'index.js'))
     expect(result.alias['@rafamedtech/nuxt-shared/siigo-mexico-locations']).toBe(join(layer, 'dist', 'siigo-mexico-locations.js'))
+    expect(result.alias['@rafamedtech/nuxt-shared/siigo-mexico']).toBe(join(layer, 'dist', 'siigo-mexico', 'index.js'))
   })
 
   it('nunca se activa en CI, Vercel ni builds de producción', () => {

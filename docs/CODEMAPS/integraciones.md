@@ -12,6 +12,7 @@ NUXT_CVR_SYNC_TOKEN — servidor; token del aviso de pedidos a CVR, mismo valor 
 NUXT_SHARED_LOCAL — solo desarrollo: usa ../nuxt-shared como capa (`scripts/nuxt-shared-layer.mjs`); falla con CI/VERCEL
 
 ## Siigo México API
+La lógica pura (cliente, errores, normalizadores, constructor de facturas) viene de `@rafamedtech/nuxt-shared/siigo-mexico`; `server/utils/siigo*.ts` la configura y la reexporta.
 `server/utils/siigo.ts`: OAuth (username + access_key) con token en memoria; encabezado `SiigoAPI-Application-Id`. `siigoConfigured()` condiciona cada ruta; sin configuración la UI muestra estado de conexión.
 - Lectura: productos (sincronizados a `siigo_products` al pulsar Actualizar/facturar/editar), terceros, facturas, comprobantes, catálogo SAT.
 - Escritura: productos y terceros (admin), facturas de pedido y recibos de pago (LOG) — solo con interruptores activos. Siigo no tiene recurso de pedidos: los pedidos viven solo en PostgreSQL.
@@ -46,7 +47,7 @@ Fuente: `CVRTRANSPORT/server/utils/carolina-{reports,inventory,treasury,order-ex
 Componentes Detail*/List*/Reports*/Auth*/App*, catálogo Siigo México (`2/4` en selector, `02/004` en payload). Ver `nuxt-shared/docs/CODEMAPS/`.
 
 ## Dependencias de marco
-nuxt `^4.7.1` y @nuxt/ui `^4.13.3` (`engines.node` >=22); `@rafamedtech/nuxt-shared` sigue en `0.13.0`. `@unovis` fuera (sin imports; sale `maplibre-gl` del lockfile). Overrides de transitivas en `package.json`; `minimumReleaseAge` y sus exclusiones en `bunfig.toml`. Detalle y changelog: `docs/dependencias.md`.
+nuxt `^4.7.1` y @nuxt/ui `^4.13.3` (`engines.node` >=22); `@rafamedtech/nuxt-shared` en `0.14.0`. `@unovis` fuera (sin imports; sale `maplibre-gl` del lockfile). Overrides de transitivas en `package.json`; `minimumReleaseAge` y sus exclusiones en `bunfig.toml`. Detalle y changelog: `docs/dependencias.md`.
 
 ## Despliegue
 Vercel. CI: `.github/workflows/ci.yml` (lint, typecheck, test, build), `db-migrate.yml` (migraciones Supabase, tras `scripts/ci-gate.sh`).

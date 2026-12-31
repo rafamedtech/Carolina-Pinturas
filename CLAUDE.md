@@ -52,6 +52,8 @@ Six roles: `admin`, `mostrador`, `vendedor`, `repartidor`, `igualaciones`, `cons
 
 ### Siigo integration — `server/utils/siigo.ts`
 
+Pure logic (HTTP client, errors, normalizers, invoice builder) comes from `@rafamedtech/nuxt-shared/siigo-mexico`; the `server/utils/siigo*.ts` files configure and re-export it.
+
 OAuth token fetched server-side only, cached in module memory (~23h), never exposed to the browser. `siigoConfigured()` gates every Siigo route; when unconfigured the UI shows an explicit connection state instead of mock data. Uses Siigo México contract: `https://api.siigo.mx`, `SiigoAPI-Application-Id` header (default `CarolinaPinturas`).
 
 ### Orders — Prisma models in `prisma/schema.prisma`
